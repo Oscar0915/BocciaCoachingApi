@@ -59,6 +59,7 @@ namespace BocciaCoaching.Services.Auth
         private const int MaxCodeAttempts = 5;
         private const string InvalidCredentialsMessage = "Credenciales inválidas";
         private const string InvalidSessionMessage = "La sesión no es válida o expiró. Inicia sesión de nuevo.";
+        private const string DisabledAccountMessage = "Tu cuenta está desactivada. Contacta al administrador.";
         private readonly JwtOptions _jwt = jwtOptions.Value;
 
         public async Task<ResponseContract<LoginResponseDto>> LoginAsync(LoginRequestDto request, string? ipAddress, CancellationToken cancellationToken = default)
@@ -113,10 +114,10 @@ namespace BocciaCoaching.Services.Auth
                 return ResponseContract<AuthTokensDto>.Unauthorized(InvalidSessionMessage);
 
             var subject = await authRepository.GetTokenSubjectAsync(stored.UserId, cancellationToken);
-            if (subject is null)
+            if (subject is null || subject.IsDisabled)
             {
-                await authRepository.RevokeFamilyAsync(stored.FamilyId, "user-missing", cancellationToken);
-                return ResponseContract<AuthTokensDto>.Unauthorized(InvalidSessionMessage);
+                await authRepository.RevokeFamilyAsync(stored.FamilyId, subject is null ? "user-missing" : "account-disabled", cancellationToken);
+                return ResponseContract<AuthTokensDto>.Unauthorized(subject is null ? InvalidSessionMessage : DisabledAccountMessage);
             }
 
             var (newRefreshToken, newHash) = tokenService.CreateRefreshToken();
@@ -194,6 +195,9 @@ namespace BocciaCoaching.Services.Auth
 
         public async Task<ResponseContract<bool>> ResetPasswordAsync(ResetPasswordDto request, CancellationToken cancellationToken = default)
         {
+            if (PasswordPolicy.Validate(request.NewPassword) is { } policyError)
+                return ResponseContract<bool>.Invalid(policyError);
+
             var authorizedEmail = await tokenService.ConsumePasswordResetTokenAsync(request.ResetToken);
             if (authorizedEmail is null ||
                 !string.Equals(authorizedEmail, request.Email?.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -208,7 +212,10 @@ namespace BocciaCoaching.Services.Auth
 
             var userId = await authRepository.GetUserIdByEmailAsync(request.Email!, cancellationToken);
             if (userId is not null)
+            {
                 await authRepository.RevokeAllForUserAsync(userId.Value, "password-reset", cancellationToken);
+                await authRepository.ClearMustChangePasswordAsync(userId.Value, cancellationToken);
+            }
 
             return result;
         }
@@ -237,13 +244,19 @@ namespace BocciaCoaching.Services.Auth
             if (string.IsNullOrWhiteSpace(request.CurrentPassword))
                 return ResponseContract<bool>.Invalid("La contraseña actual es requerida.");
 
+            if (PasswordPolicy.Validate(request.NewPassword) is { } policyError)
+                return ResponseContract<bool>.Invalid(policyError);
+
             // El usuario sale SIEMPRE del token. Se ignora cualquier UserId/Email enviado en el cuerpo.
             request.UserId = userId;
             request.Email = null;
 
             var result = await userService.UpdatePassword(request);
             if (result.Success)
+            {
                 await authRepository.RevokeAllForUserAsync(userId, "password-changed", cancellationToken);
+                await authRepository.ClearMustChangePasswordAsync(userId, cancellationToken);
+            }
 
             return result;
         }
@@ -256,6 +269,11 @@ namespace BocciaCoaching.Services.Auth
             if (subject is null)
                 return ResponseContract<LoginResponseDto>.Unauthorized(InvalidCredentialsMessage);
 
+            if (subject.IsDisabled)
+                return ResponseContract<LoginResponseDto>.Unauthorized(DisabledAccountMessage);
+
+            await authRepository.RecordLoginAsync(user.UserId, cancellationToken);
+            user.MustChangePassword = subject.MustChangePassword;
             user.Tokens = await IssueTokensAsync(subject, ipAddress, cancellationToken);
             return ResponseContract<LoginResponseDto>.Ok(user, "Inicio de sesión exitoso");
         }
@@ -274,7 +292,7 @@ namespace BocciaCoaching.Services.Auth
         private AuthTokensDto BuildTokens(TokenSubject subject, string refreshToken, DateTime refreshExpiresAt)
         {
             var roles = subject.RoleIds.Select(AuthRoles.FromRoleId).OfType<string>();
-            var (accessToken, accessExpiresAt) = tokenService.CreateAccessToken(subject.UserId, subject.Email, roles);
+            var (accessToken, accessExpiresAt) = tokenService.CreateAccessToken(subject.UserId, subject.Email, roles, subject.MustChangePassword);
 
             return new AuthTokensDto
             {

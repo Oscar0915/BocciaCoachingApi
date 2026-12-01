@@ -11,7 +11,7 @@ namespace BocciaCoaching.Infrastructure.Auth;
 public interface ITokenService
 {
     /// <summary>ES: Crea un access token JWT firmado para el usuario con sus roles.</summary>
-    (string Token, DateTime ExpiresAt) CreateAccessToken(Guid userId, string? email, IEnumerable<string> roles);
+    (string Token, DateTime ExpiresAt) CreateAccessToken(Guid userId, string? email, IEnumerable<string> roles, bool mustChangePassword = false);
 
     /// <summary>ES: Genera un refresh token aleatorio (valor para el cliente + hash para la BD).</summary>
     (string Token, string Hash) CreateRefreshToken();
@@ -35,6 +35,9 @@ public sealed class TokenService : ITokenService
 {
     private const string PurposeClaim = "purpose";
     private const string PasswordResetPurpose = "password-reset";
+
+    /// <summary>ES: Claim que indica que el usuario debe cambiar la contraseña antes de seguir.</summary>
+    public const string PasswordChangeRequiredClaim = "pwd_change";
     private static readonly object ConsumeLock = new();
 
     private readonly JwtOptions _options;
@@ -60,7 +63,7 @@ public sealed class TokenService : ITokenService
         return new SymmetricSecurityKey(bytes);
     }
 
-    public (string Token, DateTime ExpiresAt) CreateAccessToken(Guid userId, string? email, IEnumerable<string> roles)
+    public (string Token, DateTime ExpiresAt) CreateAccessToken(Guid userId, string? email, IEnumerable<string> roles, bool mustChangePassword = false)
     {
         var now = DateTime.UtcNow;
         var expiresAt = now.AddMinutes(_options.AccessTokenMinutes);
@@ -73,6 +76,8 @@ public sealed class TokenService : ITokenService
         if (!string.IsNullOrWhiteSpace(email))
             claims.Add(new Claim(JwtRegisteredClaimNames.Email, email));
         claims.AddRange(roles.Distinct().Select(role => new Claim("role", role)));
+        if (mustChangePassword)
+            claims.Add(new Claim(PasswordChangeRequiredClaim, "true"));
 
         var token = _handler.CreateToken(new SecurityTokenDescriptor
         {

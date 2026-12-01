@@ -11,14 +11,32 @@ public static class AuthRoles
     public const string Admin = "Admin";
     public const string Coach = "Coach";
     public const string Athlete = "Athlete";
+    public const string Support = "Support";
+
+    /// <summary>ES: Roles con acceso al back office (PQRS, tickets, dashboard).</summary>
+    public const string BackOffice = Admin + "," + Support;
 
     public static string? FromRoleId(Guid roleId)
     {
         if (roleId == RoleIds.Admin) return Admin;
         if (roleId == RoleIds.Coach) return Coach;
         if (roleId == RoleIds.Athlete) return Athlete;
+        if (roleId == RoleIds.Support) return Support;
         return null;
     }
+
+    /// <summary>ES: Todos los roles del sistema.</summary>
+    public static readonly IReadOnlyList<string> All = new[] { Admin, Coach, Athlete, Support };
+
+    /// <summary>ES: GUID del rol a partir de su nombre (sin distinguir mayúsculas). Null si no existe.</summary>
+    public static Guid? ToRoleId(string? roleName) => roleName?.Trim().ToLowerInvariant() switch
+    {
+        "admin" => RoleIds.Admin,
+        "coach" => RoleIds.Coach,
+        "athlete" => RoleIds.Athlete,
+        "support" => RoleIds.Support,
+        _ => null
+    };
 
     /// <summary>ES: Roles que un usuario puede elegir al registrarse por sí mismo.</summary>
     public static bool IsSelfAssignable(Guid roleId) => roleId == RoleIds.Coach || roleId == RoleIds.Athlete;

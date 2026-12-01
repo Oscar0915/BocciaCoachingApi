@@ -171,6 +171,23 @@ namespace BocciaCoaching.Migrations
                     b.ToTable("AthletesToEvaluatedDirection");
                 });
 
+            modelBuilder.Entity("BocciaCoaching.Models.Entities.CaseSequence", b =>
+                {
+                    b.Property<string>("Prefix")
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int");
+
+                    b.Property<int>("LastValue")
+                        .HasColumnType("int");
+
+                    b.HasKey("Prefix", "Year");
+
+                    b.ToTable("CaseSequence");
+                });
+
             modelBuilder.Entity("BocciaCoaching.Models.Entities.CoachMicrocycleTypeDistribution", b =>
                 {
                     b.Property<Guid>("CoachMicrocycleTypeDistributionId")
@@ -1111,6 +1128,123 @@ namespace BocciaCoaching.Migrations
                     b.ToTable("Payment");
                 });
 
+            modelBuilder.Entity("BocciaCoaching.Models.Entities.Pqrs", b =>
+                {
+                    b.Property<Guid>("PqrsId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid?>("AssignedToId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("varchar(4000)");
+
+                    b.Property<DateTime>("DueDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("FilingNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<Guid>("RequesterId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("RespondedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid?>("RespondedById")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Response")
+                        .HasMaxLength(4000)
+                        .HasColumnType("varchar(4000)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("PqrsId");
+
+                    b.HasIndex("AssignedToId");
+
+                    b.HasIndex("FilingNumber")
+                        .IsUnique();
+
+                    b.HasIndex("RequesterId");
+
+                    b.HasIndex("Status", "DueDate");
+
+                    b.ToTable("Pqrs");
+                });
+
+            modelBuilder.Entity("BocciaCoaching.Models.Entities.PqrsEvent", b =>
+                {
+                    b.Property<Guid>("PqrsEventId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid?>("AuthorId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("FromStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<bool>("IsInternal")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(4000)
+                        .HasColumnType("varchar(4000)");
+
+                    b.Property<Guid>("PqrsId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("ToStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.HasKey("PqrsEventId");
+
+                    b.HasIndex("AuthorId");
+
+                    b.HasIndex("PqrsId", "CreatedAt");
+
+                    b.ToTable("PqrsEvent");
+                });
+
             modelBuilder.Entity("BocciaCoaching.Models.Entities.RefreshToken", b =>
                 {
                     b.Property<Guid>("RefreshTokenId")
@@ -1189,6 +1323,11 @@ namespace BocciaCoaching.Migrations
                         {
                             RolId = new Guid("00000000-0000-0000-0000-000000000003"),
                             Description = "Atleta"
+                        },
+                        new
+                        {
+                            RolId = new Guid("00000000-0000-0000-0000-000000000004"),
+                            Description = "Soporte"
                         });
                 });
 
@@ -1621,6 +1760,80 @@ namespace BocciaCoaching.Migrations
                     b.ToTable("SubscriptionType");
                 });
 
+            modelBuilder.Entity("BocciaCoaching.Models.Entities.SupportTicket", b =>
+                {
+                    b.Property<Guid>("TicketId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid?>("AssignedToId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("varchar(4000)");
+
+                    b.Property<DateTime>("DueAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("FirstResponseAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<Guid>("RequesterId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("TicketNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("TicketId");
+
+                    b.HasIndex("AssignedToId");
+
+                    b.HasIndex("RequesterId");
+
+                    b.HasIndex("TicketNumber")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "Priority");
+
+                    b.ToTable("SupportTicket");
+                });
+
             modelBuilder.Entity("BocciaCoaching.Models.Entities.Team", b =>
                 {
                     b.Property<Guid>("TeamId")
@@ -1706,6 +1919,41 @@ namespace BocciaCoaching.Migrations
                     b.ToTable("TeamUser");
                 });
 
+            modelBuilder.Entity("BocciaCoaching.Models.Entities.TicketMessage", b =>
+                {
+                    b.Property<Guid>("TicketMessageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid?>("AuthorId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("varchar(4000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsInternal")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("IsSystem")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<Guid>("TicketId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("TicketMessageId");
+
+                    b.HasIndex("AuthorId");
+
+                    b.HasIndex("TicketId", "CreatedAt");
+
+                    b.ToTable("TicketMessage");
+                });
+
             modelBuilder.Entity("BocciaCoaching.Models.Entities.TrainingSession", b =>
                 {
                     b.Property<Guid>("TrainingSessionId")
@@ -1781,6 +2029,13 @@ namespace BocciaCoaching.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<DateTime?>("DisabledAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("DisabledReason")
+                        .HasMaxLength(250)
+                        .HasColumnType("varchar(250)");
+
                     b.Property<string>("Dni")
                         .HasColumnType("longtext");
 
@@ -1793,8 +2048,14 @@ namespace BocciaCoaching.Migrations
                     b.Property<string>("Image")
                         .HasColumnType("longtext");
 
+                    b.Property<DateTime?>("LastLoginAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("LastName")
                         .HasColumnType("longtext");
+
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<string>("Password")
                         .HasColumnType("longtext");
@@ -2217,6 +2478,42 @@ namespace BocciaCoaching.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("BocciaCoaching.Models.Entities.Pqrs", b =>
+                {
+                    b.HasOne("BocciaCoaching.Models.Entities.User", "AssignedTo")
+                        .WithMany()
+                        .HasForeignKey("AssignedToId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BocciaCoaching.Models.Entities.User", "Requester")
+                        .WithMany()
+                        .HasForeignKey("RequesterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AssignedTo");
+
+                    b.Navigation("Requester");
+                });
+
+            modelBuilder.Entity("BocciaCoaching.Models.Entities.PqrsEvent", b =>
+                {
+                    b.HasOne("BocciaCoaching.Models.Entities.User", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BocciaCoaching.Models.Entities.Pqrs", "Pqrs")
+                        .WithMany("Events")
+                        .HasForeignKey("PqrsId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+
+                    b.Navigation("Pqrs");
+                });
+
             modelBuilder.Entity("BocciaCoaching.Models.Entities.RefreshToken", b =>
                 {
                     b.HasOne("BocciaCoaching.Models.Entities.User", "User")
@@ -2356,6 +2653,24 @@ namespace BocciaCoaching.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("BocciaCoaching.Models.Entities.SupportTicket", b =>
+                {
+                    b.HasOne("BocciaCoaching.Models.Entities.User", "AssignedTo")
+                        .WithMany()
+                        .HasForeignKey("AssignedToId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BocciaCoaching.Models.Entities.User", "Requester")
+                        .WithMany()
+                        .HasForeignKey("RequesterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AssignedTo");
+
+                    b.Navigation("Requester");
+                });
+
             modelBuilder.Entity("BocciaCoaching.Models.Entities.Team", b =>
                 {
                     b.HasOne("BocciaCoaching.Models.Entities.User", "Coach")
@@ -2384,6 +2699,24 @@ namespace BocciaCoaching.Migrations
                     b.Navigation("Team");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("BocciaCoaching.Models.Entities.TicketMessage", b =>
+                {
+                    b.HasOne("BocciaCoaching.Models.Entities.User", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BocciaCoaching.Models.Entities.SupportTicket", "Ticket")
+                        .WithMany("Messages")
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+
+                    b.Navigation("Ticket");
                 });
 
             modelBuilder.Entity("BocciaCoaching.Models.Entities.TrainingSession", b =>
@@ -2439,6 +2772,11 @@ namespace BocciaCoaching.Migrations
                     b.Navigation("DayConfigs");
                 });
 
+            modelBuilder.Entity("BocciaCoaching.Models.Entities.Pqrs", b =>
+                {
+                    b.Navigation("Events");
+                });
+
             modelBuilder.Entity("BocciaCoaching.Models.Entities.SaremasEvaluation", b =>
                 {
                     b.Navigation("Athletes");
@@ -2459,6 +2797,11 @@ namespace BocciaCoaching.Migrations
             modelBuilder.Entity("BocciaCoaching.Models.Entities.SubscriptionType", b =>
                 {
                     b.Navigation("Subscriptions");
+                });
+
+            modelBuilder.Entity("BocciaCoaching.Models.Entities.SupportTicket", b =>
+                {
+                    b.Navigation("Messages");
                 });
 
             modelBuilder.Entity("BocciaCoaching.Models.Entities.TrainingSession", b =>

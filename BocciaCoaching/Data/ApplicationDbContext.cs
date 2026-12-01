@@ -79,8 +79,60 @@ namespace BocciaCoaching.Data
         // Autenticación: refresh tokens (solo se guarda el hash)
         public DbSet<RefreshToken> RefreshTokens { get; set; }
 
+        // Back office: PQRS, tickets de soporte y consecutivos
+        public DbSet<Pqrs> Pqrs { get; set; }
+        public DbSet<PqrsEvent> PqrsEvents { get; set; }
+        public DbSet<SupportTicket> SupportTickets { get; set; }
+        public DbSet<TicketMessage> TicketMessages { get; set; }
+        public DbSet<CaseSequence> CaseSequences { get; set; }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
+            // ---------- Back office ----------
+            modelBuilder.Entity<Pqrs>(entity =>
+            {
+                entity.HasIndex(p => p.FilingNumber).IsUnique();
+                entity.HasIndex(p => new { p.Status, p.DueDate });
+                entity.HasIndex(p => p.RequesterId);
+                entity.HasIndex(p => p.AssignedToId);
+                entity.Property(p => p.Type).HasConversion<string>().HasMaxLength(20);
+                entity.Property(p => p.Status).HasConversion<string>().HasMaxLength(20);
+                entity.HasOne(p => p.Requester).WithMany().HasForeignKey(p => p.RequesterId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(p => p.AssignedTo).WithMany().HasForeignKey(p => p.AssignedToId).OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<PqrsEvent>(entity =>
+            {
+                entity.HasIndex(e => new { e.PqrsId, e.CreatedAt });
+                entity.Property(e => e.Type).HasConversion<string>().HasMaxLength(20);
+                entity.Property(e => e.FromStatus).HasConversion<string>().HasMaxLength(20);
+                entity.Property(e => e.ToStatus).HasConversion<string>().HasMaxLength(20);
+                entity.HasOne(e => e.Pqrs).WithMany(p => p.Events).HasForeignKey(e => e.PqrsId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(e => e.Author).WithMany().HasForeignKey(e => e.AuthorId).OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<SupportTicket>(entity =>
+            {
+                entity.HasIndex(t => t.TicketNumber).IsUnique();
+                entity.HasIndex(t => new { t.Status, t.Priority });
+                entity.HasIndex(t => t.RequesterId);
+                entity.HasIndex(t => t.AssignedToId);
+                entity.Property(t => t.Category).HasConversion<string>().HasMaxLength(20);
+                entity.Property(t => t.Priority).HasConversion<string>().HasMaxLength(20);
+                entity.Property(t => t.Status).HasConversion<string>().HasMaxLength(20);
+                entity.HasOne(t => t.Requester).WithMany().HasForeignKey(t => t.RequesterId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(t => t.AssignedTo).WithMany().HasForeignKey(t => t.AssignedToId).OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<TicketMessage>(entity =>
+            {
+                entity.HasIndex(m => new { m.TicketId, m.CreatedAt });
+                entity.HasOne(m => m.Ticket).WithMany(t => t.Messages).HasForeignKey(m => m.TicketId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(m => m.Author).WithMany().HasForeignKey(m => m.AuthorId).OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<CaseSequence>().HasKey(s => new { s.Prefix, s.Year });
+
             // RefreshToken → búsqueda por hash (única) y revocación masiva por usuario/sesión
             modelBuilder.Entity<RefreshToken>(entity =>
             {
@@ -99,7 +151,8 @@ namespace BocciaCoaching.Data
             modelBuilder.Entity<Rol>().HasData(
                 new Rol { RolId = RoleIds.Admin, Description = "Admin" },
                 new Rol { RolId = RoleIds.Coach, Description = "Coach" },
-                new Rol { RolId = RoleIds.Athlete, Description = "Atleta" }
+                new Rol { RolId = RoleIds.Athlete, Description = "Atleta" },
+                new Rol { RolId = RoleIds.Support, Description = "Soporte" }
             );
 
             // Seed del módulo de error general (antes ModuleErrorId = 1)

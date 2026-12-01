@@ -27,10 +27,23 @@ namespace BocciaCoaching.Repositories.Auth
         Task<TokenSubject?> GetTokenSubjectAsync(Guid userId, CancellationToken cancellationToken = default);
 
         Task<Guid?> GetUserIdByEmailAsync(string email, CancellationToken cancellationToken = default);
+
+        /// <summary>ES: Registra la fecha del último inicio de sesión.</summary>
+        Task RecordLoginAsync(Guid userId, CancellationToken cancellationToken = default);
+
+        /// <summary>ES: Quita la obligación de cambiar la contraseña (tras cambiarla o restablecerla).</summary>
+        Task ClearMustChangePasswordAsync(Guid userId, CancellationToken cancellationToken = default);
     }
 
     /// <summary>ES: Usuario y roles con los que se firma un access token.</summary>
-    public sealed record TokenSubject(Guid UserId, string? Email, IReadOnlyList<Guid> RoleIds);
+    public sealed record TokenSubject(Guid UserId, string? Email, IReadOnlyList<Guid> RoleIds)
+    {
+        /// <summary>ES: Debe cambiar la contraseña antes de usar la app.</summary>
+        public bool MustChangePassword { get; init; }
+
+        /// <summary>ES: Cuenta bloqueada desde el back office.</summary>
+        public bool IsDisabled { get; init; }
+    }
 
     public class AuthRepository(ApplicationDbContext context) : IAuthRepository
     {
@@ -101,7 +114,7 @@ namespace BocciaCoaching.Repositories.Auth
             var user = await context.Users
                 .AsNoTracking()
                 .Where(u => u.UserId == userId)
-                .Select(u => new { u.UserId, u.Email })
+                .Select(u => new { u.UserId, u.Email, u.MustChangePassword, u.DisabledAt })
                 .FirstOrDefaultAsync(cancellationToken);
 
             if (user is null)
@@ -113,8 +126,23 @@ namespace BocciaCoaching.Repositories.Auth
                 .Select(ur => ur.RolId)
                 .ToListAsync(cancellationToken);
 
-            return new TokenSubject(user.UserId, user.Email, roleIds);
+            return new TokenSubject(user.UserId, user.Email, roleIds)
+            {
+                MustChangePassword = user.MustChangePassword,
+                IsDisabled = user.DisabledAt != null
+            };
         }
+
+        public Task RecordLoginAsync(Guid userId, CancellationToken cancellationToken = default)
+        {
+            var now = DateTime.UtcNow;
+            return context.Users.Where(u => u.UserId == userId)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastLoginAt, now), cancellationToken);
+        }
+
+        public Task ClearMustChangePasswordAsync(Guid userId, CancellationToken cancellationToken = default)
+            => context.Users.Where(u => u.UserId == userId && u.MustChangePassword)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.MustChangePassword, false), cancellationToken);
 
         public Task<Guid?> GetUserIdByEmailAsync(string email, CancellationToken cancellationToken = default)
         {

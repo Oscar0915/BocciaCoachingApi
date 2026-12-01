@@ -231,6 +231,18 @@ builder.Services.Configure<BocciaCoaching.Services.Wellness.WellnessOptions>(
     builder.Configuration.GetSection(BocciaCoaching.Services.Wellness.WellnessOptions.SectionName));
 builder.Services.AddSingleton(TimeProvider.System);
 
+// Back office: usuarios (Admin), PQRS y tickets (Admin + Support), con correos automáticos.
+builder.Services.Configure<BocciaCoaching.Services.BackOffice.BackOfficeOptions>(
+    builder.Configuration.GetSection(BocciaCoaching.Services.BackOffice.BackOfficeOptions.SectionName));
+builder.Services.AddSingleton<BocciaCoaching.Services.BackOffice.BackOfficeClock>();
+builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.BackOfficeNotifier>();
+builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.ICaseSequenceRepository, BocciaCoaching.Services.BackOffice.CaseSequenceRepository>();
+builder.Services.AddScoped<BocciaCoaching.Repositories.Admin.IAdminUserRepository, BocciaCoaching.Repositories.Admin.AdminUserRepository>();
+builder.Services.AddScoped<BocciaCoaching.Services.Admin.IAdminUserService, BocciaCoaching.Services.Admin.AdminUserService>();
+builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IPqrsService, BocciaCoaching.Services.BackOffice.PqrsService>();
+builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.ITicketService, BocciaCoaching.Services.BackOffice.TicketService>();
+builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IBackOfficeDashboardService, BocciaCoaching.Services.BackOffice.BackOfficeDashboardService>();
+
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -292,6 +304,7 @@ app.UseCors("AllowSpecificOrigins");
 app.UseRateLimiter();
 
 app.UseAuthentication();
+app.UseMiddleware<PasswordChangeRequiredMiddleware>(); // contraseña temporal → solo puede cambiarla
 app.UseAuthorization();
 
 app.MapHealthChecks("/health").AllowAnonymous();

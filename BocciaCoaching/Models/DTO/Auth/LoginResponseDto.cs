@@ -22,5 +22,11 @@
         /// <c>Authorization: Bearer</c> y usar <c>Tokens.RefreshToken</c> en <c>/api/v1/auth/refresh</c>.
         /// </summary>
         public AuthTokensDto? Tokens { get; set; }
+
+        /// <summary>
+        /// ES: Si es true (p. ej. contraseña temporal asignada por el back office), la app debe llevar al
+        /// usuario a cambiar la contraseña: el resto de la API responde 403 hasta que lo haga.
+        /// </summary>
+        public bool MustChangePassword { get; set; }
     }
 }

@@ -89,6 +89,21 @@ namespace BocciaCoaching.Models.Entities
         /// </summary>
         public ICollection<Payment>? Payments { get; set; }
         
+        /// <summary>ES: Último inicio de sesión exitoso (UTC).</summary>
+        public DateTime? LastLoginAt { get; set; }
+
+        /// <summary>ES: Si es true, el usuario debe cambiar la contraseña antes de usar la app (p. ej. contraseña temporal).</summary>
+        public bool MustChangePassword { get; set; }
+
+        /// <summary>
+        /// ES: Bloqueo de la cuenta desde el back office (UTC). Mientras tenga valor no puede iniciar sesión.
+        /// Es independiente de <see cref="Status"/>, que el propio usuario puede modificar.
+        /// </summary>
+        public DateTime? DisabledAt { get; set; }
+
+        [MaxLength(250)]
+        public string? DisabledReason { get; set; }
+
         public DateTime CreatedAt { get ; set ; }
         public DateTime? UpdatedAt { get ; set ; }
     }

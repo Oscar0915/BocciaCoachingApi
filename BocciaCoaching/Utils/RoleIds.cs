@@ -11,6 +11,9 @@ namespace BocciaCoaching.Utils
         public static readonly Guid Admin = new("00000000-0000-0000-0000-000000000001");
         public static readonly Guid Coach = new("00000000-0000-0000-0000-000000000002");
         public static readonly Guid Athlete = new("00000000-0000-0000-0000-000000000003");
+
+        /// <summary>ES: Atiende PQRS y tickets en el back office (no administra usuarios).</summary>
+        public static readonly Guid Support = new("00000000-0000-0000-0000-000000000004");
     }
 }
 
