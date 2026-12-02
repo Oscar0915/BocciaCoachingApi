@@ -63,10 +63,11 @@ builder.Services.AddCors(options =>
     options.AddPolicy("AllowSpecificOrigins",
         policy =>
         {
-            policy.WithOrigins("https://bocciacoaching.com", "https://app-bocciacoaching.onrender.com")
-                  .SetIsOriginAllowed(origin =>
-                      Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
-                      uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+            policy.SetIsOriginAllowed(origin =>
+                      origin.Equals("https://bocciacoaching.com", StringComparison.OrdinalIgnoreCase) ||
+                      origin.Equals("https://app-bocciacoaching.onrender.com", StringComparison.OrdinalIgnoreCase) ||
+                      (Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
+                       uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)))
                   .AllowAnyHeader()
                   .AllowAnyMethod()
                   .AllowCredentials(); // Necesario para SignalR
