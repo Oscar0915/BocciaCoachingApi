@@ -3,6 +3,7 @@ using BocciaCoaching.Models.DTO.Subscription;
 using BocciaCoaching.Models.Entities;
 using BocciaCoaching.Repositories.Interfaces;
 using BocciaCoaching.Repositories.Interfaces.ITeams;
+using BocciaCoaching.Services.Features;
 using BocciaCoaching.Services.Interfaces;
 
 namespace BocciaCoaching.Services
@@ -101,6 +102,11 @@ namespace BocciaCoaching.Services
         {
             try
             {
+                // Funcionalidades habilitadas: JSON validado contra el catálogo (docs/FEATURES.md).
+                createDto.Features = PlanFeatures.Normalize(createDto.Features, out var featuresError);
+                if (featuresError is not null)
+                    return ResponseContract<SubscriptionTypeDto>.Invalid(featuresError);
+
                 var subscriptionType = new SubscriptionType
                 {
                     Name = createDto.Name,
@@ -154,6 +160,11 @@ namespace BocciaCoaching.Services
                 {
                     return ResponseContract<SubscriptionTypeDto>.Fail("Subscription type not found");
                 }
+
+                // Funcionalidades habilitadas: JSON validado contra el catálogo (docs/FEATURES.md).
+                updateDto.Features = PlanFeatures.Normalize(updateDto.Features, out var featuresError);
+                if (featuresError is not null)
+                    return ResponseContract<SubscriptionTypeDto>.Invalid(featuresError);
 
                 // Update properties from CreateSubscriptionTypeDto
                 subscriptionType.Name = updateDto.Name;
@@ -235,6 +246,8 @@ namespace BocciaCoaching.Services
                                     Name = defaultType.Name,
                                     Description = defaultType.Description,
                                     MonthlyPrice = defaultType.PriceInCents / 100m,
+                                    AnnualPrice = defaultType.AnnualPriceInCents.HasValue ? defaultType.AnnualPriceInCents.Value / 100m : null,
+                                    Features = defaultType.Features,
                                     IsDefault = true,
                                     TeamLimit = defaultType.TeamLimit,
                                     AthleteLimit = defaultType.AthleteLimit,
@@ -712,6 +725,10 @@ namespace BocciaCoaching.Services
                         subscription.SubscriptionType.HasPremiumChat,
                         subscription.SubscriptionType.HasPremiumChat ? "Feature available" : "Feature not available in current plan"
                     ),
+                    // Claves del catálogo por rol (p. ej. "coach.evaluations.saremas").
+                    _ when FeatureCatalog.Exists(featureName) => PlanFeatures.Parse(subscription.SubscriptionType.Features).IsEnabled(featureName)
+                        ? ResponseContract<bool>.Ok(true, "Feature available")
+                        : ResponseContract<bool>.Ok(false, "Feature not available in current plan"),
                     _ => ResponseContract<bool>.Fail("Unknown feature")
                 };
             }

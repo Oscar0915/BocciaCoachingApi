@@ -1,0 +1,125 @@
+# Funcionalidades por rol y por plan
+
+Cada plan de suscripción decide qué funcionalidades de la app quedan habilitadas. Las que el plan no incluye se ven en la app con un **candado** y, al tocarlas, se invita al usuario a cambiar de plan.
+
+- Catálogo actual: [`features-catalog.json`](features-catalog.json).
+- Fuente de verdad: `Services/Features/FeatureCatalog.cs`.
+
+## 1. Catálogo
+
+| Rol | Clave | Funcionalidad | Siempre activa |
+|---|---|---|---|
+| Entrenador | `coach.dashboard` | Inicio | ✔ |
+| Entrenador | `coach.teams` | Equipos | |
+| Entrenador | `coach.athletes` | Atletas | |
+| Entrenador | `coach.evaluations.strength` | Evaluación de fuerza | |
+| Entrenador | `coach.evaluations.direction` | Evaluación de dirección | |
+| Entrenador | `coach.evaluations.saremas` | Evaluación SAREMAS+ | |
+| Entrenador | `coach.statistics` | Estadísticas | |
+| Entrenador | `coach.body_map` | Mapa corporal | |
+| Entrenador | `coach.wellness.team` | Bienestar del equipo | |
+| Entrenador | `coach.planning.macrocycles` | Macrociclos | |
+| Entrenador | `coach.planning.macrocycles.export` | Exportar macrociclo a Excel | |
+| Entrenador | `coach.planning.training` | Entrenamiento | |
+| Deportista | `athlete.dashboard` | Inicio | ✔ |
+| Deportista | `athlete.wellness.daily` | Cuestionario diario de bienestar | ✔ |
+| Deportista | `athlete.calendar` | Mi calendario | |
+| Deportista | `athlete.statistics` | Mis estadísticas | |
+| Deportista | `athlete.wellness.history` | Mi bienestar | |
+| Deportista | `athlete.body_map` | Mapa corporal | |
+
+Para agregar una funcionalidad nueva, se añade en `FeatureCatalog.cs` y la app usa la misma clave.
+
+- En los planes ya configurados queda **bloqueada** hasta que un administrador la marque.
+- En los planes sin configurar queda habilitada.
+
+## 2. Cómo se guarda en el plan
+
+Se usa la columna que ya existía, `SubscriptionType.Features` (`longtext`), así que **no hace falta migración**:
+
+```json
+{ "version": 1, "features": ["coach.athletes", "coach.evaluations.strength", "coach.teams"] }
+```
+
+**Reglas:**
+- **Plan sin configurar:** si `Features` está vacío o tiene texto que no sigue este formato, el plan tiene **todo habilitado**. Así los planes actuales no cambian hasta que se configuren.
+- **Funcionalidades siempre activas** (`isCore`): no se guardan y no se pueden quitar.
+- **Validación:** al crear o editar un plan, la API revisa el JSON. Si hay claves que no existen, responde `success:false` con el error.
+
+**Cómo configurarlo:**
+- Desde el back office, en **Planes → Editar → Funcionalidades** (casillas por rol).
+- O con la propuesta inicial en `plan_features_seed.sql`:
+  - **Free:** lo básico.
+  - **Premium y Pro:** todo.
+
+## 3. Qué plan se aplica a cada usuario
+
+1. Su suscripción activa y vigente (no vencida, y sin prueba gratuita expirada).
+2. Si no tiene, el plan marcado como **por defecto** (Free).
+3. Si no hay ningún plan, todo queda habilitado.
+
+> **Nota:** un deportista sin suscripción propia queda con el plan por defecto, y lo mismo pasa con el entrenador. Si prefieres que el deportista herede el plan de su entrenador, eso se ajusta en `FeatureAccessService.ResolvePlanAsync`.
+
+## 4. API
+
+| Método | Ruta | Uso |
+|---|---|---|
+| GET | `/api/v1/features/catalog` | Catálogo completo (back office) |
+| GET | `/api/v1/features/me` | Funcionalidades del usuario según su plan, para sus roles |
+
+Ejemplo de `/me`:
+
+```json
+{
+  "plan": { "subscriptionTypeId": "…", "name": "Free", "monthlyPrice": 0, "isDefault": true },
+  "planConfigured": true,
+  "features": [
+    { "key": "coach.evaluations.saremas", "role": "Coach", "group": "Evaluaciones",
+      "name": "Evaluación SAREMAS+", "enabled": false,
+      "availableIn": [ { "name": "Premium", "monthlyPrice": 9.99 }, { "name": "Pro", "monthlyPrice": 19.99 } ] }
+  ]
+}
+```
+
+### Validación en el servidor
+
+Para impedir el uso desde la API, no solo ocultarlo en la app:
+
+```csharp
+[RequireFeature("coach.evaluations.saremas")]
+public async Task<...> CreateEvaluation(...)
+```
+
+**Cómo responde:**
+- Si el plan no la incluye, responde **403** con la cabecera `X-Feature-Locked: coach.evaluations.saremas`. La app muestra el candado.
+- Los administradores no se bloquean.
+
+**Dónde ponerlo:** se aplica por acción, en los endpoints de **creación** del entrenador.
+
+| Funcionalidad | Endpoint de creación |
+|---|---|
+| SAREMAS+ | Crear evaluación SAREMAS+ |
+| Dirección | Crear evaluación de dirección |
+| Fuerza | Crear evaluación de fuerza |
+| Macrociclos | Crear macrociclo |
+| Entrenamiento | Crear sesión |
+
+**Ojo:** no se pone en lecturas que también usa el deportista, como sus estadísticas o su calendario. Esas tienen su propia clave `athlete.*`.
+
+**CORS:** la API ahora expone las cabeceras `X-Feature-Locked` y `X-Password-Change-Required` para que la app web pueda leerlas.
+
+## 5. App (Flutter)
+
+**Cómo carga las funcionalidades:**
+- `FeatureProvider` carga `/features/me` al iniciar sesión, al abrir la app y al cambiar de rol.
+- Si la consulta falla, no bloquea nada. El servidor sigue validando.
+
+**Dónde aparece el candado:**
+- **Menú lateral:** las opciones bloqueadas muestran un candado y, al tocarlas, abren la hoja "Mejora tu plan".
+- **Evaluaciones:** las tarjetas de fuerza, dirección y SAREMAS+ muestran un candado en lugar de iniciar la prueba.
+- **Macrociclos:** el botón "Exportar a Excel" también queda con candado.
+- **Rutas:** si se entra por URL a una pantalla bloqueada, la app vuelve al inicio y muestra la hoja.
+
+**La hoja "Mejora tu plan":**
+- Muestra la funcionalidad y los planes que la incluyen, con su precio.
+- El botón **"Solicitar cambio de plan"** crea un ticket de soporte (categoría *Suscripción*) que el equipo atiende desde el back office.

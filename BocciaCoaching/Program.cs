@@ -70,6 +70,8 @@ builder.Services.AddCors(options =>
                        uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)))
                   .AllowAnyHeader()
                   .AllowAnyMethod()
+                  // Cabeceras que el front (web) necesita leer: contraseña temporal y funcionalidad bloqueada por plan.
+                  .WithExposedHeaders("X-Password-Change-Required", "X-Feature-Locked")
                   .AllowCredentials(); // Necesario para SignalR
         });
     
@@ -157,6 +159,8 @@ builder.Services.AddScoped<IStatisticsService, StatisticsService>();
 
 // Subscription Services
 builder.Services.AddScoped<ISubscriptionService, SubscriptionService>();
+// Funcionalidades por plan (catálogo, /api/v1/features/me y [RequireFeature]).
+builder.Services.AddScoped<BocciaCoaching.Services.Features.IFeatureAccessService, BocciaCoaching.Services.Features.FeatureAccessService>();
 builder.Services.AddScoped<IStripePaymentService, StripePaymentServiceSimplified>();
 
 // SAREMAS+ Services

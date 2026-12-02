@@ -1,0 +1,112 @@
+using BocciaCoaching.Models.DTO.Features;
+using BocciaCoaching.Models.DTO.General;
+using BocciaCoaching.Models.Entities;
+using BocciaCoaching.Repositories.Interfaces;
+
+namespace BocciaCoaching.Services.Features
+{
+    public interface IFeatureAccessService
+    {
+        /// <summary>ES: Catálogo completo (para el back office).</summary>
+        ResponseContract<List<FeatureDto>> GetCatalog();
+
+        /// <summary>ES: Funcionalidades de los roles del usuario, habilitadas o bloqueadas según su plan.</summary>
+        Task<ResponseContract<MyFeaturesDto>> GetForUserAsync(Guid userId, IEnumerable<string> roles, CancellationToken cancellationToken);
+
+        /// <summary>ES: true si el plan del usuario incluye la funcionalidad (o si es core).</summary>
+        Task<bool> IsEnabledAsync(Guid userId, string featureKey, CancellationToken cancellationToken);
+    }
+
+    /// <summary>
+    /// ES: Resuelve qué funcionalidades tiene un usuario según su plan:
+    /// suscripción activa y vigente → su plan; si no → el plan por defecto (Free);
+    /// si no hay planes → todo habilitado.
+    /// </summary>
+    public sealed class FeatureAccessService(ISubscriptionRepository subscriptions) : IFeatureAccessService
+    {
+        public ResponseContract<List<FeatureDto>> GetCatalog()
+            => ResponseContract<List<FeatureDto>>.Ok(FeatureCatalog.All.Select(ToDto).ToList(), "Catálogo de funcionalidades");
+
+        public async Task<ResponseContract<MyFeaturesDto>> GetForUserAsync(Guid userId, IEnumerable<string> roles, CancellationToken cancellationToken)
+        {
+            var plan = await ResolvePlanAsync(userId);
+            var planFeatures = PlanFeatures.Parse(plan?.Features);
+            var activePlans = (await subscriptions.GetAllSubscriptionTypesAsync())
+                .Select(p => (Plan: p, Features: PlanFeatures.Parse(p.Features)))
+                .ToList();
+
+            var roleSet = new HashSet<string>(roles, StringComparer.OrdinalIgnoreCase);
+            var features = FeatureCatalog.All
+                .Where(f => roleSet.Contains(f.Role))
+                .Select(f =>
+                {
+                    var enabled = plan is null || planFeatures.IsEnabled(f.Key);
+                    var dto = new UserFeatureDto
+                    {
+                        Key = f.Key,
+                        Role = f.Role,
+                        Group = f.Group,
+                        Name = f.Name,
+                        Description = f.Description,
+                        IsCore = f.IsCore,
+                        Enabled = enabled,
+                    };
+                    if (!enabled)
+                    {
+                        dto.AvailableIn = activePlans
+                            .Where(p => p.Plan.SubscriptionTypeId != plan!.SubscriptionTypeId && p.Features.IsEnabled(f.Key))
+                            .Select(p => ToPlanDto(p.Plan))
+                            .ToList();
+                    }
+                    return dto;
+                })
+                .ToList();
+
+            return ResponseContract<MyFeaturesDto>.Ok(new MyFeaturesDto
+            {
+                Plan = plan is null ? null : ToPlanDto(plan),
+                PlanConfigured = planFeatures.IsConfigured,
+                Features = features,
+            }, "Funcionalidades del usuario");
+        }
+
+        public async Task<bool> IsEnabledAsync(Guid userId, string featureKey, CancellationToken cancellationToken)
+        {
+            if (!FeatureCatalog.Exists(featureKey)) return false;
+            var plan = await ResolvePlanAsync(userId);
+            return plan is null || PlanFeatures.Parse(plan.Features).IsEnabled(featureKey);
+        }
+
+        private async Task<SubscriptionType?> ResolvePlanAsync(Guid userId)
+        {
+            var subscription = await subscriptions.GetActiveByUserIdAsync(userId);
+            var now = DateTime.UtcNow;
+            var valid = subscription?.SubscriptionType is { IsActive: true }
+                        && (subscription.EndDate is null || subscription.EndDate > now)
+                        && !(subscription.IsTrial && subscription.TrialEndDate is not null && subscription.TrialEndDate < now);
+
+            return valid
+                ? subscription!.SubscriptionType
+                : await subscriptions.GetDefaultSubscriptionTypeAsync();
+        }
+
+        private static FeatureDto ToDto(FeatureDefinition f) => new()
+        {
+            Key = f.Key,
+            Role = f.Role,
+            Group = f.Group,
+            Name = f.Name,
+            Description = f.Description,
+            IsCore = f.IsCore,
+        };
+
+        private static FeaturePlanDto ToPlanDto(SubscriptionType p) => new()
+        {
+            SubscriptionTypeId = p.SubscriptionTypeId,
+            Name = p.Name,
+            MonthlyPrice = p.PriceInCents / 100m,
+            AnnualPrice = p.AnnualPriceInCents.HasValue ? p.AnnualPriceInCents.Value / 100m : null,
+            IsDefault = p.IsDefault,
+        };
+    }
+}
