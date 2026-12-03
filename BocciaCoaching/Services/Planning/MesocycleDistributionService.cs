@@ -71,7 +71,7 @@ namespace BocciaCoaching.Services.Planning
                     return ResponseContract<List<MesocycleDistributionDto>>.Invalid("Cada porcentaje debe estar entre 0% y 100%.");
                 if (Math.Abs(Sum(d) - 1.0) > 0.011)
                 {
-                    var label = Types.First(t => t.Type == type).Label;
+                    var label = PlanningNames.MesoName(type, Types.First(t => t.Type == type).Label);
                     return ResponseContract<List<MesocycleDistributionDto>>.Invalid($"Los porcentajes de {label} deben sumar 100% (suman {Math.Round(Sum(d) * 100)}%).");
                 }
             }
@@ -208,7 +208,7 @@ namespace BocciaCoaching.Services.Planning
                 return new MesocycleDistributionDto
                 {
                     MesocycleType = t.Type,
-                    Label = t.Label,
+                    Label = PlanningNames.MesoName(t.Type, t.Label),
                     IsCustom = row != null,
                     UpdatedAt = row?.UpdatedAt,
                     Distribution = row == null

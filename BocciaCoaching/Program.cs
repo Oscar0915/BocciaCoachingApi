@@ -263,6 +263,7 @@ builder.Services.AddScoped<BocciaCoaching.Services.TeamHome.ITeamHomeService, Bo
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.ITechnicalCatalogService, BocciaCoaching.Services.Planning.TechnicalCatalogService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.IEffectivenessService, BocciaCoaching.Services.Planning.EffectivenessService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.ITeamMacrocycleService, BocciaCoaching.Services.Planning.TeamMacrocycleService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Planning.IPlanningNamesService, BocciaCoaching.Services.Planning.PlanningNamesService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.IMicroPlanService, BocciaCoaching.Services.Planning.MicroPlanService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Training.IAthleteTrainingService, BocciaCoaching.Services.Training.AthleteTrainingService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.IMesocycleDistributionService, BocciaCoaching.Services.Planning.MesocycleDistributionService>();

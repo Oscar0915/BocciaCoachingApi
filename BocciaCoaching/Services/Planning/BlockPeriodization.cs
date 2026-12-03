@@ -197,13 +197,14 @@ namespace BocciaCoaching.Services.Planning
             return plan;
         }
 
-        public static string BlockLabel(string block) => block switch
+        /// <summary>ES: Nombre vigente del bloque (el administrador puede cambiarlo en el back office).</summary>
+        public static string BlockLabel(string block) => PlanningNames.MesoName(block, block switch
         {
             Accumulation => "Acumulación",
             Transmutation => "Transformación",
             Realization => "Realización",
             _ => "Recuperación"
-        };
+        });
 
         public static string? Objective(string block) => block switch
         {

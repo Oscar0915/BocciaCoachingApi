@@ -1189,7 +1189,7 @@ namespace BocciaCoaching.Services
                     {
                         MacrocycleId = macrocycleId,
                         Number = mesoNumber,
-                        Name = $"Meso {mesoNumber} – {CapitalizeFirst(mesoType)}",
+                        Name = $"Meso {mesoNumber} – {BocciaCoaching.Services.Planning.PlanningNames.MesoName(mesoType, CapitalizeFirst(mesoType))}",
                         Type = mesoType,
                         StartDate = block.First().StartDate,
                         EndDate = block.Last().EndDate,

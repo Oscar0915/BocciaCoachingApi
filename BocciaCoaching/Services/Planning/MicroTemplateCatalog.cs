@@ -120,7 +120,8 @@ namespace BocciaCoaching.Services.Planning
             return new MicroTemplateDto
             {
                 TypeKey = key,
-                Name = name,
+                // Nombre vigente del tipo (back office); el texto entre paréntesis se conserva.
+                Name = WithTypeName(key, name),
                 Description = description,
                 IsCustom = false,
                 Days = Days.Select((d, i) => new MicroTemplateDayDto
@@ -208,6 +209,15 @@ namespace BocciaCoaching.Services.Planning
             _ => 700,
         };
 
+        private static string WithTypeName(string key, string name)
+        {
+            var current = PlanningNames.MicroName(key);
+            var original = PlanningNames.Find(PlanningNames.Micro, key)?.Name;
+            if (original == null || current == original) return name;
+            var i = name.IndexOf(" (", StringComparison.Ordinal);
+            return i > 0 ? current + name[i..] : current;
+        }
+
         /// <summary>ES: Ajuste del VPM según la etapa (tipo de mesociclo o periodo de transición).</summary>
         public static (double Factor, string Label) StageFactor(string? mesocycleType, string? periodType)
         {
@@ -215,15 +225,15 @@ namespace BocciaCoaching.Services.Planning
                 return (0.6, "Transición / recuperación");
             return Normalize(mesocycleType) switch
             {
-                "acumulacion" => (1.0, "Acumulación: volumen alto"),
-                "desarrollador" => (1.0, "Desarrollador"),
-                "introductorio" => (0.9, "Introductorio"),
-                "estabilizador" => (0.95, "Estabilizador"),
-                "transformacion" => (0.95, "Transformación: más intensidad"),
-                "precompetitivo" => (0.9, "Precompetitivo"),
-                "realizacion" => (0.85, "Realización: puesta a punto"),
-                "competitivo" => (0.85, "Competitivo"),
-                "recuperacion" => (0.7, "Recuperación"),
+                "acumulacion" => (1.0, $"{PlanningNames.MesoName("acumulacion")}: volumen alto"),
+                "desarrollador" => (1.0, PlanningNames.MesoName("desarrollador")),
+                "introductorio" => (0.9, PlanningNames.MesoName("introductorio")),
+                "estabilizador" => (0.95, PlanningNames.MesoName("estabilizador")),
+                "transformacion" => (0.95, $"{PlanningNames.MesoName("transformacion")}: más intensidad"),
+                "precompetitivo" => (0.9, PlanningNames.MesoName("precompetitivo")),
+                "realizacion" => (0.85, $"{PlanningNames.MesoName("realizacion")}: puesta a punto"),
+                "competitivo" => (0.85, PlanningNames.MesoName("competitivo")),
+                "recuperacion" => (0.7, PlanningNames.MesoName("recuperacion")),
                 _ => (1.0, "Sin ajuste de etapa"),
             };
         }

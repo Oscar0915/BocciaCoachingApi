@@ -93,6 +93,7 @@ namespace BocciaCoaching.Data
         public DbSet<AthleteVpm> AthleteVpms { get; set; }
         public DbSet<AthleteThrowTimeTest> AthleteThrowTimeTests { get; set; }
         public DbSet<TeamMacrocycle> TeamMacrocycles { get; set; }
+        public DbSet<PlanningTypeName> PlanningTypeNames { get; set; }
         public DbSet<TeamMacrocycleEvent> TeamMacrocycleEvents { get; set; }
         public DbSet<TeamMacrocycleLink> TeamMacrocycleLinks { get; set; }
         public DbSet<CoachMicroTemplate> CoachMicroTemplates { get; set; }

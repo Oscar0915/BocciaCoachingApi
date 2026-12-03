@@ -199,6 +199,24 @@ namespace BocciaCoaching.Services.Maintenance
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
 
+            // Nombres de microciclos base y mesociclos definidos en el back office.
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `PlanningTypeName` (
+                    `PlanningTypeNameId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Kind`        varchar(10) NOT NULL,
+                    `TypeKey`     varchar(30) NOT NULL,
+                    `Name`        varchar(60) NOT NULL,
+                    `Description` varchar(300) NULL,
+                    `UpdatedById` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `UpdatedAt`   datetime(6) NOT NULL,
+                    PRIMARY KEY (`PlanningTypeNameId`),
+                    UNIQUE INDEX `IX_PlanningTypeName_Kind_Key` (`Kind`, `TypeKey`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            BocciaCoaching.Services.Planning.PlanningNames.Load(await context.PlanningTypeNames.AsNoTracking()
+                .Select(r => new BocciaCoaching.Services.Planning.PlanningNames.PlanningTypeNameRow(r.Kind, r.TypeKey, r.Name, r.Description))
+                .ToListAsync(ct));
+
             // Macrociclo general del equipo (calendario con los atletas de cada evento).
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `TeamMacrocycle` (
