@@ -19,5 +19,26 @@ namespace BocciaCoaching.Models.Entities
         public Guid? UpdatedById { get; set; }
 
         public DateTime UpdatedAt { get; set; }
+
+        // ── Prueba de tiempo (10 bolas) y sesión de referencia ──────────
+
+        /// <summary>ES: Segundos que tarda el atleta en una bola (acomodarse + gesto + recoger).</summary>
+        public double? SecondsPerBall { get; set; }
+
+        /// <summary>ES: Duración de la sesión de referencia del atleta, en minutos.</summary>
+        public int? SessionMinutes { get; set; }
+
+        /// <summary>ES: Minutos de la sesión para preparación física general.</summary>
+        public int? PhysicalMinutes { get; set; }
+
+        /// <summary>ES: Minutos de la sesión para preparación teórica.</summary>
+        public int? TheoryMinutes { get; set; }
+
+        /// <summary>ES: Minutos de la sesión para preparación psicológica.</summary>
+        public int? PsychologyMinutes { get; set; }
+
+        /// <summary>ES: manual | tiempo (calculado con la prueba de 10 bolas).</summary>
+        [MaxLength(10)]
+        public string? VpmSource { get; set; }
     }
 }

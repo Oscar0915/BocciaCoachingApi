@@ -69,6 +69,18 @@ public sealed class AthleteVpmDto
     public bool IsSuggested { get; set; }
     public string Source { get; set; } = string.Empty;
     public DateTime? UpdatedAt { get; set; }
+
+    /// <summary>ES: Segundos por bola de la última prueba de tiempo (null si no la tiene).</summary>
+    public double? SecondsPerBall { get; set; }
+
+    /// <summary>ES: Sesión de referencia (minutos) y minutos de física general, teórica y psicológica.</summary>
+    public int? SessionMinutes { get; set; }
+    public int? PhysicalMinutes { get; set; }
+    public int? TheoryMinutes { get; set; }
+    public int? PsychologyMinutes { get; set; }
+
+    /// <summary>ES: Minutos que no son de lanzamientos (física general + teórica + psicológica).</summary>
+    public int NonThrowMinutes { get; set; }
 }
 
 public sealed class SetAthleteVpmDto

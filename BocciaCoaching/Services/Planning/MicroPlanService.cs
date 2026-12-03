@@ -19,6 +19,10 @@ namespace BocciaCoaching.Services.Planning
         Task<ResponseContract<List<AthleteVpmDto>>> GetTeamVpmAsync(Guid userId, bool isAdmin, Guid teamId, CancellationToken ct = default);
         Task<ResponseContract<AthleteVpmDto>> SetVpmAsync(Guid userId, bool isAdmin, Guid athleteId, SetAthleteVpmDto dto, CancellationToken ct = default);
 
+        Task<ResponseContract<AthleteThrowTimeDto>> GetThrowTimeAsync(Guid userId, bool isAdmin, Guid athleteId, CancellationToken ct = default);
+        Task<ResponseContract<AthleteThrowTimeDto>> SaveThrowTimeTestAsync(Guid userId, bool isAdmin, Guid athleteId, SaveThrowTimeTestDto dto, CancellationToken ct = default);
+        Task<ResponseContract<AthleteThrowTimeDto>> SaveSessionReferenceAsync(Guid userId, bool isAdmin, Guid athleteId, SessionReferenceDto dto, CancellationToken ct = default);
+
         Task<ResponseContract<MicroPlanDto>> PreviewAsync(Guid userId, bool isAdmin, Guid microcycleId, int? vpm, string? type, CancellationToken ct = default);
         Task<ResponseContract<MicroPlanSaveResultDto>> SaveAsync(Guid userId, bool isAdmin, Guid microcycleId, MicroPlanSaveDto dto, CancellationToken ct = default);
     }
@@ -217,6 +221,7 @@ namespace BocciaCoaching.Services.Planning
                 context.AthleteVpms.Add(row);
             }
             row.BaseVpm = dto.BaseVpm;
+            row.VpmSource = "manual";
             row.UpdatedById = userId;
             row.UpdatedAt = DateTime.UtcNow;
             await context.SaveChangesAsync(ct);
@@ -239,19 +244,190 @@ namespace BocciaCoaching.Services.Planning
             return users.Select(u =>
             {
                 saved.TryGetValue(u.UserId, out var v);
+                var hasBase = v is { BaseVpm: > 0 };
                 return new AthleteVpmDto
                 {
                     AthleteId = u.UserId,
                     AthleteName = u.Name,
                     Category = u.Category,
-                    BaseVpm = v?.BaseVpm ?? SuggestedVpm(u.Category),
-                    IsSuggested = v is null,
-                    Source = v is null
+                    BaseVpm = hasBase ? v!.BaseVpm : SuggestedVpm(u.Category),
+                    IsSuggested = !hasBase,
+                    Source = !hasBase
                         ? $"Sugerido por categoría {(string.IsNullOrWhiteSpace(u.Category) ? "(sin categoría)" : u.Category!.ToUpperInvariant())}"
-                        : "Definido por el entrenador",
+                        : v!.VpmSource == "tiempo" && v.SecondsPerBall is > 0
+                            ? $"Prueba de tiempo ({v.SecondsPerBall:0.#} s por bola)"
+                            : "Definido por el entrenador",
                     UpdatedAt = v?.UpdatedAt,
+                    SecondsPerBall = v?.SecondsPerBall,
+                    SessionMinutes = v?.SessionMinutes,
+                    PhysicalMinutes = v?.PhysicalMinutes,
+                    TheoryMinutes = v?.TheoryMinutes,
+                    PsychologyMinutes = v?.PsychologyMinutes,
+                    NonThrowMinutes = (v?.PhysicalMinutes ?? 0) + (v?.TheoryMinutes ?? 0) + (v?.PsychologyMinutes ?? 0),
                 };
             }).ToList();
+        }
+
+        // ══════════════════════════════════════════════════════════════
+        // PRUEBA DE TIEMPO (10 BOLAS) → VPM
+        // ══════════════════════════════════════════════════════════════
+
+        private const int DefaultSessionMinutes = 120;
+
+        /// <summary>ES: Minutos de una sesión con [throws] lanzamientos.</summary>
+        public static int SessionDuration(int throws, double secondsPerBall, int nonThrowMinutes) =>
+            (int)Math.Round(throws * secondsPerBall / 60.0 + nonThrowMinutes);
+
+        /// <summary>ES: VPM = minutos de lanzamiento × 60 ÷ segundos por bola.</summary>
+        public static int? VpmFromTime(double? secondsPerBall, int throwMinutes) =>
+            secondsPerBall is > 0 && throwMinutes > 0 ? (int)Math.Floor(throwMinutes * 60.0 / secondsPerBall.Value) : null;
+
+        public async Task<ResponseContract<AthleteThrowTimeDto>> GetThrowTimeAsync(
+            Guid userId, bool isAdmin, Guid athleteId, CancellationToken ct = default)
+        {
+            if (userId != athleteId && !isAdmin && !await CanManageAthleteAsync(userId, athleteId, ct))
+                return ResponseContract<AthleteThrowTimeDto>.Forbidden("No tienes acceso a este atleta.");
+            var dto = await ThrowTimeForAsync(athleteId, ct);
+            return dto is null
+                ? ResponseContract<AthleteThrowTimeDto>.NotFound("El atleta no existe.")
+                : ResponseContract<AthleteThrowTimeDto>.Ok(dto);
+        }
+
+        public async Task<ResponseContract<AthleteThrowTimeDto>> SaveThrowTimeTestAsync(
+            Guid userId, bool isAdmin, Guid athleteId, SaveThrowTimeTestDto dto, CancellationToken ct = default)
+        {
+            if (!isAdmin && !await CanManageAthleteAsync(userId, athleteId, ct))
+                return ResponseContract<AthleteThrowTimeDto>.Forbidden("Solo el entrenador del atleta puede registrar la prueba.");
+
+            var throws = (dto.Throws ?? new()).Where(t => t.Setup + t.Gesture + t.Collect > 0).ToList();
+            if (throws.Count < 3 || throws.Count > 20)
+                return ResponseContract<AthleteThrowTimeDto>.Invalid("Registra entre 3 y 20 lanzamientos (la prueba estándar es de 10).");
+            if (throws.Any(t => t.Setup < 0 || t.Gesture < 0 || t.Collect < 0 || t.Setup + t.Gesture + t.Collect > 300))
+                return ResponseContract<AthleteThrowTimeDto>.Invalid("Hay tiempos no válidos (negativos o de más de 5 minutos).");
+
+            var test = new AthleteThrowTimeTest
+            {
+                AthleteId = athleteId,
+                CoachId = userId,
+                TestDate = DateTime.UtcNow,
+                ThrowsJson = JsonSerializer.Serialize(throws.Select(t => new { t.Setup, t.Gesture, t.Collect }), JsonOptions),
+                SetupAverage = Math.Round(throws.Average(t => t.Setup), 2),
+                GestureAverage = Math.Round(throws.Average(t => t.Gesture), 2),
+                CollectAverage = Math.Round(throws.Average(t => t.Collect), 2),
+                Notes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim(),
+            };
+            test.SecondsPerBall = Math.Round(test.SetupAverage + test.GestureAverage + test.CollectAverage, 2);
+            context.AthleteThrowTimeTests.Add(test);
+
+            var row = await VpmRowAsync(athleteId, ct);
+            row.SecondsPerBall = test.SecondsPerBall;
+            row.UpdatedById = userId;
+            row.UpdatedAt = DateTime.UtcNow;
+            if (dto.ApplyToVpm) ApplyTimeVpm(row);
+            await context.SaveChangesAsync(ct);
+
+            var result = await ThrowTimeForAsync(athleteId, ct);
+            return ResponseContract<AthleteThrowTimeDto>.Ok(result!,
+                $"Prueba guardada: {test.SecondsPerBall:0.##} s por bola" + (result?.CalculatedVpm is { } v && dto.ApplyToVpm ? $" · VPM {v}" : ""));
+        }
+
+        public async Task<ResponseContract<AthleteThrowTimeDto>> SaveSessionReferenceAsync(
+            Guid userId, bool isAdmin, Guid athleteId, SessionReferenceDto dto, CancellationToken ct = default)
+        {
+            if (!isAdmin && !await CanManageAthleteAsync(userId, athleteId, ct))
+                return ResponseContract<AthleteThrowTimeDto>.Forbidden("Solo el entrenador del atleta puede cambiar su sesión de referencia.");
+            if (dto.SessionMinutes < 15 || dto.SessionMinutes > 480)
+                return ResponseContract<AthleteThrowTimeDto>.Invalid("La sesión debe durar entre 15 y 480 minutos.");
+            if (dto.PhysicalMinutes < 0 || dto.TheoryMinutes < 0 || dto.PsychologyMinutes < 0)
+                return ResponseContract<AthleteThrowTimeDto>.Invalid("Los minutos no pueden ser negativos.");
+            if (dto.PhysicalMinutes + dto.TheoryMinutes + dto.PsychologyMinutes >= dto.SessionMinutes)
+                return ResponseContract<AthleteThrowTimeDto>.Invalid("Física general, teórica y psicológica deben dejar tiempo para lanzar.");
+
+            var row = await VpmRowAsync(athleteId, ct);
+            row.SessionMinutes = dto.SessionMinutes;
+            row.PhysicalMinutes = dto.PhysicalMinutes;
+            row.TheoryMinutes = dto.TheoryMinutes;
+            row.PsychologyMinutes = dto.PsychologyMinutes;
+            row.UpdatedById = userId;
+            row.UpdatedAt = DateTime.UtcNow;
+            if (dto.ApplyToVpm) ApplyTimeVpm(row);
+            await context.SaveChangesAsync(ct);
+
+            var result = await ThrowTimeForAsync(athleteId, ct);
+            return ResponseContract<AthleteThrowTimeDto>.Ok(result!, "Sesión de referencia guardada");
+        }
+
+        private async Task<AthleteVpm> VpmRowAsync(Guid athleteId, CancellationToken ct)
+        {
+            var row = await context.AthleteVpms.FirstOrDefaultAsync(v => v.AthleteId == athleteId, ct);
+            if (row is not null) return row;
+            row = new AthleteVpm { AthleteId = athleteId, BaseVpm = 0 };
+            context.AthleteVpms.Add(row);
+            return row;
+        }
+
+        /// <summary>ES: Pone como VPM base el calculado con el tiempo por bola (si hay prueba).</summary>
+        private static void ApplyTimeVpm(AthleteVpm row)
+        {
+            var session = row.SessionMinutes ?? DefaultSessionMinutes;
+            var throwMinutes = session - (row.PhysicalMinutes ?? 0) - (row.TheoryMinutes ?? 0) - (row.PsychologyMinutes ?? 0);
+            if (VpmFromTime(row.SecondsPerBall, throwMinutes) is { } vpm)
+            {
+                row.BaseVpm = Math.Clamp(vpm, 50, MaxVpm);
+                row.VpmSource = "tiempo";
+            }
+        }
+
+        private async Task<AthleteThrowTimeDto?> ThrowTimeForAsync(Guid athleteId, CancellationToken ct)
+        {
+            var vpm = (await VpmForAsync(new[] { athleteId }, ct)).FirstOrDefault();
+            if (vpm is null) return null;
+
+            var tests = await context.AthleteThrowTimeTests.AsNoTracking()
+                .Where(t => t.AthleteId == athleteId)
+                .OrderByDescending(t => t.TestDate)
+                .Take(12)
+                .ToListAsync(ct);
+
+            ThrowTimeTestDto Map(AthleteThrowTimeTest t)
+            {
+                List<ThrowTimeDto> throws;
+                try { throws = JsonSerializer.Deserialize<List<ThrowTimeDto>>(t.ThrowsJson, JsonOptions) ?? new(); }
+                catch (JsonException) { throws = new(); }
+                return new ThrowTimeTestDto
+                {
+                    TestId = t.AthleteThrowTimeTestId,
+                    TestDate = t.TestDate,
+                    Throws = throws,
+                    SetupAverage = t.SetupAverage,
+                    GestureAverage = t.GestureAverage,
+                    CollectAverage = t.CollectAverage,
+                    SecondsPerBall = t.SecondsPerBall,
+                    Notes = t.Notes,
+                };
+            }
+
+            var session = vpm.SessionMinutes ?? DefaultSessionMinutes;
+            var physical = vpm.PhysicalMinutes ?? 0;
+            var theory = vpm.TheoryMinutes ?? 0;
+            var psychology = vpm.PsychologyMinutes ?? 0;
+            var throwMinutes = Math.Max(0, session - physical - theory - psychology);
+            return new AthleteThrowTimeDto
+            {
+                AthleteId = athleteId,
+                AthleteName = vpm.AthleteName,
+                Category = vpm.Category,
+                SecondsPerBall = vpm.SecondsPerBall,
+                SessionMinutes = session,
+                PhysicalMinutes = physical,
+                TheoryMinutes = theory,
+                PsychologyMinutes = psychology,
+                ThrowMinutes = throwMinutes,
+                CalculatedVpm = VpmFromTime(vpm.SecondsPerBall, throwMinutes),
+                Vpm = vpm,
+                LastTest = tests.Count > 0 ? Map(tests[0]) : null,
+                History = tests.Select(Map).ToList(),
+            };
         }
 
         // ══════════════════════════════════════════════════════════════
@@ -390,7 +566,12 @@ namespace BocciaCoaching.Services.Planning
                         note = "Día de evaluación";
                     }
 
-                    days.Add(BuildDay(dayKey, date, percent, td, template, tilt, finalVpm, blocked, note));
+                    var built = BuildDay(dayKey, date, percent, td, template, tilt, finalVpm, blocked, note);
+                    // Con la prueba de tiempo, la duración sale de lo que tarda el atleta en cada bola
+                    // más los minutos de física general, teórica y psicológica.
+                    if (vpmInfo?.SecondsPerBall is > 0 && built.Throws > 0)
+                        built.Duration = SessionDuration(built.Throws, vpmInfo.SecondsPerBall.Value, vpmInfo.NonThrowMinutes);
+                    days.Add(built);
                 }
 
                 // ── Sesiones existentes ──

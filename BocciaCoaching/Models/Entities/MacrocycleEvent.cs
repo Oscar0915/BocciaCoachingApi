@@ -31,6 +31,9 @@ namespace BocciaCoaching.Models.Entities
 
         public string? Location { get; set; }
         public string? Notes { get; set; }
+
+        /// <summary>ES: Evento del macrociclo general del equipo del que viene (null = propio del atleta).</summary>
+        public Guid? TeamEventId { get; set; }
     }
 }
 

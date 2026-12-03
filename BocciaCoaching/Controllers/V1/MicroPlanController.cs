@@ -66,6 +66,28 @@ namespace BocciaCoaching.Controllers.V1
             Guid athleteId, SetAthleteVpmDto dto, CancellationToken ct)
             => FromResult(await service.SetVpmAsync(User.GetUserId(), IsAdmin, athleteId, dto, ct));
 
+        /// <summary>
+        /// Prueba de tiempo del atleta (10 bolas: acomodarse, gesto y recoger), sesión de referencia
+        /// y VPM calculado = minutos de lanzamiento × 60 ÷ segundos por bola.
+        /// </summary>
+        [HttpGet("athletes/{athleteId:guid}/throw-time")]
+        public async Task<ActionResult<ResponseContract<AthleteThrowTimeDto>>> GetThrowTime(Guid athleteId, CancellationToken ct)
+            => FromResult(await service.GetThrowTimeAsync(User.GetUserId(), IsAdmin, athleteId, ct));
+
+        /// <summary>Registra una prueba de tiempo (los 10 lanzamientos cronometrados).</summary>
+        [HttpPost("athletes/{athleteId:guid}/throw-time/tests")]
+        [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]
+        public async Task<ActionResult<ResponseContract<AthleteThrowTimeDto>>> SaveThrowTimeTest(
+            Guid athleteId, SaveThrowTimeTestDto dto, CancellationToken ct)
+            => FromResult(await service.SaveThrowTimeTestAsync(User.GetUserId(), IsAdmin, athleteId, dto, ct));
+
+        /// <summary>Duración de la sesión del atleta y minutos de física general, teórica y psicológica.</summary>
+        [HttpPut("athletes/{athleteId:guid}/throw-time/session")]
+        [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]
+        public async Task<ActionResult<ResponseContract<AthleteThrowTimeDto>>> SaveSessionReference(
+            Guid athleteId, SessionReferenceDto dto, CancellationToken ct)
+            => FromResult(await service.SaveSessionReferenceAsync(User.GetUserId(), IsAdmin, athleteId, dto, ct));
+
         /// <summary>VPM de todos los atletas de un equipo.</summary>
         [HttpGet("teams/{teamId:guid}/vpm")]
         [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]

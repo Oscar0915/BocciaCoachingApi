@@ -14,5 +14,8 @@ namespace BocciaCoaching.Models.DTO.Macrocycle
         public DateTime EndDate { get; set; }
         public string? Location { get; set; }
         public string? Notes { get; set; }
+
+        /// <summary>ES: Evento del macrociclo general del que viene (lo usa la generación desde el macro general).</summary>
+        public Guid? TeamEventId { get; set; }
     }
 }

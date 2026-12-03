@@ -1,5 +1,6 @@
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.DTO.Macrocycle;
+using BocciaCoaching.Models.Entities;
 
 namespace BocciaCoaching.Services.Interfaces
 {
@@ -35,6 +36,13 @@ namespace BocciaCoaching.Services.Interfaces
 
         /// <summary>Lista liviana de los macrociclos de un equipo (sin semanas).</summary>
         Task<ResponseContract<List<MacrocycleOverviewDto>>> GetTeamOverview(Guid teamId);
+
+        /// <summary>
+        /// Sincroniza los eventos que vienen del macrociclo general del equipo (los marcados con
+        /// TeamEventId) y recalcula la estructura una vez.
+        /// </summary>
+        Task<ResponseContract<(int Added, int Updated, int Removed, List<string> Skipped)>> SyncTeamEventsAsync(
+            Guid macrocycleId, IReadOnlyList<MacrocycleEvent> teamEvents);
     }
 }
 

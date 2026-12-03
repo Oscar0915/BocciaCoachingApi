@@ -100,7 +100,8 @@ namespace BocciaCoaching.Services
                         StartDate = evtDto.StartDate,
                         EndDate = evtDto.EndDate,
                         Location = evtDto.Location,
-                        Notes = evtDto.Notes
+                        Notes = evtDto.Notes,
+                        TeamEventId = evtDto.TeamEventId
                     });
                 }
 
@@ -671,6 +672,88 @@ namespace BocciaCoaching.Services
             await _repository.AddMesocyclesAsync(mesocycles);
             await _repository.AddMicrocyclesAsync(added);
             await _repository.SaveChangesAsync();
+        }
+
+        /// <summary>
+        /// ES: Sincroniza los eventos que vienen del macrociclo general del equipo: agrega los nuevos,
+        /// actualiza los que cambiaron y quita los que ya no aplican al atleta. Los eventos propios del
+        /// atleta (sin TeamEventId) no se tocan. Recalcula la estructura una sola vez.
+        /// </summary>
+        public async Task<ResponseContract<(int Added, int Updated, int Removed, List<string> Skipped)>> SyncTeamEventsAsync(
+            Guid macrocycleId, IReadOnlyList<MacrocycleEvent> teamEvents)
+        {
+            try
+            {
+                var macrocycle = await _repository.GetByIdAsync(macrocycleId);
+                if (macrocycle == null)
+                    return ResponseContract<(int, int, int, List<string>)>.NotFound("Macrociclo no encontrado");
+
+                var oldEvents = SnapshotEvents(macrocycle);
+                var skipped = new List<string>();
+                int added = 0, updated = 0, removed = 0;
+
+                var wanted = new Dictionary<Guid, MacrocycleEvent>();
+                foreach (var e in teamEvents)
+                {
+                    if (e.TeamEventId is not { } teamId) continue;
+                    var error = ValidateEvents(new[] { (e.Name, e.Type, e.StartDate, e.EndDate) }, macrocycle.StartDate, macrocycle.EndDate);
+                    if (error != null) { skipped.Add(error); continue; }
+                    wanted[teamId] = e;
+                }
+
+                var linked = macrocycle.Events.Where(e => e.TeamEventId != null).ToList();
+                foreach (var existing in linked)
+                {
+                    if (!wanted.TryGetValue(existing.TeamEventId!.Value, out var src))
+                    {
+                        await _repository.DeleteEventAsync(existing.MacrocycleEventId);
+                        removed++;
+                        continue;
+                    }
+                    wanted.Remove(existing.TeamEventId.Value);
+                    if (existing.Name == src.Name.Trim() && existing.Type == src.Type && existing.Level == src.Level
+                        && existing.StartDate == src.StartDate && existing.EndDate == src.EndDate
+                        && existing.Location == src.Location && existing.Notes == src.Notes)
+                        continue;
+                    existing.Name = src.Name.Trim();
+                    existing.Type = src.Type;
+                    existing.Level = src.Level;
+                    existing.StartDate = src.StartDate;
+                    existing.EndDate = src.EndDate;
+                    existing.Location = src.Location;
+                    existing.Notes = src.Notes;
+                    await _repository.UpdateEventAsync(existing);
+                    updated++;
+                }
+
+                foreach (var src in wanted.Values)
+                {
+                    await _repository.AddEventAsync(new MacrocycleEvent
+                    {
+                        MacrocycleEventId = Guid.NewGuid(),
+                        MacrocycleId = macrocycleId,
+                        Name = src.Name.Trim(),
+                        Type = src.Type,
+                        Level = src.Level,
+                        StartDate = src.StartDate,
+                        EndDate = src.EndDate,
+                        Location = src.Location,
+                        Notes = src.Notes,
+                        TeamEventId = src.TeamEventId,
+                    });
+                    added++;
+                }
+
+                if (added + updated + removed > 0)
+                    await RecalculateStructure(macrocycleId, oldEvents);
+
+                return ResponseContract<(int, int, int, List<string>)>.Ok((added, updated, removed, skipped), "Eventos sincronizados");
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine(e);
+                return ResponseContract<(int, int, int, List<string>)>.Fail($"Error al sincronizar los eventos: {e.Message}");
+            }
         }
 
         /// <summary>Copia de los eventos actuales (para saber qué tipo tenía cada semana antes del cambio).</summary>
@@ -1404,7 +1487,8 @@ namespace BocciaCoaching.Services
                     StartDate = e.StartDate,
                     EndDate = e.EndDate,
                     Location = e.Location,
-                    Notes = e.Notes
+                    Notes = e.Notes,
+                    TeamEventId = e.TeamEventId
                 }).ToList(),
                 Periods = m.Periods.OrderBy(p => p.StartDate).Select(p => new MacrocyclePeriodResponseDto
                 {

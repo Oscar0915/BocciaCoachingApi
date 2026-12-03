@@ -175,6 +175,83 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("SessionSection", "Distance", "varchar(10) NULL", ct);
             await EnsureColumnAsync("SessionSection", "RightHandPercent", "int NULL", ct);
 
+            // Prueba de tiempo de 10 bolas y sesión de referencia del atleta (VPM).
+            await EnsureColumnAsync("AthleteVpm", "SecondsPerBall", "double NULL", ct);
+            await EnsureColumnAsync("AthleteVpm", "SessionMinutes", "int NULL", ct);
+            await EnsureColumnAsync("AthleteVpm", "PhysicalMinutes", "int NULL", ct);
+            await EnsureColumnAsync("AthleteVpm", "TheoryMinutes", "int NULL", ct);
+            await EnsureColumnAsync("AthleteVpm", "PsychologyMinutes", "int NULL", ct);
+            await EnsureColumnAsync("AthleteVpm", "VpmSource", "varchar(10) NULL", ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `AthleteThrowTimeTest` (
+                    `AthleteThrowTimeTestId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AthleteId`      char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CoachId`        char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `TestDate`       datetime(6) NOT NULL,
+                    `ThrowsJson`     text NOT NULL,
+                    `SetupAverage`   double NOT NULL,
+                    `GestureAverage` double NOT NULL,
+                    `CollectAverage` double NOT NULL,
+                    `SecondsPerBall` double NOT NULL,
+                    `Notes`          varchar(500) NULL,
+                    PRIMARY KEY (`AthleteThrowTimeTestId`),
+                    INDEX `IX_AthleteThrowTimeTest_Athlete` (`AthleteId`, `TestDate`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+
+            // Macrociclo general del equipo (calendario con los atletas de cada evento).
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `TeamMacrocycle` (
+                    `TeamMacrocycleId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `TeamId`        char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CoachId`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Name`          varchar(150) NOT NULL,
+                    `StartDate`     datetime(6) NOT NULL,
+                    `EndDate`       datetime(6) NOT NULL,
+                    `Notes`         varchar(1000) NULL,
+                    `PlanningModel` varchar(20) NULL,
+                    `AthleteIdsJson` text NOT NULL,
+                    `CreatedAt`     datetime(6) NOT NULL,
+                    `UpdatedAt`     datetime(6) NULL,
+                    `GeneratedAt`   datetime(6) NULL,
+                    PRIMARY KEY (`TeamMacrocycleId`),
+                    INDEX `IX_TeamMacrocycle_Team` (`TeamId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `TeamMacrocycleEvent` (
+                    `TeamMacrocycleEventId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `TeamMacrocycleId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Name`      varchar(150) NOT NULL,
+                    `Type`      varchar(30) NOT NULL,
+                    `Level`     varchar(20) NULL,
+                    `StartDate` datetime(6) NOT NULL,
+                    `EndDate`   datetime(6) NOT NULL,
+                    `Location`  varchar(200) NULL,
+                    `Notes`     varchar(1000) NULL,
+                    `AthleteIdsJson` text NOT NULL,
+                    PRIMARY KEY (`TeamMacrocycleEventId`),
+                    INDEX `IX_TeamMacrocycleEvent_Team` (`TeamMacrocycleId`),
+                    CONSTRAINT `FK_TeamMacrocycleEvent_TeamMacrocycle` FOREIGN KEY (`TeamMacrocycleId`)
+                        REFERENCES `TeamMacrocycle` (`TeamMacrocycleId`) ON DELETE CASCADE
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `TeamMacrocycleLink` (
+                    `TeamMacrocycleLinkId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `TeamMacrocycleId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AthleteId`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `MacrocycleId`  char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `SyncedAt`      datetime(6) NOT NULL,
+                    PRIMARY KEY (`TeamMacrocycleLinkId`),
+                    UNIQUE INDEX `IX_TeamMacrocycleLink_Athlete` (`TeamMacrocycleId`, `AthleteId`),
+                    CONSTRAINT `FK_TeamMacrocycleLink_TeamMacrocycle` FOREIGN KEY (`TeamMacrocycleId`)
+                        REFERENCES `TeamMacrocycle` (`TeamMacrocycleId`) ON DELETE CASCADE
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await EnsureColumnAsync("MacrocycleEvent", "TeamEventId",
+                "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
+
             // Evaluaciones con una mano o con ambas (simultánea).
             foreach (var table in new[] { "AssessStrength", "AssessDirection", "SaremasEvaluation" })
             {
