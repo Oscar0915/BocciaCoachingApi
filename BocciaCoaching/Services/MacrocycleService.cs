@@ -6,6 +6,7 @@ using BocciaCoaching.Repositories.Interfaces.IMacrocycle;
 using BocciaCoaching.Repositories.Interfaces.IMicrocycleType;
 using BocciaCoaching.Repositories.Interfaces.ITeams;
 using BocciaCoaching.Services.Interfaces;
+using BocciaCoaching.Services.Planning;
 
 namespace BocciaCoaching.Services
 {
@@ -14,15 +15,33 @@ namespace BocciaCoaching.Services
         private readonly IMacrocycleRepository _repository;
         private readonly ITeamValidationRepository _teamValidation;
         private readonly IMicrocycleTypeRepository _microcycleTypeRepository;
+        private readonly IMesocycleDistributionService _mesoDistributions;
 
         public MacrocycleService(
             IMacrocycleRepository repository,
             ITeamValidationRepository teamValidation,
-            IMicrocycleTypeRepository microcycleTypeRepository)
+            IMicrocycleTypeRepository microcycleTypeRepository,
+            IMesocycleDistributionService mesoDistributions)
         {
             _repository = repository;
             _teamValidation = teamValidation;
             _microcycleTypeRepository = microcycleTypeRepository;
+            _mesoDistributions = mesoDistributions;
+        }
+
+        /// <summary>
+        /// Aplica a las semanas la distribución que el entrenador definió para el tipo de su
+        /// mesociclo. Las semanas cuyo tipo de mesociclo no está definido no cambian.
+        /// </summary>
+        private static void ApplyMesocycleDistributions(IEnumerable<Microcycle> microcycles, List<Mesocycle> mesocycles,
+            IReadOnlyDictionary<string, TrainingDistributionDto> map)
+        {
+            if (map.Count == 0) return;
+            foreach (var micro in microcycles)
+            {
+                var dist = MesocycleDistributionService.ForWeek(micro, mesocycles, map);
+                if (dist != null) micro.TrainingDistribution = JsonSerializer.Serialize(dist);
+            }
         }
 
         public async Task<ResponseContract<MacrocycleResponseDto>> CreateMacrocycle(CreateMacrocycleDto dto)
@@ -142,6 +161,9 @@ namespace BocciaCoaching.Services
                 periods = BuildPeriods(macrocycle.MacrocycleId, normalizedStart, dto.EndDate, macrocycle.Events.ToList(), microcycles);
                 mesocycles = BuildMesocycles(macrocycle.MacrocycleId, microcycles, periods);
                 AssignPeriodAndMesocycle(microcycles, periods, mesocycles);
+
+                // Porcentajes por tipo de mesociclo definidos por el entrenador.
+                ApplyMesocycleDistributions(microcycles, mesocycles, await _mesoDistributions.GetCustomMapAsync(dto.CoachId));
 
                 // Persistir: primero el macrociclo (padre) y luego las entidades hijas
                 var created = await _repository.CreateAsync(macrocycle);
@@ -552,6 +574,7 @@ namespace BocciaCoaching.Services
 
             var result = new List<Microcycle>();
             var added = new List<Microcycle>();
+            var retyped = new List<Microcycle>();
             var matched = new HashSet<Guid>();
 
             foreach (var f in fresh)
@@ -583,6 +606,7 @@ namespace BocciaCoaching.Services
                     e.MicrocycleTypeId = f.MicrocycleTypeId;
                     e.LoadPercentage = f.LoadPercentage;
                     e.TrainingDistribution = f.TrainingDistribution;
+                    retyped.Add(e);
 
                     // Días: se reemplazan por los del nuevo tipo salvo que el entrenador los haya personalizado.
                     if (!e.Days.Any(d => d.IsCustom))
@@ -623,6 +647,10 @@ namespace BocciaCoaching.Services
             }
 
             AssignPeriodAndMesocycle(result, periods, mesocycles);
+
+            // Semanas nuevas o cuyo tipo cambió solas: toman la distribución de su tipo de mesociclo.
+            ApplyMesocycleDistributions(added.Concat(retyped), mesocycles,
+                await _mesoDistributions.GetCustomMapAsync(macrocycle.CoachId));
 
             await _repository.DeletePeriodsAsync(macrocycleId);
             await _repository.DeleteMesocyclesAsync(macrocycleId);
