@@ -254,6 +254,7 @@ builder.Services.AddScoped<BocciaCoaching.Services.Admin.IAdminUserSubscriptionS
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IPqrsService, BocciaCoaching.Services.BackOffice.PqrsService>();
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.ITicketService, BocciaCoaching.Services.BackOffice.TicketService>();
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IBackOfficeDashboardService, BocciaCoaching.Services.BackOffice.BackOfficeDashboardService>();
+builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IAppIndicatorsService, BocciaCoaching.Services.BackOffice.AppIndicatorsService>();
 
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
