@@ -19,12 +19,28 @@ namespace BocciaCoaching.Models.DTO.BackOffice
 
         /// <summary>Baja, Media (por defecto) o Alta. "Urgente" solo la asigna el equipo de soporte.</summary>
         public TicketPriority? Priority { get; set; }
+
+        /// <summary>Imágenes opcionales (capturas de la falla). Máx. 5, PNG/JPEG/WebP de hasta 3 MB.</summary>
+        public List<TicketAttachmentUploadDto>? Attachments { get; set; }
     }
 
     public class TicketMessageDto
     {
         [Required(ErrorMessage = "El mensaje es requerido"), StringLength(4000, MinimumLength = 2)]
         public string Message { get; set; } = string.Empty;
+
+        /// <summary>Imágenes opcionales para el mensaje. Máx. 5, PNG/JPEG/WebP de hasta 3 MB.</summary>
+        public List<TicketAttachmentUploadDto>? Attachments { get; set; }
+    }
+
+    /// <summary>Imagen adjunta enviada como data URL (<c>data:image/png;base64,...</c>) o base64 puro.</summary>
+    public class TicketAttachmentUploadDto
+    {
+        [MaxLength(200)]
+        public string? FileName { get; set; }
+
+        [Required(ErrorMessage = "La imagen adjunta está vacía")]
+        public string DataUrl { get; set; } = string.Empty;
     }
 
     public class TicketStaffReplyDto : TicketMessageDto
@@ -110,6 +126,20 @@ namespace BocciaCoaching.Models.DTO.BackOffice
         public DateTime? ResolvedAt { get; set; }
         public DateTime? ClosedAt { get; set; }
         public List<TicketMessageItemDto> Messages { get; set; } = new();
+
+        /// <summary>Todas las imágenes del ticket. <c>TicketMessageId</c> null = adjuntas al crearlo.</summary>
+        public List<TicketAttachmentDto> Attachments { get; set; } = new();
+    }
+
+    public class TicketAttachmentDto
+    {
+        public Guid AttachmentId { get; set; }
+        public Guid? TicketMessageId { get; set; }
+        public string FileName { get; set; } = string.Empty;
+        public string ContentType { get; set; } = string.Empty;
+        public long SizeBytes { get; set; }
+        public bool FromRequester { get; set; }
+        public DateTime CreatedAt { get; set; }
     }
 
     public class TicketMessageItemDto
@@ -124,5 +154,8 @@ namespace BocciaCoaching.Models.DTO.BackOffice
         public bool IsFromRequester { get; set; }
         public string? AuthorName { get; set; }
         public DateTime CreatedAt { get; set; }
+
+        /// <summary>Ids de las imágenes adjuntas a este mensaje (detalle en <c>TicketDetailDto.Attachments</c>).</summary>
+        public List<Guid> AttachmentIds { get; set; } = new();
     }
 }

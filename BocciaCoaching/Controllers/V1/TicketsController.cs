@@ -48,5 +48,18 @@ namespace BocciaCoaching.Controllers.V1
         [HttpPost("{ticketId:guid}/reopen")]
         public async Task<ActionResult<ResponseContract<TicketDetailDto>>> Reopen(Guid ticketId, TicketMessageDto request, CancellationToken ct)
             => FromResult(await service.ReopenMineAsync(UserId, ticketId, request, ct));
+
+        /// <summary>Descarga una imagen adjunta de un ticket propio (no incluye las de notas internas).</summary>
+        [HttpGet("{ticketId:guid}/attachments/{attachmentId:guid}")]
+        [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetAttachment(Guid ticketId, Guid attachmentId, CancellationToken ct)
+        {
+            var file = await service.GetAttachmentAsync(UserId, ticketId, attachmentId, ct);
+            if (file is null)
+                return NotFound(ResponseContract<object>.NotFound("El adjunto no existe."));
+            Response.Headers.CacheControl = "private, max-age=86400";
+            return File(file.Content, file.ContentType, file.FileName);
+        }
     }
 }

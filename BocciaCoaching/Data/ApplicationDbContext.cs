@@ -88,6 +88,7 @@ namespace BocciaCoaching.Data
 
         // Firma del entrenador para los informes en PDF
         public DbSet<UserSignature> UserSignatures { get; set; }
+        public DbSet<TicketAttachment> TicketAttachments { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

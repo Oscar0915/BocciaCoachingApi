@@ -25,7 +25,7 @@ namespace BocciaCoaching.Services.Maintenance
     /// ES: Pone al día la base de datos de las pruebas de fuerza y dirección. Es idempotente
     /// (se puede ejecutar cuantas veces se quiera):
     /// <list type="number">
-    /// <item>Crea las tablas <c>AthletesToEvaluated</c> y <c>UserSignature</c> si no existen.</item>
+    /// <item>Crea las tablas <c>AthletesToEvaluated</c>, <c>UserSignature</c> y <c>TicketAttachment</c> si no existen.</item>
     /// <item>Registra en <c>AthletesToEvaluated</c> a los atletas que ya tienen lanzamientos de fuerza.</item>
     /// <item>Marca la desviación (izquierda/derecha) de los lanzamientos de dirección que no la
     /// tienen, a partir de la coordenada X (vista del atleta; la zona del jack es centro).</item>
@@ -96,6 +96,23 @@ namespace BocciaCoaching.Services.Maintenance
                     `ImageBase64` longtext NOT NULL,
                     `UpdatedAt`   datetime(6) NOT NULL,
                     PRIMARY KEY (`UserId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `TicketAttachment` (
+                    `AttachmentId`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `TicketId`        char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `TicketMessageId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `FileName`        varchar(200) NOT NULL,
+                    `ContentType`     varchar(50) NOT NULL,
+                    `SizeBytes`       bigint NOT NULL,
+                    `DataBase64`      longtext NOT NULL,
+                    `UploadedById`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `CreatedAt`       datetime(6) NOT NULL,
+                    PRIMARY KEY (`AttachmentId`),
+                    INDEX `IX_TicketAttachment_TicketId` (`TicketId`),
+                    INDEX `IX_TicketAttachment_TicketMessageId` (`TicketMessageId`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
             return created;

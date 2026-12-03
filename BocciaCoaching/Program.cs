@@ -256,6 +256,7 @@ builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.ITicketService, Bo
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IBackOfficeDashboardService, BocciaCoaching.Services.BackOffice.BackOfficeDashboardService>();
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IAppIndicatorsService, BocciaCoaching.Services.BackOffice.AppIndicatorsService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Signature.IUserSignatureService, BocciaCoaching.Services.Signature.UserSignatureService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Profile.IProfilePhotoService, BocciaCoaching.Services.Profile.ProfilePhotoService>();
 // Pagos con Stripe (Checkout, portal, webhook) y finanzas del back office.
 builder.Services.AddScoped<BocciaCoaching.Services.Payments.IStripeGateway, BocciaCoaching.Services.Payments.StripeGateway>();
 builder.Services.AddScoped<BocciaCoaching.Services.Payments.IStripeWebhookProcessor, BocciaCoaching.Services.Payments.StripeWebhookProcessor>();

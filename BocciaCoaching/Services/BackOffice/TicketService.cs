@@ -24,7 +24,13 @@ namespace BocciaCoaching.Services.BackOffice
         Task<ResponseContract<TicketDetailDto>> ChangeStatusAsync(Guid actorId, Guid ticketId, TicketChangeStatusDto dto, CancellationToken cancellationToken = default);
         Task<ResponseContract<TicketDetailDto>> ChangePriorityAsync(Guid actorId, Guid ticketId, TicketChangePriorityDto dto, CancellationToken cancellationToken = default);
         Task<ResponseContract<TicketDetailDto>> ReplyAsync(Guid actorId, Guid ticketId, TicketStaffReplyDto dto, CancellationToken cancellationToken = default);
+
+        // Adjuntos (requesterId null = equipo de soporte, ve también los de notas internas)
+        Task<TicketAttachmentFile?> GetAttachmentAsync(Guid? requesterId, Guid ticketId, Guid attachmentId, CancellationToken cancellationToken = default);
     }
+
+    /// <summary>Contenido de una imagen adjunta lista para descargar.</summary>
+    public sealed record TicketAttachmentFile(string FileName, string ContentType, byte[] Content);
 
     /// <summary>
     /// ES: Tickets de soporte técnico.
@@ -56,6 +62,9 @@ namespace BocciaCoaching.Services.BackOffice
             if (requester is null)
                 return ResponseContract<TicketDetailDto>.Unauthorized("Usuario no válido.");
 
+            if (!TicketAttachmentParser.TryParse(dto.Attachments, out var images, out var attachmentError))
+                return ResponseContract<TicketDetailDto>.Invalid(attachmentError!);
+
             var priority = dto.Priority ?? TicketPriority.Media;
             if (priority == TicketPriority.Urgente)
                 priority = TicketPriority.Alta; // "Urgente" la decide el equipo de soporte
@@ -76,6 +85,7 @@ namespace BocciaCoaching.Services.BackOffice
             };
 
             context.SupportTickets.Add(ticket);
+            AddAttachments(ticket.TicketId, null, requesterId, images);
             await context.SaveChangesAsync(cancellationToken);
             logger.LogInformation("Ticket {TicketNumber} creado por {UserId}", ticket.TicketNumber, requesterId);
 
@@ -109,8 +119,11 @@ namespace BocciaCoaching.Services.BackOffice
                 return ResponseContract<TicketDetailDto>.NotFound(NotFoundMessage);
             if (ticket.Status == TicketStatus.Cerrado)
                 return ResponseContract<TicketDetailDto>.Conflict(ClosedMessage + " Crea uno nuevo si necesitas más ayuda.");
+            if (!TicketAttachmentParser.TryParse(dto.Attachments, out var images, out var attachmentError))
+                return ResponseContract<TicketDetailDto>.Invalid(attachmentError!);
 
-            AddMessage(ticket, requesterId, dto.Message.Trim());
+            var message = AddMessage(ticket, requesterId, dto.Message.Trim());
+            AddAttachments(ticket.TicketId, message.TicketMessageId, requesterId, images);
             if (ticket.Status is TicketStatus.EsperandoUsuario or TicketStatus.Resuelto)
                 SetStatus(ticket, TicketStatus.EnProgreso, requesterId);
 
@@ -138,8 +151,11 @@ namespace BocciaCoaching.Services.BackOffice
                 return ResponseContract<TicketDetailDto>.NotFound(NotFoundMessage);
             if (ticket.Status != TicketStatus.Resuelto)
                 return ResponseContract<TicketDetailDto>.Conflict("Solo puedes reabrir un ticket resuelto.");
+            if (!TicketAttachmentParser.TryParse(dto.Attachments, out var images, out var attachmentError))
+                return ResponseContract<TicketDetailDto>.Invalid(attachmentError!);
 
-            AddMessage(ticket, requesterId, dto.Message.Trim());
+            var message = AddMessage(ticket, requesterId, dto.Message.Trim());
+            AddAttachments(ticket.TicketId, message.TicketMessageId, requesterId, images);
             SetStatus(ticket, ticket.AssignedToId is null ? TicketStatus.Abierto : TicketStatus.EnProgreso, requesterId, "Reabierto por el usuario");
             await context.SaveChangesAsync(cancellationToken);
             await notifier.TicketTeamAlertAsync(ticket);
@@ -242,17 +258,21 @@ namespace BocciaCoaching.Services.BackOffice
                 return ResponseContract<TicketDetailDto>.NotFound(NotFoundMessage);
             if (ticket.Status == TicketStatus.Cerrado && !dto.IsInternal)
                 return ResponseContract<TicketDetailDto>.Conflict(ClosedMessage);
+            if (!TicketAttachmentParser.TryParse(dto.Attachments, out var images, out var attachmentError))
+                return ResponseContract<TicketDetailDto>.Invalid(attachmentError!);
 
             var message = dto.Message.Trim();
             var statusChanged = false;
 
             if (dto.IsInternal)
             {
-                AddMessage(ticket, actorId, message, isInternal: true);
+                var note = AddMessage(ticket, actorId, message, isInternal: true);
+                AddAttachments(ticket.TicketId, note.TicketMessageId, actorId, images);
             }
             else
             {
-                RegisterStaffPublicMessage(ticket, actorId, message);
+                var reply = RegisterStaffPublicMessage(ticket, actorId, message);
+                AddAttachments(ticket.TicketId, reply.TicketMessageId, actorId, images);
                 var target = dto.Status ?? (ticket.Status == TicketStatus.Abierto ? TicketStatus.EnProgreso : ticket.Status);
                 if (target != ticket.Status)
                 {
@@ -279,11 +299,12 @@ namespace BocciaCoaching.Services.BackOffice
 
         // ======================= helpers =======================
 
-        private void RegisterStaffPublicMessage(SupportTicket ticket, Guid actorId, string message)
+        private TicketMessage RegisterStaffPublicMessage(SupportTicket ticket, Guid actorId, string message)
         {
-            AddMessage(ticket, actorId, message);
+            var created = AddMessage(ticket, actorId, message);
             ticket.FirstResponseAt ??= clock.UtcNow;
             ticket.AssignedToId ??= actorId;
+            return created;
         }
 
         private void SetStatus(SupportTicket ticket, TicketStatus target, Guid actorId, string? note = null)
@@ -303,15 +324,104 @@ namespace BocciaCoaching.Services.BackOffice
             ticket.ClosedAt = target == TicketStatus.Cerrado ? now : null;
         }
 
-        private void AddMessage(SupportTicket ticket, Guid authorId, string body, bool isInternal = false, bool isSystem = false)
+        private TicketMessage AddMessage(SupportTicket ticket, Guid authorId, string body, bool isInternal = false, bool isSystem = false)
         {
             var now = clock.UtcNow;
-            context.TicketMessages.Add(new TicketMessage
+            var message = new TicketMessage
             {
                 TicketMessageId = Guid.NewGuid(), TicketId = ticket.TicketId, AuthorId = authorId,
                 Body = body, IsInternal = isInternal, IsSystem = isSystem, CreatedAt = now
-            });
+            };
+            context.TicketMessages.Add(message);
             ticket.UpdatedAt = now;
+            return message;
+        }
+
+        private void AddAttachments(Guid ticketId, Guid? messageId, Guid uploaderId, IReadOnlyList<ParsedTicketImage> images)
+        {
+            var now = clock.UtcNow;
+            foreach (var image in images)
+            {
+                context.TicketAttachments.Add(new TicketAttachment
+                {
+                    AttachmentId = Guid.NewGuid(),
+                    TicketId = ticketId,
+                    TicketMessageId = messageId,
+                    FileName = image.FileName,
+                    ContentType = image.ContentType,
+                    SizeBytes = image.SizeBytes,
+                    DataBase64 = image.Base64,
+                    UploadedById = uploaderId,
+                    CreatedAt = now
+                });
+            }
+        }
+
+        public async Task<TicketAttachmentFile?> GetAttachmentAsync(Guid? requesterId, Guid ticketId, Guid attachmentId, CancellationToken cancellationToken = default)
+        {
+            if (requesterId is { } owner &&
+                !await context.SupportTickets.AnyAsync(t => t.TicketId == ticketId && t.RequesterId == owner, cancellationToken))
+                return null;
+
+            var row = await context.TicketAttachments.AsNoTracking()
+                .Where(a => a.AttachmentId == attachmentId && a.TicketId == ticketId)
+                .Select(a => new { a.FileName, a.ContentType, a.DataBase64, a.TicketMessageId })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (row is null)
+                return null;
+
+            // El solicitante no puede ver adjuntos de notas internas.
+            if (requesterId is not null && row.TicketMessageId is { } messageId &&
+                await context.TicketMessages.AnyAsync(m => m.TicketMessageId == messageId && m.IsInternal, cancellationToken))
+                return null;
+
+            try
+            {
+                return new TicketAttachmentFile(row.FileName, row.ContentType, Convert.FromBase64String(row.DataBase64));
+            }
+            catch (FormatException)
+            {
+                logger.LogWarning("Adjunto {AttachmentId} con base64 inválido", attachmentId);
+                return null;
+            }
+        }
+
+        private async Task<List<TicketAttachmentDto>> LoadAttachmentsAsync(Guid ticketId, Guid requesterId, HashSet<Guid> visibleMessageIds, bool forStaff, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var rows = await context.TicketAttachments.AsNoTracking()
+                    .Where(a => a.TicketId == ticketId)
+                    .OrderBy(a => a.CreatedAt)
+                    .Select(a => new TicketAttachmentDto
+                    {
+                        AttachmentId = a.AttachmentId,
+                        TicketMessageId = a.TicketMessageId,
+                        FileName = a.FileName,
+                        ContentType = a.ContentType,
+                        SizeBytes = a.SizeBytes,
+                        FromRequester = a.UploadedById == requesterId,
+                        CreatedAt = a.CreatedAt
+                    })
+                    .ToListAsync(cancellationToken);
+
+                return forStaff
+                    ? rows
+                    : rows.Where(a => a.TicketMessageId is null || visibleMessageIds.Contains(a.TicketMessageId.Value)).ToList();
+            }
+            catch (Exception ex) when (IsMissingTable(ex))
+            {
+                logger.LogWarning("La tabla TicketAttachment no existe todavía; el ticket se muestra sin adjuntos.");
+                return new List<TicketAttachmentDto>();
+            }
+        }
+
+        private static bool IsMissingTable(Exception ex)
+        {
+            for (var e = ex; e is not null; e = e.InnerException)
+                if (e is MySqlConnector.MySqlException { Number: 1146 })
+                    return true;
+            return false;
         }
 
         private async Task<ResponseContract<TicketDetailDto>> DetailResultAsync(Guid ticketId, bool forStaff, string message, CancellationToken cancellationToken)
@@ -395,6 +505,16 @@ namespace BocciaCoaching.Services.BackOffice
                     };
                 }).ToList()
             };
+
+            detail.Attachments = await LoadAttachmentsAsync(ticketId, ticket.RequesterId,
+                detail.Messages.Select(m => m.TicketMessageId).ToHashSet(), forStaff, cancellationToken);
+            var byMessage = detail.Attachments
+                .Where(a => a.TicketMessageId is not null)
+                .GroupBy(a => a.TicketMessageId!.Value)
+                .ToDictionary(g => g.Key, g => g.Select(a => a.AttachmentId).ToList());
+            foreach (var item in detail.Messages)
+                if (byMessage.TryGetValue(item.TicketMessageId, out var ids))
+                    item.AttachmentIds = ids;
 
             Fill(detail, ticket, clock.UtcNow);
             if (!forStaff)
