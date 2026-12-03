@@ -86,6 +86,9 @@ namespace BocciaCoaching.Data
         public DbSet<TicketMessage> TicketMessages { get; set; }
         public DbSet<CaseSequence> CaseSequences { get; set; }
 
+        // Firma del entrenador para los informes en PDF
+        public DbSet<UserSignature> UserSignatures { get; set; }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             // ---------- Back office ----------

@@ -703,10 +703,12 @@ namespace BocciaCoaching.Repositories.AssesstStrength
         {
             try
             {
-                var statistics = await _context.StrengthStatistics
+                // Una fila por atleta (puede haber duplicados si se reenvió el lanzamiento 36).
+                var statistics = (await _context.StrengthStatistics
                     .Include(s => s.Athlete)
                     .Where(s => s.AssessStrengthId == assessStrengthId)
-                    .ToListAsync();
+                    .ToListAsync())
+                    .GroupBy(s => s.AthleteId).Select(g => g.First()).ToList();
 
                 return statistics.Select(s => new AthleteStatisticsDto
                 {

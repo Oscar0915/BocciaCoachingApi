@@ -16,4 +16,7 @@ public class StrengthTestSummaryDto
     public double AccuracyPercentage { get; set; }
     public Guid AssessStrengthId { get; set; }
     public Guid StrengthStatisticsId { get; set; }
+
+    /// <summary>Fecha de la evaluación.</summary>
+    public DateTime? EvaluationDate { get; set; }
 }

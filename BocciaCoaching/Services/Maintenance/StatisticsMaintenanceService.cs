@@ -1,0 +1,266 @@
+using BocciaCoaching.Data;
+using BocciaCoaching.Models.Entities;
+using BocciaCoaching.Utils;
+using Microsoft.EntityFrameworkCore;
+
+namespace BocciaCoaching.Services.Maintenance
+{
+    public sealed class StatisticsMaintenanceResult
+    {
+        public bool AthletesTableCreated { get; set; }
+        public int AthletesBackfilled { get; set; }
+        public int StrengthUpdated { get; set; }
+        public int StrengthCreated { get; set; }
+        public int DirectionUpdated { get; set; }
+        public int DirectionCreated { get; set; }
+        public int DirectionDeviationsFilled { get; set; }
+    }
+
+    public interface IStatisticsMaintenanceService
+    {
+        Task<StatisticsMaintenanceResult> RunAsync(CancellationToken ct = default);
+    }
+
+    /// <summary>
+    /// ES: Pone al día la base de datos de las pruebas de fuerza y dirección. Es idempotente
+    /// (se puede ejecutar cuantas veces se quiera):
+    /// <list type="number">
+    /// <item>Crea las tablas <c>AthletesToEvaluated</c> y <c>UserSignature</c> si no existen.</item>
+    /// <item>Registra en <c>AthletesToEvaluated</c> a los atletas que ya tienen lanzamientos de fuerza.</item>
+    /// <item>Marca la desviación (izquierda/derecha) de los lanzamientos de dirección que no la
+    /// tienen, a partir de la coordenada X (vista del atleta; la zona del jack es centro).</item>
+    /// <item>Recalcula todas las estadísticas guardadas a partir de los lanzamientos, en escala
+    /// 0-100 (antes se guardaban como fracción 0-1).</item>
+    /// <item>Crea las estadísticas que faltan para los atletas que completaron los 36 lanzamientos.</item>
+    /// </list>
+    /// </summary>
+    public sealed class StatisticsMaintenanceService(
+        ApplicationDbContext context,
+        ILogger<StatisticsMaintenanceService> logger) : IStatisticsMaintenanceService
+    {
+        private static readonly string[] CancelledStates = ["C", "Cancelled"];
+
+        public async Task<StatisticsMaintenanceResult> RunAsync(CancellationToken ct = default)
+        {
+            var result = new StatisticsMaintenanceResult();
+
+            result.AthletesTableCreated = await EnsureTablesAsync(ct);
+            result.AthletesBackfilled = await BackfillAthletesAsync(ct);
+            result.DirectionDeviationsFilled = await FillDirectionDeviationsAsync(ct);
+            await RecalculateStrengthAsync(result, ct);
+            await RecalculateDirectionAsync(result, ct);
+
+            logger.LogInformation(
+                "Mantenimiento de estadísticas: tabla AthletesToEvaluated creada={Created}, atletas registrados={Athletes}, " +
+                "desviaciones completadas={Dev}, fuerza actualizadas={SU} creadas={SC}, dirección actualizadas={DU} creadas={DC}",
+                result.AthletesTableCreated, result.AthletesBackfilled, result.DirectionDeviationsFilled,
+                result.StrengthUpdated, result.StrengthCreated, result.DirectionUpdated, result.DirectionCreated);
+            return result;
+        }
+
+        // ── Tablas ────────────────────────────────────────────────────────
+
+        private async Task<bool> TableExistsAsync(string table, CancellationToken ct)
+        {
+            var count = await context.Database
+                .SqlQueryRaw<int>("SELECT COUNT(*) AS `Value` FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = {0}", table)
+                .SingleAsync(ct);
+            return count > 0;
+        }
+
+        private async Task<bool> EnsureTablesAsync(CancellationToken ct)
+        {
+            var created = false;
+            if (!await TableExistsAsync("AthletesToEvaluated", ct))
+            {
+                await context.Database.ExecuteSqlRawAsync("""
+                    CREATE TABLE IF NOT EXISTS `AthletesToEvaluated` (
+                        `AthletesToEvaluatedId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                        `CoachId`               char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                        `AthleteId`             char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                        `AssessStrengthId`      char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                        PRIMARY KEY (`AthletesToEvaluatedId`),
+                        INDEX `IX_AthletesToEvaluated_AssessStrengthId` (`AssessStrengthId`),
+                        INDEX `IX_AthletesToEvaluated_AthleteId` (`AthleteId`),
+                        INDEX `IX_AthletesToEvaluated_CoachId` (`CoachId`)
+                    ) CHARACTER SET = utf8mb4;
+                    """, ct);
+                created = true;
+                logger.LogWarning("Se creó la tabla AthletesToEvaluated, que no existía en la base de datos.");
+            }
+
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `UserSignature` (
+                    `UserId`      char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `ContentType` varchar(20) NOT NULL,
+                    `ImageBase64` longtext NOT NULL,
+                    `UpdatedAt`   datetime(6) NOT NULL,
+                    PRIMARY KEY (`UserId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            return created;
+        }
+
+        private Task<int> BackfillAthletesAsync(CancellationToken ct) =>
+            context.Database.ExecuteSqlRawAsync("""
+                INSERT INTO `AthletesToEvaluated` (`AthletesToEvaluatedId`, `CoachId`, `AthleteId`, `AssessStrengthId`)
+                SELECT UUID(), a.`CoachId`, d.`AthleteId`, d.`AssessStrengthId`
+                FROM (SELECT DISTINCT `AssessStrengthId`, `AthleteId` FROM `EvaluationDetailStrength`) d
+                JOIN `AssessStrength` a ON a.`AssessStrengthId` = d.`AssessStrengthId`
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM `AthletesToEvaluated` x
+                    WHERE x.`AssessStrengthId` = d.`AssessStrengthId` AND x.`AthleteId` = d.`AthleteId`)
+                """, ct);
+
+        private Task<int> FillDirectionDeviationsAsync(CancellationToken ct) =>
+            context.EvaluationDetailDirections
+                .Where(d => !d.DeviatedLeft && !d.DeviatedRight && d.ScoreObtained != null
+                            && d.ScoreObtained < 5 && d.CoordinateX > 0)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(d => d.DeviatedLeft, d => d.CoordinateX < 50)
+                    .SetProperty(d => d.DeviatedRight, d => d.CoordinateX >= 50), ct);
+
+        // ── Fuerza ────────────────────────────────────────────────────────
+
+        private async Task RecalculateStrengthAsync(StatisticsMaintenanceResult result, CancellationToken ct)
+        {
+            var details = await (
+                from d in context.EvaluationDetailStrengths.AsNoTracking()
+                join a in context.AssessStrengths.AsNoTracking() on d.AssessStrengthId equals a.AssessStrengthId
+                where !CancelledStates.Contains(a.State!)
+                select new { d.AssessStrengthId, d.AthleteId, d.ThrowOrder, d.TargetDistance, d.ScoreObtained })
+                .ToListAsync(ct);
+
+            var stats = await context.StrengthStatistics.ToListAsync(ct);
+            var statsByKey = stats.ToLookup(s => (s.AssessStrengthId, s.AthleteId));
+
+            foreach (var g in details.GroupBy(d => (d.AssessStrengthId, d.AthleteId)))
+            {
+                // Un lanzamiento por número de orden (el último registrado si se corrigió).
+                var throws = g.GroupBy(d => d.ThrowOrder).Select(x => x.Last())
+                    .Select(d => (d.TargetDistance, d.ScoreObtained)).ToList();
+
+                var existing = statsByKey[g.Key].ToList();
+                if (existing.Count == 0)
+                {
+                    if (throws.Count < StrengthStatsCalculator.TotalThrows) continue;
+                    var created = new StrengthStatistics { AssessStrengthId = g.Key.AssessStrengthId, AthleteId = g.Key.AthleteId };
+                    StrengthStatsCalculator.Fill(created, throws);
+                    context.StrengthStatistics.Add(created);
+                    result.StrengthCreated++;
+                    continue;
+                }
+
+                var fresh = new StrengthStatistics();
+                StrengthStatsCalculator.Fill(fresh, throws);
+                foreach (var s in existing)
+                {
+                    if (Same(s, fresh)) continue;
+                    StrengthStatsCalculator.Fill(s, throws);
+                    result.StrengthUpdated++;
+                }
+            }
+            await context.SaveChangesAsync(ct);
+        }
+
+        private static bool Same(StrengthStatistics a, StrengthStatistics b) =>
+            a.EffectivenessPercentage.Equals(b.EffectivenessPercentage) && a.AccuracyPercentage.Equals(b.AccuracyPercentage)
+            && a.EffectiveThrow == b.EffectiveThrow && a.FailedThrow == b.FailedThrow
+            && a.ShortEffectivenessPercentage.Equals(b.ShortEffectivenessPercentage)
+            && a.MediumEffectivenessPercentage.Equals(b.MediumEffectivenessPercentage)
+            && a.LongEffectivenessPercentage.Equals(b.LongEffectivenessPercentage)
+            && a.ShortAccuracyPercentage.Equals(b.ShortAccuracyPercentage)
+            && a.MediumAccuracyPercentage.Equals(b.MediumAccuracyPercentage)
+            && a.LongAccuracyPercentage.Equals(b.LongAccuracyPercentage);
+
+        // ── Dirección ─────────────────────────────────────────────────────
+
+        private async Task RecalculateDirectionAsync(StatisticsMaintenanceResult result, CancellationToken ct)
+        {
+            var details = await (
+                from d in context.EvaluationDetailDirections.AsNoTracking()
+                join a in context.AssessDirections.AsNoTracking() on d.AssessDirectionId equals a.AssessDirectionId
+                where !CancelledStates.Contains(a.State!)
+                select new { d.AssessDirectionId, d.AthleteId, d.ThrowOrder, d.TargetDistance, d.ScoreObtained, d.DeviatedLeft, d.DeviatedRight })
+                .ToListAsync(ct);
+
+            var stats = await context.DirectionStatistics.ToListAsync(ct);
+            var statsByKey = stats.ToLookup(s => (s.AssessDirectionId, s.AthleteId));
+
+            foreach (var g in details.GroupBy(d => (d.AssessDirectionId, d.AthleteId)))
+            {
+                var list = g.GroupBy(d => d.ThrowOrder).Select(x => x.Last()).ToList();
+                var throws = list.Select(d => (d.TargetDistance, d.ScoreObtained)).ToList();
+
+                void Fill(DirectionStatistics s)
+                {
+                    StrengthStatsCalculator.Fill(s, throws);
+                    var total = Math.Max(list.Count, 1);
+                    s.TotalDeviatedLeft = list.Count(d => d.DeviatedLeft);
+                    s.TotalDeviatedRight = list.Count(d => d.DeviatedRight);
+                    s.DeviatedLeftPercentage = StrengthStatsCalculator.Percent(s.TotalDeviatedLeft, total);
+                    s.DeviatedRightPercentage = StrengthStatsCalculator.Percent(s.TotalDeviatedRight, total);
+                    s.ShortDeviatedLeft = list.Count(d => StrengthStatsCalculator.IsShort(d.TargetDistance) && d.DeviatedLeft);
+                    s.ShortDeviatedRight = list.Count(d => StrengthStatsCalculator.IsShort(d.TargetDistance) && d.DeviatedRight);
+                    s.MediumDeviatedLeft = list.Count(d => StrengthStatsCalculator.IsMedium(d.TargetDistance) && d.DeviatedLeft);
+                    s.MediumDeviatedRight = list.Count(d => StrengthStatsCalculator.IsMedium(d.TargetDistance) && d.DeviatedRight);
+                    s.LongDeviatedLeft = list.Count(d => StrengthStatsCalculator.IsLong(d.TargetDistance) && d.DeviatedLeft);
+                    s.LongDeviatedRight = list.Count(d => StrengthStatsCalculator.IsLong(d.TargetDistance) && d.DeviatedRight);
+                }
+
+                var existing = statsByKey[g.Key].ToList();
+                if (existing.Count == 0)
+                {
+                    if (throws.Count < StrengthStatsCalculator.TotalThrows) continue;
+                    var created = new DirectionStatistics { AssessDirectionId = g.Key.AssessDirectionId, AthleteId = g.Key.AthleteId };
+                    Fill(created);
+                    context.DirectionStatistics.Add(created);
+                    result.DirectionCreated++;
+                    continue;
+                }
+
+                foreach (var s in existing)
+                {
+                    var before = (s.EffectivenessPercentage, s.AccuracyPercentage, s.TotalDeviatedLeft, s.TotalDeviatedRight, s.LongEffectivenessPercentage);
+                    Fill(s);
+                    if (before != (s.EffectivenessPercentage, s.AccuracyPercentage, s.TotalDeviatedLeft, s.TotalDeviatedRight, s.LongEffectivenessPercentage))
+                        result.DirectionUpdated++;
+                }
+            }
+            await context.SaveChangesAsync(ct);
+        }
+    }
+
+    /// <summary>
+    /// ES: Ejecuta <see cref="StatisticsMaintenanceService"/> una vez al iniciar la API (en segundo
+    /// plano, sin retrasar el arranque). Se desactiva con
+    /// <c>Maintenance:RecalculateStatisticsOnStartup = false</c>.
+    /// </summary>
+    public sealed class StatisticsMaintenanceHostedService(
+        IServiceScopeFactory scopeFactory,
+        IConfiguration configuration,
+        ILogger<StatisticsMaintenanceHostedService> logger) : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            if (!configuration.GetValue("Maintenance:RecalculateStatisticsOnStartup", true))
+                return;
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+                using var scope = scopeFactory.CreateScope();
+                var service = scope.ServiceProvider.GetRequiredService<IStatisticsMaintenanceService>();
+                await service.RunAsync(stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                // La API se está deteniendo.
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "No se pudo ejecutar el mantenimiento de estadísticas al iniciar.");
+            }
+        }
+    }
+}

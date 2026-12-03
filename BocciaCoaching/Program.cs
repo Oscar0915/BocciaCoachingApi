@@ -255,6 +255,10 @@ builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IPqrsService, Bocc
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.ITicketService, BocciaCoaching.Services.BackOffice.TicketService>();
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IBackOfficeDashboardService, BocciaCoaching.Services.BackOffice.BackOfficeDashboardService>();
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IAppIndicatorsService, BocciaCoaching.Services.BackOffice.AppIndicatorsService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Signature.IUserSignatureService, BocciaCoaching.Services.Signature.UserSignatureService>();
+// Tablas faltantes + recálculo de estadísticas de fuerza y dirección (idempotente, al iniciar).
+builder.Services.AddScoped<BocciaCoaching.Services.Maintenance.IStatisticsMaintenanceService, BocciaCoaching.Services.Maintenance.StatisticsMaintenanceService>();
+builder.Services.AddHostedService<BocciaCoaching.Services.Maintenance.StatisticsMaintenanceHostedService>();
 
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();

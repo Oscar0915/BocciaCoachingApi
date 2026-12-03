@@ -1,127 +1,186 @@
 using BocciaCoaching.Data;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.DTO.Statistic;
+using BocciaCoaching.Models.Entities;
 using BocciaCoaching.Repositories.Statistic.Interfce;
+using BocciaCoaching.Utils;
 using Microsoft.EntityFrameworkCore;
 
 namespace BocciaCoaching.Repositories.Statistic;
 
+/// <summary>
+/// ES: Estadísticas de la prueba de control de fuerza.
+///
+/// Reglas (corregidas):
+/// - El atleta de cada resultado es <c>StrengthStatistics.AthleteId</c>. Antes se cruzaba con
+///   <c>AthletesToEvaluated</c> solo por evaluación, lo que asignaba a cada atleta los resultados
+///   de todos los demás y fallaba si esa tabla no existía.
+/// - Estados reales: A = activa, T = terminada, C = cancelada (antes se filtraba por
+///   "FINALIZADA", "En progreso" o "Pendiente", que nunca existen, y por eso las evaluaciones
+///   terminadas no salían).
+/// - Si un atleta tiene varias filas de estadísticas para la misma evaluación (reenvío del
+///   lanzamiento 36) se cuenta una sola.
+/// - Los porcentajes se guardan en escala 0-100 (ver <see cref="StrengthStatsCalculator"/>).
+/// </summary>
 public class StatisticAssessStrength(ApplicationDbContext context) : IStatisticAssessStrength
 {
+    private static readonly string[] CancelledStates = ["C", "Cancelled"];
+    private static readonly string[] PendingStates = ["A", "Active"];
+
+    private sealed class StatRow
+    {
+        public StrengthStatistics Stat { get; set; } = null!;
+        public AssessStrength Eval { get; set; } = null!;
+        public string AthleteName { get; set; } = string.Empty;
+        public string? TeamName { get; set; }
+    }
+
+    /// <summary>Resultados de evaluaciones no canceladas, con atleta y equipo.</summary>
+    private IQueryable<StatRow> StatRows(Guid? coachId = null, Guid? teamId = null)
+    {
+        var rows =
+            from ss in context.StrengthStatistics.AsNoTracking()
+            join ast in context.AssessStrengths.AsNoTracking() on ss.AssessStrengthId equals ast.AssessStrengthId
+            join u in context.Users.AsNoTracking() on ss.AthleteId equals u.UserId
+            join t in context.Teams.AsNoTracking() on ast.TeamId equals t.TeamId into teams
+            from t in teams.DefaultIfEmpty()
+            where !CancelledStates.Contains(ast.State!)
+            select new StatRow
+            {
+                Stat = ss,
+                Eval = ast,
+                AthleteName = (u.FirstName ?? "") + " " + (u.LastName ?? ""),
+                TeamName = t != null ? t.NameTeam : null
+            };
+
+        if (teamId is { } team && team != Guid.Empty)
+            rows = rows.Where(r => r.Eval.TeamId == team);
+
+        if (coachId is { } coach && coach != Guid.Empty)
+            rows = rows.Where(r => r.Eval.CoachId == coach
+                                   || context.Teams.Any(t => t.TeamId == r.Eval.TeamId && t.CoachId == coach));
+
+        return rows;
+    }
+
+    /// <summary>Una fila por (evaluación, atleta).</summary>
+    private static List<StatRow> Distinct(IEnumerable<StatRow> rows) => rows
+        .GroupBy(r => (r.Stat.AssessStrengthId, r.Stat.AthleteId))
+        .Select(g => g.First())
+        .ToList();
+
+    private static AthleteStatisticsDto ToDto(StatRow r) => new()
+    {
+        AthleteId = r.Stat.AthleteId,
+        AthleteName = r.AthleteName.Trim(),
+        AssessStrengthId = r.Stat.AssessStrengthId,
+        EvaluationDate = r.Eval.EvaluationDate,
+        EffectivenessPercentage = r.Stat.EffectivenessPercentage,
+        AccuracyPercentage = r.Stat.AccuracyPercentage,
+        EffectiveThrow = r.Stat.EffectiveThrow,
+        FailedThrow = r.Stat.FailedThrow,
+        ShortThrow = r.Stat.ShortThrow,
+        MediumThrow = r.Stat.MediumThrow,
+        LongThrow = r.Stat.LongThrow,
+        ShortEffectivenessPercentage = r.Stat.ShortEffectivenessPercentage,
+        MediumEffectivenessPercentage = r.Stat.MediumEffectivenessPercentage,
+        LongEffectivenessPercentage = r.Stat.LongEffectivenessPercentage,
+        ShortThrowAccuracy = r.Stat.ShortThrowAccuracy,
+        MediumThrowAccuracy = r.Stat.MediumThrowAccuracy,
+        LongThrowAccuracy = r.Stat.LongThrowAccuracy,
+        ShortAccuracyPercentage = r.Stat.ShortAccuracyPercentage,
+        MediumAccuracyPercentage = r.Stat.MediumAccuracyPercentage,
+        LongAccuracyPercentage = r.Stat.LongAccuracyPercentage
+    };
+
+    private static TeamAverageStatisticsDto Averages(List<AthleteStatisticsDto> a)
+    {
+        var avg = new TeamAverageStatisticsDto();
+        if (a.Count == 0) return avg;
+        avg.AverageEffectivenessPercentage = Math.Round(a.Average(x => x.EffectivenessPercentage), 2);
+        avg.AverageAccuracyPercentage = Math.Round(a.Average(x => x.AccuracyPercentage), 2);
+        avg.AverageEffectiveThrow = a.Average(x => x.EffectiveThrow);
+        avg.AverageFailedThrow = a.Average(x => x.FailedThrow);
+        avg.AverageShortThrow = a.Average(x => x.ShortThrow);
+        avg.AverageMediumThrow = a.Average(x => x.MediumThrow);
+        avg.AverageLongThrow = a.Average(x => x.LongThrow);
+        avg.AverageShortEffectivenessPercentage = Math.Round(a.Average(x => x.ShortEffectivenessPercentage), 2);
+        avg.AverageMediumEffectivenessPercentage = Math.Round(a.Average(x => x.MediumEffectivenessPercentage), 2);
+        avg.AverageLongEffectivenessPercentage = Math.Round(a.Average(x => x.LongEffectivenessPercentage), 2);
+        avg.AverageShortAccuracyPercentage = Math.Round(a.Average(x => x.ShortAccuracyPercentage), 2);
+        avg.AverageMediumAccuracyPercentage = Math.Round(a.Average(x => x.MediumAccuracyPercentage), 2);
+        avg.AverageLongAccuracyPercentage = Math.Round(a.Average(x => x.LongAccuracyPercentage), 2);
+        avg.TotalAthletes = a.Select(x => x.AthleteId).Distinct().Count();
+        return avg;
+    }
+
+    private static string StateLabel(string? state) => state switch
+    {
+        "A" or "Active" => "Activa",
+        "T" or "Completed" => "Terminada",
+        "C" or "Cancelled" => "Cancelada",
+        _ => state ?? "Terminada"
+    };
+
+    // ════════════════════════════════════════════════════════════════════
 
     public async Task<ResponseContract<List<StrengthTestSummaryDto>>> GetRecentStatistics(Guid coachId, Guid teamId)
     {
-        try
-        {
-            var responseStatistic = await (
-                    from u in context.Users
-                    join ae in context.AthletesToEvaluated on u.UserId equals ae.AthleteId
-                    join et in context.StrengthStatistics on ae.AssessStrengthId equals et.AssessStrengthId
-                    join ast in context.AssessStrengths on et.AssessStrengthId equals ast.AssessStrengthId
-                    where ae.CoachId == coachId && ast.TeamId == teamId
-                    orderby et.StrengthStatisticsId descending
-                    select new StrengthTestSummaryDto
-                    {
-                        NameAthlete = u.FirstName + " " + u.LastName,
-                        EffectivenessPercentage = et.EffectivenessPercentage,
-                        AccuracyPercentage = et.AccuracyPercentage,
-                        AssessStrengthId = et.AssessStrengthId,
-                        StrengthStatisticsId = et.StrengthStatisticsId,
-                        AthleteId = u.UserId
-                    }
-                )
-                .Take(4)
-                .ToListAsync();
+        var rows = await StatRows(coachId, teamId)
+            .OrderByDescending(r => r.Eval.EvaluationDate)
+            .Take(40)
+            .ToListAsync();
 
-
-            return ResponseContract<List<StrengthTestSummaryDto>>.Ok(responseStatistic, "Obtenido correctamente");
-
-
-        }
-        catch (Exception e)
-        {
-            Console.WriteLine(e);
-            throw;
-        }
+        var data = Distinct(rows).Take(4).Select(ToSummary).ToList();
+        return ResponseContract<List<StrengthTestSummaryDto>>.Ok(data, "Obtenido correctamente");
     }
+
+    /// <summary>Historial de la prueba de fuerza de un atleta (de la más antigua a la más reciente).</summary>
+    public async Task<ResponseContract<List<StrengthTestSummaryDto>>> GetAthleteStrengthHistory(Guid athleteId)
+    {
+        var rows = await StatRows()
+            .Where(r => r.Stat.AthleteId == athleteId)
+            .OrderBy(r => r.Eval.EvaluationDate)
+            .ToListAsync();
+
+        var data = Distinct(rows).Select(ToSummary).ToList();
+        return ResponseContract<List<StrengthTestSummaryDto>>.Ok(data, "Estadísticas del atleta obtenidas correctamente");
+    }
+
+    private static StrengthTestSummaryDto ToSummary(StatRow r) => new()
+    {
+        NameAthlete = r.AthleteName.Trim(),
+        AthleteId = r.Stat.AthleteId,
+        EffectivenessPercentage = r.Stat.EffectivenessPercentage,
+        AccuracyPercentage = r.Stat.AccuracyPercentage,
+        AssessStrengthId = r.Stat.AssessStrengthId,
+        StrengthStatisticsId = r.Stat.StrengthStatisticsId,
+        EvaluationDate = r.Eval.EvaluationDate
+    };
 
     public async Task<ResponseContract<TeamStrengthStatisticsDto>> GetTeamStrengthStatistics(Guid teamId)
     {
         try
         {
-            // Obtener información del equipo
-            var team = await context.Teams
+            var team = await context.Teams.AsNoTracking()
                 .Where(t => t.TeamId == teamId)
                 .Select(t => new { t.TeamId, t.NameTeam })
                 .FirstOrDefaultAsync();
-
             if (team == null)
-            {
                 return ResponseContract<TeamStrengthStatisticsDto>.Fail("Equipo no encontrado");
-            }
 
-            // Obtener todas las estadísticas de los atletas del equipo
-            var athleteStatistics = await (
-                from u in context.Users
-                join ae in context.AthletesToEvaluated on u.UserId equals ae.AthleteId
-                join ss in context.StrengthStatistics on ae.AssessStrengthId equals ss.AssessStrengthId
-                join ast in context.AssessStrengths on ss.AssessStrengthId equals ast.AssessStrengthId
-                where ast.TeamId == teamId && ast.State == "FINALIZADA"
-                orderby ast.EvaluationDate descending
-                select new AthleteStatisticsDto
-                {
-                    AthleteId = u.UserId,
-                    AthleteName = u.FirstName + " " + u.LastName,
-                    AssessStrengthId = ss.AssessStrengthId,
-                    EvaluationDate = ast.EvaluationDate,
-                    EffectivenessPercentage = ss.EffectivenessPercentage,
-                    AccuracyPercentage = ss.AccuracyPercentage,
-                    EffectiveThrow = ss.EffectiveThrow,
-                    FailedThrow = ss.FailedThrow,
-                    ShortThrow = ss.ShortThrow,
-                    MediumThrow = ss.MediumThrow,
-                    LongThrow = ss.LongThrow,
-                    ShortEffectivenessPercentage = ss.ShortEffectivenessPercentage,
-                    MediumEffectivenessPercentage = ss.MediumEffectivenessPercentage,
-                    LongEffectivenessPercentage = ss.LongEffectivenessPercentage,
-                    ShortThrowAccuracy = ss.ShortThrowAccuracy,
-                    MediumThrowAccuracy = ss.MediumThrowAccuracy,
-                    LongThrowAccuracy = ss.LongThrowAccuracy,
-                    ShortAccuracyPercentage = ss.ShortAccuracyPercentage,
-                    MediumAccuracyPercentage = ss.MediumAccuracyPercentage,
-                    LongAccuracyPercentage = ss.LongAccuracyPercentage
-                }
-            ).ToListAsync();
+            var rows = await StatRows(teamId: teamId)
+                .OrderByDescending(r => r.Eval.EvaluationDate)
+                .ToListAsync();
+            var athletes = Distinct(rows).Select(ToDto).ToList();
 
-            // Calcular promedios del equipo
-            var teamAverages = new TeamAverageStatisticsDto();
-            if (athleteStatistics.Any())
-            {
-                teamAverages.AverageEffectivenessPercentage = athleteStatistics.Average(a => a.EffectivenessPercentage);
-                teamAverages.AverageAccuracyPercentage = athleteStatistics.Average(a => a.AccuracyPercentage);
-                teamAverages.AverageEffectiveThrow = athleteStatistics.Average(a => a.EffectiveThrow);
-                teamAverages.AverageFailedThrow = athleteStatistics.Average(a => a.FailedThrow);
-                teamAverages.AverageShortThrow = athleteStatistics.Average(a => a.ShortThrow);
-                teamAverages.AverageMediumThrow = athleteStatistics.Average(a => a.MediumThrow);
-                teamAverages.AverageLongThrow = athleteStatistics.Average(a => a.LongThrow);
-                teamAverages.AverageShortEffectivenessPercentage = athleteStatistics.Average(a => a.ShortEffectivenessPercentage);
-                teamAverages.AverageMediumEffectivenessPercentage = athleteStatistics.Average(a => a.MediumEffectivenessPercentage);
-                teamAverages.AverageLongEffectivenessPercentage = athleteStatistics.Average(a => a.LongEffectivenessPercentage);
-                teamAverages.AverageShortAccuracyPercentage = athleteStatistics.Average(a => a.ShortAccuracyPercentage);
-                teamAverages.AverageMediumAccuracyPercentage = athleteStatistics.Average(a => a.MediumAccuracyPercentage);
-                teamAverages.AverageLongAccuracyPercentage = athleteStatistics.Average(a => a.LongAccuracyPercentage);
-                teamAverages.TotalAthletes = athleteStatistics.GroupBy(a => a.AthleteId).Count();
-            }
-
-            var result = new TeamStrengthStatisticsDto
+            return ResponseContract<TeamStrengthStatisticsDto>.Ok(new TeamStrengthStatisticsDto
             {
                 TeamId = team.TeamId,
                 TeamName = team.NameTeam ?? "Sin nombre",
-                Athletes = athleteStatistics,
-                TeamAverages = teamAverages
-            };
-
-            return ResponseContract<TeamStrengthStatisticsDto>.Ok(result, "Estadísticas obtenidas correctamente");
+                Athletes = athletes,
+                TeamAverages = Averages(athletes)
+            }, "Estadísticas obtenidas correctamente");
         }
         catch (Exception e)
         {
@@ -134,98 +193,47 @@ public class StatisticAssessStrength(ApplicationDbContext context) : IStatisticA
     {
         try
         {
-            // 1. Verificar el equipo
-            var team = await context.Teams
+            var team = await context.Teams.AsNoTracking()
                 .Where(t => t.TeamId == teamId)
-                .Select(t => new { 
-                    t.TeamId, 
-                    t.NameTeam, 
-                    t.Status,
-                    t.CoachId 
-                })
+                .Select(t => new { t.TeamId, t.NameTeam, t.Status, t.CoachId })
                 .FirstOrDefaultAsync();
 
-            // 2. Obtener todas las evaluaciones del equipo
-            var evaluations = await context.AssessStrengths
+            var evaluations = await context.AssessStrengths.AsNoTracking()
                 .Where(a => a.TeamId == teamId)
-                .Select(a => new {
-                    a.AssessStrengthId,
-                    a.EvaluationDate,
-                    a.Description,
-                    a.State,
-                    a.TeamId
-                })
+                .Select(a => new { a.AssessStrengthId, a.EvaluationDate, a.Description, a.State, a.TeamId })
                 .OrderBy(a => a.EvaluationDate)
                 .ToListAsync();
+            var ids = evaluations.Select(e => e.AssessStrengthId).ToList();
 
-            // 3. Obtener atletas evaluados
-            var athletesToEvaluated = await (
-                from ae in context.AthletesToEvaluated
-                join a in context.AssessStrengths on ae.AssessStrengthId equals a.AssessStrengthId
-                join u in context.Users on ae.AthleteId equals u.UserId
-                where a.TeamId == teamId
-                select new {
-                    ae.AssessStrengthId,
-                    ae.AthleteId,
-                    ae.CoachId,
-                    AthleteName = u.FirstName + " " + u.LastName,
-                    a.State
-                }
-            ).ToListAsync();
+            var throwsPerAthlete = await context.EvaluationDetailStrengths.AsNoTracking()
+                .Where(d => ids.Contains(d.AssessStrengthId))
+                .GroupBy(d => new { d.AssessStrengthId, d.AthleteId })
+                .Select(g => new { g.Key.AssessStrengthId, g.Key.AthleteId, Throws = g.Count(), MaxOrder = g.Max(x => x.ThrowOrder) })
+                .ToListAsync();
 
-            // 4. Obtener estadísticas generadas
-            var statistics = await (
-                from ss in context.StrengthStatistics
-                join a in context.AssessStrengths on ss.AssessStrengthId equals a.AssessStrengthId
-                join u in context.Users on ss.AthleteId equals u.UserId
-                where a.TeamId == teamId
-                select new {
-                    ss.StrengthStatisticsId,
-                    ss.AssessStrengthId,
-                    ss.AthleteId,
-                    AthleteName = u.FirstName + " " + u.LastName,
-                    ss.EffectivenessPercentage,
-                    ss.AccuracyPercentage,
-                    a.State
-                }
-            ).ToListAsync();
+            var statistics = await context.StrengthStatistics.AsNoTracking()
+                .Where(s => ids.Contains(s.AssessStrengthId))
+                .Select(s => new { s.StrengthStatisticsId, s.AssessStrengthId, s.AthleteId, s.EffectivenessPercentage, s.AccuracyPercentage })
+                .ToListAsync();
 
-            // 5. Obtener detalles de evaluación
-            var evaluationDetails = await (
-                from ed in context.EvaluationDetailStrengths
-                join a in context.AssessStrengths on ed.AssessStrengthId equals a.AssessStrengthId
-                where a.TeamId == teamId
-                select new {
-                    ed.EvaluationDetailStrengthId,
-                    ed.AssessStrengthId,
-                    ed.AthleteId,
-                    ed.ThrowOrder,
-                    ed.ScoreObtained,
-                    ed.TargetDistance,
-                    a.State
-                }
-            ).ToListAsync();
-
-            var debugInfo = new {
+            return ResponseContract<object>.Ok(new
+            {
                 Team = team,
                 EvaluationsCount = evaluations.Count,
                 Evaluations = evaluations,
-                AthletesToEvaluatedCount = athletesToEvaluated.Count,
-                AthletesToEvaluated = athletesToEvaluated,
+                ThrowsPerAthlete = throwsPerAthlete,
                 StatisticsCount = statistics.Count,
                 Statistics = statistics,
-                EvaluationDetailsCount = evaluationDetails.Count,
-                EvaluationDetailsSample = evaluationDetails.Take(10), // Solo una muestra
-                Summary = new {
+                Summary = new
+                {
                     TotalEvaluations = evaluations.Count,
-                    FinishedEvaluations = evaluations.Count(e => e.State == "FINALIZADA"),
-                    ActiveEvaluations = evaluations.Count(e => e.State == "ACTIVA"),
+                    FinishedEvaluations = evaluations.Count(e => e.State is "T" or "Completed"),
+                    ActiveEvaluations = evaluations.Count(e => e.State is "A" or "Active"),
+                    CancelledEvaluations = evaluations.Count(e => e.State is "C" or "Cancelled"),
                     AthletesWithStatistics = statistics.Select(s => s.AthleteId).Distinct().Count(),
-                    TotalEvaluationDetails = evaluationDetails.Count
+                    AthletesWithAllThrows = throwsPerAthlete.Count(t => t.Throws >= StrengthStatsCalculator.TotalThrows)
                 }
-            };
-
-            return ResponseContract<object>.Ok(debugInfo, "Información de depuración obtenida correctamente");
+            }, "Información de depuración obtenida correctamente");
         }
         catch (Exception e)
         {
@@ -234,198 +242,70 @@ public class StatisticAssessStrength(ApplicationDbContext context) : IStatisticA
         }
     }
 
+    /// <summary>
+    /// Igual que <see cref="GetTeamStrengthStatistics"/>, pero agrega a los atletas que aún no
+    /// tienen estadísticas guardadas (evaluaciones en curso) calculándolas con los lanzamientos
+    /// registrados.
+    /// </summary>
     public async Task<ResponseContract<TeamStrengthStatisticsDto>> GetTeamStrengthStatisticsIndividualized(Guid teamId)
     {
         try
         {
-            // Obtener información del equipo
-            var team = await context.Teams
-                .Where(t => t.TeamId == teamId)
-                .Select(t => new { t.TeamId, t.NameTeam })
-                .FirstOrDefaultAsync();
+            var baseResult = await GetTeamStrengthStatistics(teamId);
+            if (!baseResult.Success || baseResult.Data is null)
+                return baseResult;
 
-            if (team == null)
-            {
-                return ResponseContract<TeamStrengthStatisticsDto>.Fail("Equipo no encontrado");
-            }
+            var athletes = baseResult.Data.Athletes;
+            var withStats = athletes.Select(a => (a.AssessStrengthId, a.AthleteId)).ToHashSet();
 
-            var athleteStatistics = new List<AthleteStatisticsDto>();
+            var evaluations = await context.AssessStrengths.AsNoTracking()
+                .Where(a => a.TeamId == teamId && !CancelledStates.Contains(a.State!))
+                .Select(a => new { a.AssessStrengthId, a.EvaluationDate })
+                .ToListAsync();
+            var ids = evaluations.Select(e => e.AssessStrengthId).ToList();
 
-            // Obtener TODAS las evaluaciones del equipo (no solo finalizadas)
-            var evaluations = await context.AssessStrengths
-                .Where(a => a.TeamId == teamId)
-                .OrderByDescending(a => a.EvaluationDate)
+            var details = await context.EvaluationDetailStrengths.AsNoTracking()
+                .Where(d => ids.Contains(d.AssessStrengthId))
+                .Select(d => new { d.AssessStrengthId, d.AthleteId, d.TargetDistance, d.ScoreObtained })
                 .ToListAsync();
 
-            foreach (var evaluation in evaluations)
+            var missing = details
+                .GroupBy(d => (d.AssessStrengthId, d.AthleteId))
+                .Where(g => !withStats.Contains(g.Key))
+                .ToList();
+
+            if (missing.Count > 0)
             {
-                // Obtener atletas de esta evaluación específica
-                var athletesInEvaluation = await (
-                    from ae in context.AthletesToEvaluated
-                    join u in context.Users on ae.AthleteId equals u.UserId
-                    where ae.AssessStrengthId == evaluation.AssessStrengthId
-                    select new {
-                        ae.AthleteId,
-                        AthleteName = u.FirstName + " " + u.LastName,
-                        ae.AssessStrengthId
-                    }
-                ).ToListAsync();
+                var athleteIds = missing.Select(m => m.Key.AthleteId).Distinct().ToList();
+                var names = await context.Users.AsNoTracking()
+                    .Where(u => athleteIds.Contains(u.UserId))
+                    .Select(u => new { u.UserId, Name = (u.FirstName ?? "") + " " + (u.LastName ?? "") })
+                    .ToDictionaryAsync(u => u.UserId, u => u.Name.Trim());
 
-                foreach (var athlete in athletesInEvaluation)
+                foreach (var g in missing)
                 {
-                    // Verificar si existe estadística generada
-                    var statistics = await context.StrengthStatistics
-                        .Where(ss => ss.AssessStrengthId == athlete.AssessStrengthId && 
-                                   ss.AthleteId == athlete.AthleteId)
-                        .FirstOrDefaultAsync();
-
-                    if (statistics != null)
+                    var stat = new StrengthStatistics();
+                    StrengthStatsCalculator.Fill(stat, g.Select(d => (d.TargetDistance, d.ScoreObtained)).ToList());
+                    var row = new StatRow
                     {
-                        // Si hay estadísticas, usar esos datos
-                        athleteStatistics.Add(new AthleteStatisticsDto
+                        Stat = stat,
+                        Eval = new AssessStrength
                         {
-                            AthleteId = athlete.AthleteId,
-                            AthleteName = athlete.AthleteName,
-                            AssessStrengthId = statistics.AssessStrengthId,
-                            EvaluationDate = evaluation.EvaluationDate,
-                            EffectivenessPercentage = statistics.EffectivenessPercentage,
-                            AccuracyPercentage = statistics.AccuracyPercentage,
-                            EffectiveThrow = statistics.EffectiveThrow,
-                            FailedThrow = statistics.FailedThrow,
-                            ShortThrow = statistics.ShortThrow,
-                            MediumThrow = statistics.MediumThrow,
-                            LongThrow = statistics.LongThrow,
-                            ShortEffectivenessPercentage = statistics.ShortEffectivenessPercentage,
-                            MediumEffectivenessPercentage = statistics.MediumEffectivenessPercentage,
-                            LongEffectivenessPercentage = statistics.LongEffectivenessPercentage,
-                            ShortThrowAccuracy = statistics.ShortThrowAccuracy,
-                            MediumThrowAccuracy = statistics.MediumThrowAccuracy,
-                            LongThrowAccuracy = statistics.LongThrowAccuracy,
-                            ShortAccuracyPercentage = statistics.ShortAccuracyPercentage,
-                            MediumAccuracyPercentage = statistics.MediumAccuracyPercentage,
-                            LongAccuracyPercentage = statistics.LongAccuracyPercentage
-                        });
-                    }
-                    else
-                    {
-                        // Si no hay estadísticas, calcular manualmente desde EvaluationDetailStrength
-                        var evaluationDetails = await context.EvaluationDetailStrengths
-                            .Where(ed => ed.AssessStrengthId == athlete.AssessStrengthId && 
-                                       ed.AthleteId == athlete.AthleteId)
-                            .ToListAsync();
-
-                        if (evaluationDetails.Any())
-                        {
-                            // Calcular estadísticas manualmente
-                            var totalThrows = evaluationDetails.Count;
-                            var effectiveThrows = evaluationDetails.Count(ed => ed.ScoreObtained >= 3);
-                            var failedThrows = totalThrows - effectiveThrows;
-                            var totalScore = evaluationDetails.Sum(ed => ed.ScoreObtained) ?? 0;
-
-                            var shortThrows = evaluationDetails
-                                .Where(ed => ed.TargetDistance >= 1.5m && ed.TargetDistance <= 4.0m && ed.ScoreObtained >= 3)
-                                .Count();
-                            var mediumThrows = evaluationDetails
-                                .Where(ed => ed.TargetDistance >= 4.5m && ed.TargetDistance <= 7.0m && ed.ScoreObtained >= 3)
-                                .Count();
-                            var longThrows = evaluationDetails
-                                .Where(ed => ed.TargetDistance >= 7.5m && ed.TargetDistance <= 10.0m && ed.ScoreObtained >= 3)
-                                .Count();
-
-                            var shortAccuracy = evaluationDetails
-                                .Where(ed => ed.TargetDistance >= 1.5m && ed.TargetDistance <= 4.0m)
-                                .Sum(ed => ed.ScoreObtained) ?? 0;
-                            var mediumAccuracy = evaluationDetails
-                                .Where(ed => ed.TargetDistance >= 4.5m && ed.TargetDistance <= 7.0m)
-                                .Sum(ed => ed.ScoreObtained) ?? 0;
-                            var longAccuracy = evaluationDetails
-                                .Where(ed => ed.TargetDistance >= 7.5m && ed.TargetDistance <= 10.0m)
-                                .Sum(ed => ed.ScoreObtained) ?? 0;
-
-                            athleteStatistics.Add(new AthleteStatisticsDto
-                            {
-                                AthleteId = athlete.AthleteId,
-                                AthleteName = athlete.AthleteName + " (Calculado)",
-                                AssessStrengthId = athlete.AssessStrengthId,
-                                EvaluationDate = evaluation.EvaluationDate,
-                                EffectivenessPercentage = totalThrows > 0 ? (double)totalScore / (totalThrows * 5) : 0,
-                                AccuracyPercentage = totalThrows > 0 ? (double)effectiveThrows / totalThrows : 0,
-                                EffectiveThrow = effectiveThrows,
-                                FailedThrow = failedThrows,
-                                ShortThrow = shortThrows,
-                                MediumThrow = mediumThrows,
-                                LongThrow = longThrows,
-                                ShortEffectivenessPercentage = shortThrows / 12.0,
-                                MediumEffectivenessPercentage = mediumThrows / 12.0,
-                                LongEffectivenessPercentage = longThrows / 12.0,
-                                ShortThrowAccuracy = (int)shortAccuracy,
-                                MediumThrowAccuracy = (int)mediumAccuracy,
-                                LongThrowAccuracy = (int)longAccuracy,
-                                ShortAccuracyPercentage = (double)shortAccuracy / 60,
-                                MediumAccuracyPercentage = (double)mediumAccuracy / 60,
-                                LongAccuracyPercentage = (double)longAccuracy / 60
-                            });
-                        }
-                        else
-                        {
-                            // Si no hay detalles, mostrar evaluación vacía
-                            athleteStatistics.Add(new AthleteStatisticsDto
-                            {
-                                AthleteId = athlete.AthleteId,
-                                AthleteName = athlete.AthleteName + " (Sin datos)",
-                                AssessStrengthId = athlete.AssessStrengthId,
-                                EvaluationDate = evaluation.EvaluationDate,
-                                EffectivenessPercentage = 0,
-                                AccuracyPercentage = 0,
-                                EffectiveThrow = 0,
-                                FailedThrow = 0,
-                                ShortThrow = 0,
-                                MediumThrow = 0,
-                                LongThrow = 0,
-                                ShortEffectivenessPercentage = 0,
-                                MediumEffectivenessPercentage = 0,
-                                LongEffectivenessPercentage = 0,
-                                ShortThrowAccuracy = 0,
-                                MediumThrowAccuracy = 0,
-                                LongThrowAccuracy = 0,
-                                ShortAccuracyPercentage = 0,
-                                MediumAccuracyPercentage = 0,
-                                LongAccuracyPercentage = 0
-                            });
-                        }
-                    }
+                            AssessStrengthId = g.Key.AssessStrengthId,
+                            EvaluationDate = evaluations.First(e => e.AssessStrengthId == g.Key.AssessStrengthId).EvaluationDate
+                        },
+                        AthleteName = $"{names.GetValueOrDefault(g.Key.AthleteId, "Atleta")} (en curso)"
+                    };
+                    stat.AssessStrengthId = g.Key.AssessStrengthId;
+                    stat.AthleteId = g.Key.AthleteId;
+                    athletes.Add(ToDto(row));
                 }
             }
 
-            // Calcular promedios del equipo
-            var teamAverages = new TeamAverageStatisticsDto();
-            if (athleteStatistics.Any())
-            {
-                teamAverages.AverageEffectivenessPercentage = athleteStatistics.Average(a => a.EffectivenessPercentage);
-                teamAverages.AverageAccuracyPercentage = athleteStatistics.Average(a => a.AccuracyPercentage);
-                teamAverages.AverageEffectiveThrow = athleteStatistics.Average(a => a.EffectiveThrow);
-                teamAverages.AverageFailedThrow = athleteStatistics.Average(a => a.FailedThrow);
-                teamAverages.AverageShortThrow = athleteStatistics.Average(a => a.ShortThrow);
-                teamAverages.AverageMediumThrow = athleteStatistics.Average(a => a.MediumThrow);
-                teamAverages.AverageLongThrow = athleteStatistics.Average(a => a.LongThrow);
-                teamAverages.AverageShortEffectivenessPercentage = athleteStatistics.Average(a => a.ShortEffectivenessPercentage);
-                teamAverages.AverageMediumEffectivenessPercentage = athleteStatistics.Average(a => a.MediumEffectivenessPercentage);
-                teamAverages.AverageLongEffectivenessPercentage = athleteStatistics.Average(a => a.LongEffectivenessPercentage);
-                teamAverages.AverageShortAccuracyPercentage = athleteStatistics.Average(a => a.ShortAccuracyPercentage);
-                teamAverages.AverageMediumAccuracyPercentage = athleteStatistics.Average(a => a.MediumAccuracyPercentage);
-                teamAverages.AverageLongAccuracyPercentage = athleteStatistics.Average(a => a.LongAccuracyPercentage);
-                teamAverages.TotalAthletes = athleteStatistics.GroupBy(a => a.AthleteId).Count();
-            }
-
-            var result = new TeamStrengthStatisticsDto
-            {
-                TeamId = team.TeamId,
-                TeamName = team.NameTeam ?? "Sin nombre",
-                Athletes = athleteStatistics,
-                TeamAverages = teamAverages
-            };
-
-            return ResponseContract<TeamStrengthStatisticsDto>.Ok(result, $"Estadísticas individualizadas obtenidas - {athleteStatistics.Count} registros encontrados");
+            baseResult.Data.Athletes = athletes.OrderByDescending(a => a.EvaluationDate).ToList();
+            baseResult.Data.TeamAverages = Averages(baseResult.Data.Athletes);
+            return ResponseContract<TeamStrengthStatisticsDto>.Ok(baseResult.Data,
+                $"Estadísticas individualizadas obtenidas - {baseResult.Data.Athletes.Count} registros encontrados");
         }
         catch (Exception e)
         {
@@ -438,60 +318,50 @@ public class StatisticAssessStrength(ApplicationDbContext context) : IStatisticA
     {
         try
         {
-            var totalAthletesQuery = context.Users.AsQueryable();
-            var activeAthletesQuery = from ae in context.AthletesToEvaluated
-                                     join ast in context.AssessStrengths on ae.AssessStrengthId equals ast.AssessStrengthId
-                                     select new { ae, ast };
-            var completedTestsQuery = context.StrengthStatistics.AsQueryable();
-            var pendingTasksQuery = context.AssessStrengths.Where(a => a.State == "En progreso" || a.State == "Pendiente");
+            // Atletas: los del equipo (o de los equipos del entrenador) con rol atleta.
+            var teamUsers = context.TeamsUsers.AsNoTracking().Where(tu => tu.Status);
+            if (teamId is { } tId && tId != Guid.Empty)
+                teamUsers = teamUsers.Where(tu => tu.TeamId == tId);
+            else if (coachId is { } cId && cId != Guid.Empty)
+                teamUsers = teamUsers.Where(tu => context.Teams.Any(t => t.TeamId == tu.TeamId && t.CoachId == cId));
 
-            if (coachId.HasValue)
-            {
-                activeAthletesQuery = activeAthletesQuery.Where(x => x.ae.CoachId == coachId.Value);
-                pendingTasksQuery = pendingTasksQuery.Join(context.Teams, a => a.TeamId, t => t.TeamId, (a, t) => new { a, t })
-                    .Where(x => x.t.CoachId == coachId.Value)
-                    .Select(x => x.a);
-            }
-            if (teamId.HasValue)
-            {
-                activeAthletesQuery = activeAthletesQuery.Where(x => x.ast.TeamId == teamId.Value);
-                completedTestsQuery = completedTestsQuery.Join(context.AssessStrengths, ss => ss.AssessStrengthId, ast => ast.AssessStrengthId, (ss, ast) => new { ss, ast })
-                    .Where(x => x.ast.TeamId == teamId.Value)
-                    .Select(x => x.ss);
-                pendingTasksQuery = pendingTasksQuery.Where(a => a.TeamId == teamId.Value);
-                totalAthletesQuery = totalAthletesQuery.Join(context.AthletesToEvaluated, u => u.UserId, ae => ae.AthleteId, (u, ae) => new { u, ae })
-                    .Join(context.AssessStrengths, x => x.ae.AssessStrengthId, ast => ast.AssessStrengthId, (x, ast) => new { x.u, ast })
-                    .Where(x => x.ast.TeamId == teamId.Value)
-                    .Select(x => x.u).Distinct();
-            }
+            var totalAthletes = await teamUsers
+                .Where(tu => context.UserRoles.Any(ur => ur.UserId == tu.UserId && ur.RolId == RoleIds.Athlete))
+                .Select(tu => tu.UserId).Distinct().CountAsync();
 
-            var totalAthletes = await totalAthletesQuery.CountAsync();
-            var recentDate = DateTime.Now.AddDays(-30);
-            var activeAthletes = await activeAthletesQuery.Where(x => x.ast.CreatedAt >= recentDate).Select(x => x.ae.AthleteId).Distinct().CountAsync();
-            var completedTests = await completedTestsQuery.CountAsync();
-            var averageEffectiveness = await completedTestsQuery.AverageAsync(s => (double?)s.EffectivenessPercentage) ?? 0;
-            var pendingTasks = await pendingTasksQuery.CountAsync();
+            // Atletas activos: con lanzamientos de fuerza en los últimos 30 días.
+            var recentDate = DateTime.UtcNow.AddDays(-30);
+            var evals = context.AssessStrengths.AsNoTracking().AsQueryable();
+            if (teamId is { } t2 && t2 != Guid.Empty) evals = evals.Where(a => a.TeamId == t2);
+            if (coachId is { } c2 && c2 != Guid.Empty)
+                evals = evals.Where(a => a.CoachId == c2 || context.Teams.Any(t => t.TeamId == a.TeamId && t.CoachId == c2));
 
-            var nextSession = new NextSessionInfo
-            {
-                SessionDate = DateTime.Now.AddDays(1),
-                SessionTime = "15:00",
-                TeamName = "Próxima sesión programada",
-                TeamId = teamId ?? Guid.Empty,
-                SessionType = "Entrenamiento"
-            };
+            var activeAthletes = await context.EvaluationDetailStrengths.AsNoTracking()
+                .Where(d => evals.Any(a => a.AssessStrengthId == d.AssessStrengthId && a.CreatedAt >= recentDate))
+                .Select(d => d.AthleteId).Distinct().CountAsync();
 
-            var indicators = new DashboardIndicatorsDto
+            var stats = StatRows(coachId, teamId);
+            var completedTests = await stats
+                .Select(r => new { r.Stat.AssessStrengthId, r.Stat.AthleteId }).Distinct().CountAsync();
+            var averageEffectiveness = await stats.AverageAsync(r => (double?)r.Stat.EffectivenessPercentage) ?? 0;
+            var pendingTasks = await evals.CountAsync(a => PendingStates.Contains(a.State!));
+
+            return ResponseContract<DashboardIndicatorsDto>.Ok(new DashboardIndicatorsDto
             {
                 TotalAthletes = totalAthletes,
                 ActiveAthletes = activeAthletes,
                 CompletedTests = completedTests,
-                GeneralAverage = averageEffectiveness,
+                GeneralAverage = Math.Round(averageEffectiveness, 2),
                 PendingTasks = pendingTasks,
-                NextSession = nextSession
-            };
-
-            return ResponseContract<DashboardIndicatorsDto>.Ok(indicators, "Indicadores del dashboard obtenidos correctamente");
+                NextSession = new NextSessionInfo
+                {
+                    SessionDate = DateTime.Now.AddDays(1),
+                    SessionTime = "15:00",
+                    TeamName = "Próxima sesión programada",
+                    TeamId = teamId ?? Guid.Empty,
+                    SessionType = "Entrenamiento"
+                }
+            }, "Indicadores del dashboard obtenidos correctamente");
         }
         catch (Exception e)
         {
@@ -510,16 +380,14 @@ public class StatisticAssessStrength(ApplicationDbContext context) : IStatisticA
             var pendingTasks = await GetPendingTasks(coachId, null);
             var monthlyEvolution = await GetMonthlyEvolution(coachId, null, 12);
 
-            var dashboard = new DashboardCompleteDto
+            return ResponseContract<DashboardCompleteDto>.Ok(new DashboardCompleteDto
             {
                 Indicators = indicators.Data,
                 TopPerformanceAthletes = topAthletes.Data,
                 RecentTests = recentTests.Data,
                 PendingTasks = pendingTasks.Data,
                 MonthlyEvolution = monthlyEvolution.Data
-            };
-
-            return ResponseContract<DashboardCompleteDto>.Ok(dashboard, "Dashboard completo obtenido correctamente");
+            }, "Dashboard completo obtenido correctamente");
         }
         catch (Exception e)
         {
@@ -532,36 +400,24 @@ public class StatisticAssessStrength(ApplicationDbContext context) : IStatisticA
     {
         try
         {
-            var query = from u in context.Users
-                       join ae in context.AthletesToEvaluated on u.UserId equals ae.AthleteId
-                       join ss in context.StrengthStatistics on ae.AssessStrengthId equals ss.AssessStrengthId
-                       join ast in context.AssessStrengths on ae.AssessStrengthId equals ast.AssessStrengthId
-                       join t in context.Teams on ast.TeamId equals t.TeamId
-                       select new { u, ae, ss, ast, t };
-
-            if (coachId.HasValue)
-            {
-                query = query.Where(x => x.ae.CoachId == coachId.Value);
-            }
-
-            if (teamId.HasValue)
-            {
-                query = query.Where(x => x.ast.TeamId == teamId.Value);
-            }
-
-            var data = await query
-                .GroupBy(x => new { x.u.UserId, x.u.FirstName, x.u.LastName, x.t.NameTeam })
-                .Select(g => new TopPerformanceAthleteDto
+            var rows = Distinct(await StatRows(coachId, teamId).ToListAsync());
+            var data = rows
+                .GroupBy(r => r.Stat.AthleteId)
+                .Select(g =>
                 {
-                    AthleteId = g.Key.UserId,
-                    AthleteName = g.Key.FirstName + " " + g.Key.LastName,
-                    PerformanceScore = g.Average(x => x.ss.EffectivenessPercentage),
-                    TeamName = g.Key.NameTeam ?? "Sin equipo",
-                    LastEvaluationDate = g.Max(x => x.ast.CreatedAt)
+                    var latest = g.OrderByDescending(r => r.Eval.EvaluationDate).First();
+                    return new TopPerformanceAthleteDto
+                    {
+                        AthleteId = g.Key,
+                        AthleteName = latest.AthleteName.Trim(),
+                        PerformanceScore = Math.Round(g.Average(r => r.Stat.EffectivenessPercentage), 2),
+                        TeamName = latest.TeamName ?? "Sin equipo",
+                        LastEvaluationDate = latest.Eval.EvaluationDate
+                    };
                 })
                 .OrderByDescending(x => x.PerformanceScore)
                 .Take(limit)
-                .ToListAsync();
+                .ToList();
 
             return ResponseContract<List<TopPerformanceAthleteDto>>.Ok(data, "Top " + limit + " atletas obtenidos correctamente");
         }
@@ -576,35 +432,23 @@ public class StatisticAssessStrength(ApplicationDbContext context) : IStatisticA
     {
         try
         {
-            var query = from u in context.Users
-                       join ae in context.AthletesToEvaluated on u.UserId equals ae.AthleteId
-                       join ss in context.StrengthStatistics on ae.AssessStrengthId equals ss.AssessStrengthId
-                       join ast in context.AssessStrengths on ae.AssessStrengthId equals ast.AssessStrengthId
-                       select new { u, ae, ss, ast };
-
-            if (coachId.HasValue)
-            {
-                query = query.Where(x => x.ae.CoachId == coachId.Value);
-            }
-
-            if (teamId.HasValue)
-            {
-                query = query.Where(x => x.ast.TeamId == teamId.Value);
-            }
-
-            var data = await query
-                .OrderByDescending(x => x.ast.CreatedAt)
-                .Take(limit)
-                .Select(x => new RecentTestDto
-                {
-                    TestId = x.ss.StrengthStatisticsId,
-                    AthleteName = x.u.FirstName + " " + x.u.LastName,
-                    TestType = "Evaluación de Fuerza",
-                    Score = x.ss.EffectivenessPercentage,
-                    TestDate = x.ast.CreatedAt,
-                    Status = x.ast.State ?? "Completada"
-                })
+            var rows = await StatRows(coachId, teamId)
+                .OrderByDescending(r => r.Eval.EvaluationDate)
+                .Take(limit * 3)
                 .ToListAsync();
+
+            var data = Distinct(rows)
+                .Take(limit)
+                .Select(r => new RecentTestDto
+                {
+                    TestId = r.Stat.StrengthStatisticsId,
+                    AthleteName = r.AthleteName.Trim(),
+                    TestType = "Control de fuerza",
+                    Score = r.Stat.EffectivenessPercentage,
+                    TestDate = r.Eval.EvaluationDate,
+                    Status = StateLabel(r.Eval.State)
+                })
+                .ToList();
 
             return ResponseContract<List<RecentTestDto>>.Ok(data, "Últimas " + limit + " pruebas obtenidas correctamente");
         }
@@ -619,32 +463,28 @@ public class StatisticAssessStrength(ApplicationDbContext context) : IStatisticA
     {
         try
         {
-            var query = from ast in context.AssessStrengths
-                       join t in context.Teams on ast.TeamId equals t.TeamId
-                       where ast.State == "En progreso" || ast.State == "Pendiente"
-                       select new { ast, t };
+            var query = from ast in context.AssessStrengths.AsNoTracking()
+                        join t in context.Teams.AsNoTracking() on ast.TeamId equals t.TeamId
+                        where PendingStates.Contains(ast.State!)
+                        select new { ast, t };
 
-            if (coachId.HasValue)
-            {
-                query = query.Where(x => x.t.CoachId == coachId.Value);
-            }
+            if (coachId is { } c && c != Guid.Empty)
+                query = query.Where(x => x.t.CoachId == c || x.ast.CoachId == c);
 
             var data = await query
                 .Select(x => new PendingTaskDto
                 {
                     TaskId = x.ast.AssessStrengthId,
-                    TaskDescription = "Revisar evaluación de " + (x.t.NameTeam ?? "equipo"),
-                    Priority = "Media", // Valor por defecto
-                    DueDate = x.ast.CreatedAt.AddDays(7), // Una semana después de creación
+                    TaskDescription = "Terminar la evaluación de fuerza de " + (x.t.NameTeam ?? "equipo"),
+                    Priority = "Media",
+                    DueDate = x.ast.CreatedAt.AddDays(7),
                     TaskType = "Evaluación",
                     AssignedTo = "Coach ID: " + x.t.CoachId.ToString()
                 })
                 .ToListAsync();
 
             if (!string.IsNullOrEmpty(priority))
-            {
                 data = data.Where(x => x.Priority.Equals(priority, StringComparison.OrdinalIgnoreCase)).ToList();
-            }
 
             return ResponseContract<List<PendingTaskDto>>.Ok(data, data.Count + " tareas pendientes encontradas");
         }
@@ -660,31 +500,16 @@ public class StatisticAssessStrength(ApplicationDbContext context) : IStatisticA
         try
         {
             var startDate = DateTime.Now.AddMonths(-months);
-            
-            var query = from ae in context.AthletesToEvaluated
-                       join ss in context.StrengthStatistics on ae.AssessStrengthId equals ss.AssessStrengthId
-                       join ast in context.AssessStrengths on ae.AssessStrengthId equals ast.AssessStrengthId
-                       where ast.CreatedAt >= startDate
-                       select new { ae, ss, ast };
+            var rows = Distinct(await StatRows(coachId, teamId)
+                .Where(r => r.Eval.EvaluationDate >= startDate)
+                .ToListAsync());
 
-            if (coachId.HasValue)
-            {
-                query = query.Where(x => x.ae.CoachId == coachId.Value);
-            }
-
-            if (teamId.HasValue)
-            {
-                query = query.Where(x => x.ast.TeamId == teamId.Value);
-            }
-
-            var data = await query.ToListAsync();
-
-            var monthlyData = data
-                .GroupBy(x => new { x.ast.CreatedAt.Year, x.ast.CreatedAt.Month })
+            var monthlyData = rows
+                .GroupBy(r => new { r.Eval.EvaluationDate.Year, r.Eval.EvaluationDate.Month })
                 .Select(g => new MonthlyEvolutionDto
                 {
-                    Month = g.Key.Month.ToString("00") + "/" + g.Key.Year.ToString(),
-                    AveragePerformance = g.Average(x => x.ss.EffectivenessPercentage),
+                    Month = g.Key.Month.ToString("00") + "/" + g.Key.Year,
+                    AveragePerformance = Math.Round(g.Average(r => r.Stat.EffectivenessPercentage), 2),
                     TestsCount = g.Count(),
                     PeriodStart = new DateTime(g.Key.Year, g.Key.Month, 1),
                     PeriodEnd = new DateTime(g.Key.Year, g.Key.Month, DateTime.DaysInMonth(g.Key.Year, g.Key.Month))
@@ -705,21 +530,15 @@ public class StatisticAssessStrength(ApplicationDbContext context) : IStatisticA
     {
         try
         {
-            // Como no hay tabla de sesiones, creamos datos de ejemplo
-            var nextTeam = await context.Teams
-                .Where(t => t.CoachId == coachId)
-                .FirstOrDefaultAsync();
-
-            var nextSession = new NextSessionInfo
+            var nextTeam = await context.Teams.AsNoTracking().FirstOrDefaultAsync(t => t.CoachId == coachId);
+            return ResponseContract<NextSessionInfo>.Ok(new NextSessionInfo
             {
                 SessionDate = DateTime.Now.AddDays(1),
                 SessionTime = "15:00",
                 TeamName = nextTeam?.NameTeam ?? "Sin equipo asignado",
                 TeamId = nextTeam?.TeamId ?? Guid.Empty,
                 SessionType = "Entrenamiento"
-            };
-
-            return ResponseContract<NextSessionInfo>.Ok(nextSession, "Próxima sesión obtenida");
+            }, "Próxima sesión obtenida");
         }
         catch (Exception e)
         {
@@ -732,71 +551,48 @@ public class StatisticAssessStrength(ApplicationDbContext context) : IStatisticA
     {
         try
         {
-            var teams = await context.Teams
-                .Where(t => t.CoachId == coachId)
-                .ToListAsync();
-
-            var teamOverviews = new List<TeamOverviewDto>();
+            var teams = await context.Teams.AsNoTracking().Where(t => t.CoachId == coachId).ToListAsync();
+            var overviews = new List<TeamOverviewDto>();
+            var recentDate = DateTime.UtcNow.AddDays(-30);
 
             foreach (var team in teams)
             {
-                // Obtener atletas del equipo
-                var athletesCount = await context.AthletesToEvaluated
-                    .Where(ae => ae.CoachId == coachId)
-                    .Join(context.AssessStrengths, ae => ae.AssessStrengthId, ast => ast.AssessStrengthId, (ae, ast) => new { ae, ast })
-                    .Where(x => x.ast.TeamId == team.TeamId)
-                    .Select(x => x.ae.AthleteId)
-                    .Distinct()
-                    .CountAsync();
+                var athletesCount = await context.TeamsUsers.AsNoTracking()
+                    .Where(tu => tu.TeamId == team.TeamId && tu.Status
+                                 && context.UserRoles.Any(ur => ur.UserId == tu.UserId && ur.RolId == RoleIds.Athlete))
+                    .Select(tu => tu.UserId).Distinct().CountAsync();
 
-                // Atletas activos (con evaluaciones recientes)
-                var recentDate = DateTime.Now.AddDays(-30);
-                var activeAthletes = await context.AthletesToEvaluated
-                    .Where(ae => ae.CoachId == coachId)
-                    .Join(context.AssessStrengths, ae => ae.AssessStrengthId, ast => ast.AssessStrengthId, (ae, ast) => new { ae, ast })
-                    .Where(x => x.ast.TeamId == team.TeamId && x.ast.CreatedAt >= recentDate)
-                    .Select(x => x.ae.AthleteId)
-                    .Distinct()
-                    .CountAsync();
+                var activeAthletes = await context.EvaluationDetailStrengths.AsNoTracking()
+                    .Where(d => context.AssessStrengths.Any(a => a.AssessStrengthId == d.AssessStrengthId
+                                                                 && a.TeamId == team.TeamId && a.CreatedAt >= recentDate))
+                    .Select(d => d.AthleteId).Distinct().CountAsync();
 
-                // Tests completados
-                var completedTests = await context.StrengthStatistics
-                    .Join(context.AssessStrengths, ss => ss.AssessStrengthId, ast => ast.AssessStrengthId, (ss, ast) => new { ss, ast })
-                    .Where(x => x.ast.TeamId == team.TeamId)
-                    .CountAsync();
+                var stats = StatRows(teamId: team.TeamId);
+                var completedTests = await stats.Select(r => new { r.Stat.AssessStrengthId, r.Stat.AthleteId }).Distinct().CountAsync();
+                var averagePerformance = await stats.AverageAsync(r => (double?)r.Stat.EffectivenessPercentage) ?? 0;
 
-                // Promedio de rendimiento
-                var averagePerformance = await context.StrengthStatistics
-                    .Join(context.AssessStrengths, ss => ss.AssessStrengthId, ast => ast.AssessStrengthId, (ss, ast) => new { ss, ast })
-                    .Where(x => x.ast.TeamId == team.TeamId)
-                    .AverageAsync(x => (double?)x.ss.EffectivenessPercentage) ?? 0;
+                var lastTestDate = await context.AssessStrengths.AsNoTracking()
+                    .Where(a => a.TeamId == team.TeamId)
+                    .MaxAsync(a => (DateTime?)a.EvaluationDate);
 
-                // Fecha del último test
-                var lastTestDate = await context.AssessStrengths
-                    .Where(ast => ast.TeamId == team.TeamId)
-                    .MaxAsync(ast => (DateTime?)ast.CreatedAt);
+                var pendingEvaluations = await context.AssessStrengths.AsNoTracking()
+                    .CountAsync(a => a.TeamId == team.TeamId && PendingStates.Contains(a.State!));
 
-                // Evaluaciones pendientes
-                var pendingEvaluations = await context.AssessStrengths
-                    .Where(ast => ast.TeamId == team.TeamId && 
-                                 (ast.State == "En progreso" || ast.State == "Pendiente"))
-                    .CountAsync();
-
-                teamOverviews.Add(new TeamOverviewDto
+                overviews.Add(new TeamOverviewDto
                 {
                     TeamId = team.TeamId,
                     TeamName = team.NameTeam ?? "Sin nombre",
                     TotalAthletes = athletesCount,
                     ActiveAthletes = activeAthletes,
                     CompletedTests = completedTests,
-                    AveragePerformance = averagePerformance,
+                    AveragePerformance = Math.Round(averagePerformance, 2),
                     LastTestDate = lastTestDate,
                     PendingEvaluations = pendingEvaluations,
-                    Status = activeAthletes > 0 ? "Activo" : "Inactivo"
+                    Status = team.Status != false ? "Activo" : "Inactivo"
                 });
             }
 
-            return ResponseContract<List<TeamOverviewDto>>.Ok(teamOverviews, "Resumen de " + teamOverviews.Count + " equipos obtenido");
+            return ResponseContract<List<TeamOverviewDto>>.Ok(overviews, "Resumen de " + overviews.Count + " equipos obtenido");
         }
         catch (Exception e)
         {

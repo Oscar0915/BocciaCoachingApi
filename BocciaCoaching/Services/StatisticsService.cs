@@ -18,6 +18,9 @@ namespace BocciaCoaching.Services
             _context = context;
         }
 
+        public Task<ResponseContract<List<StrengthTestSummaryDto>>> GetAthleteStrengthHistory(Guid athleteId)
+            => _statisticRepository.GetAthleteStrengthHistory(athleteId);
+
         public async Task<ResponseContract<List<StrengthTestSummaryDto>>> GetRecentStatistics(Guid coachId, Guid teamId)
         {
             try
@@ -357,16 +360,24 @@ namespace BocciaCoaching.Services
                     return ResponseContract<AthleteFullDashboardDto>.Fail("Atleta no encontrado");
 
                 // Strength
-                var strengthStats = await _context.StrengthStatistics
-                    .Where(s => s.AthleteId == athleteId)
-                    .OrderByDescending(s => s.StrengthStatisticsId)
-                    .ToListAsync();
+                // Una fila por evaluación (puede haber duplicados si se reenvió el último
+                // lanzamiento), sin las canceladas y de la más reciente a la más antigua.
+                var strengthStats = (await (
+                        from s in _context.StrengthStatistics
+                        join a in _context.AssessStrengths on s.AssessStrengthId equals a.AssessStrengthId
+                        where s.AthleteId == athleteId && a.State != "C" && a.State != "Cancelled"
+                        orderby a.EvaluationDate descending
+                        select s).ToListAsync())
+                    .GroupBy(s => s.AssessStrengthId).Select(g => g.First()).ToList();
 
                 // Direction
-                var directionStats = await _context.DirectionStatistics
-                    .Where(d => d.AthleteId == athleteId)
-                    .OrderByDescending(d => d.DirectionStatisticsId)
-                    .ToListAsync();
+                var directionStats = (await (
+                        from d in _context.DirectionStatistics
+                        join a in _context.AssessDirections on d.AssessDirectionId equals a.AssessDirectionId
+                        where d.AthleteId == athleteId && a.State != "C" && a.State != "Cancelled"
+                        orderby a.EvaluationDate descending
+                        select d).ToListAsync())
+                    .GroupBy(d => d.AssessDirectionId).Select(g => g.First()).ToList();
 
                 // SAREMAS+
                 var saremasAthleteEvals = await _context.SaremasAthleteEvaluations

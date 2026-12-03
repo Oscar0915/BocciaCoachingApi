@@ -3,6 +3,7 @@ using BocciaCoaching.Infrastructure.Auth;
 using BocciaCoaching.Models.DTO.Admin;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Services.BackOffice;
+using BocciaCoaching.Services.Maintenance;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,8 +13,17 @@ namespace BocciaCoaching.Controllers.V1.Admin
     [Route("api/v1/admin/indicators")]
     [Tags("Back office · Indicadores de la app")]
     [Authorize(Roles = AuthRoles.BackOffice)]
-    public sealed class AdminIndicatorsController(IAppIndicatorsService service) : ApiControllerBase
+    public sealed class AdminIndicatorsController(IAppIndicatorsService service, IStatisticsMaintenanceService maintenance) : ApiControllerBase
     {
+        /// <summary>
+        /// Recalcula las estadísticas de fuerza y dirección a partir de los lanzamientos (escala 0-100),
+        /// crea las que falten y las tablas auxiliares. Se ejecuta también al iniciar la API. Solo Admin.
+        /// </summary>
+        [HttpPost("statistics/recalculate")]
+        [Authorize(Roles = AuthRoles.Admin)]
+        public async Task<ActionResult<ResponseContract<StatisticsMaintenanceResult>>> RecalculateStatistics(CancellationToken ct)
+            => FromResult(ResponseContract<StatisticsMaintenanceResult>.Ok(await maintenance.RunAsync(ct), "Estadísticas recalculadas."));
+
         /// <summary>
         /// Resumen: evaluaciones de fuerza, dirección y SAREMAS+ por estado (pendientes, terminadas,
         /// canceladas), equipos, macrociclos, sesiones de entrenamiento, bienestar y evolución mensual.

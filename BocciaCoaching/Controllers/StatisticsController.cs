@@ -109,17 +109,9 @@ namespace BocciaCoaching.Controllers
                 return BadRequest(ResponseContract<List<StrengthTestSummaryDto>>.Fail("Athlete ID debe ser un valor válido mayor a 0"));
             }
 
-            // Por ahora usamos el método existente con coachId = 0 (se puede modificar el repositorio después)
-            var result = await _statisticsService.GetRecentStatistics(Guid.Empty, Guid.Empty);
-            
-            // Filtrar por athleteId
-            if (result.Success && result.Data != null && result.Data.Any())
-            {
-                var athleteStats = result.Data.Where(x => x.AthleteId == athleteId).ToList();
-                return Ok(ResponseContract<List<StrengthTestSummaryDto>>.Ok(athleteStats, "Estadísticas del atleta obtenidas correctamente"));
-            }
-
-            return Ok(result);
+            // Historial completo del atleta (antes se filtraban las 4 últimas de un entrenador
+            // vacío y siempre salía en blanco).
+            return Ok(await _statisticsService.GetAthleteStrengthHistory(athleteId));
         }
 
         /// <summary>

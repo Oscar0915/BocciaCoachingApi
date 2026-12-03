@@ -6,6 +6,7 @@ namespace BocciaCoaching.Services.Interfaces
     public interface IStatisticsService
     {
         Task<ResponseContract<List<StrengthTestSummaryDto>>> GetRecentStatistics(Guid coachId, Guid teamId);
+        Task<ResponseContract<List<StrengthTestSummaryDto>>> GetAthleteStrengthHistory(Guid athleteId);
         Task<ResponseContract<TeamStrengthStatisticsDto>> GetTeamStrengthStatistics(Guid teamId);
         Task<ResponseContract<object>> GetTeamEvaluationsDebug(Guid teamId);
         Task<ResponseContract<TeamStrengthStatisticsDto>> GetTeamStrengthStatisticsIndividualized(Guid teamId);
