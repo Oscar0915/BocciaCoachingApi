@@ -42,6 +42,17 @@ namespace BocciaCoaching.Models.DTO.Session
         public DateTime? StartTime { get; set; }
         public DateTime? EndTime { get; set; }
         public string? Observation { get; set; }
+
+        /// <summary>individual | pares | equipos</summary>
+        public string? Modality { get; set; }
+        /// <summary>Cajón 1-6 (individual 3-4, pares 2-5, equipos 1-6)</summary>
+        public int? Box { get; set; }
+        /// <summary>roja | azul</summary>
+        public string? BallColor { get; set; }
+        /// <summary>corta | media | larga</summary>
+        public string? Distance { get; set; }
+        /// <summary>% con la mano derecha (0-100); el resto con la izquierda</summary>
+        public int? RightHandPercent { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
     }

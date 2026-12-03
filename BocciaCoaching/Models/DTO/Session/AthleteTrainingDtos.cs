@@ -89,6 +89,16 @@ public sealed class TrainingPlayerSectionDto
     public bool OwnDiagonal { get; set; }
     public string? Observation { get; set; }
 
+    /// <summary>ES: individual | pares | equipos</summary>
+    public string? Modality { get; set; }
+    public int? Box { get; set; }
+    /// <summary>ES: roja | azul</summary>
+    public string? BallColor { get; set; }
+    /// <summary>ES: corta | media | larga</summary>
+    public string? Distance { get; set; }
+    /// <summary>ES: % con la mano derecha; el resto con la izquierda.</summary>
+    public int? RightHandPercent { get; set; }
+
     /// <summary>ES: pendiente | terminada | no_realizada</summary>
     public string Status { get; set; } = "pendiente";
 }

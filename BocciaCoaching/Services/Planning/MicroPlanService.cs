@@ -468,11 +468,16 @@ namespace BocciaCoaching.Services.Planning
             var sum = shares.Sum();
             var percents = shares.Select(s => sum > 0 ? s / sum : 0).ToArray();
             var componentThrows = Distribute(throws, percents);
+            EvenTwoByOne(componentThrows, percents);
 
             var components = ComponentKeys.Select((k, i) =>
             {
                 var def = template.Components.FirstOrDefault(c => c.Key == k) ?? Default("ordinario").Components.First(c => c.Key == k);
-                var sectionThrows = Distribute(componentThrows[i], def.Sections.Select(s => s.Weight).ToArray());
+                var weights = def.Sections.Select(s => s.Weight).ToArray();
+                // 2x1: cada repetición son dos lanzamientos, así que el volumen de cada ejercicio es par.
+                var sectionThrows = k == TwoByOne
+                    ? Distribute(componentThrows[i] / 2, weights).Select(t => t * 2).ToArray()
+                    : Distribute(componentThrows[i], weights);
                 return new MicroPlanComponentDto
                 {
                     Key = k,
@@ -487,6 +492,10 @@ namespace BocciaCoaching.Services.Planning
                         Weight = s.Weight,
                         // La propulsión es técnica individual: siempre en diagonal propia.
                         OwnDiagonal = k == Propulsion || td.OwnDiagonal,
+                        // Montaje por defecto: individual, bolas rojas desde el cajón 3.
+                        Modality = SectionSetup.Individual,
+                        BallColor = "roja",
+                        Box = SectionSetup.DefaultBox(SectionSetup.Individual, "roja"),
                     }).ToList(),
                 };
             }).ToList();
@@ -506,6 +515,28 @@ namespace BocciaCoaching.Services.Planning
             };
         }
 
+        /// <summary>
+        /// ES: Deja par el volumen del 2x1 (cada repetición son dos lanzamientos). El lanzamiento
+        /// sobrante pasa al componente con más peso del día.
+        /// </summary>
+        private static void EvenTwoByOne(int[] componentThrows, double[] percents)
+        {
+            var i = Array.IndexOf(ComponentKeys, TwoByOne);
+            if (i < 0 || componentThrows[i] % 2 == 0) return;
+            var target = Enumerable.Range(0, componentThrows.Length)
+                .Where(j => j != i && percents[j] > 0)
+                .OrderByDescending(j => percents[j])
+                .DefaultIfEmpty(-1)
+                .First();
+            if (target < 0)
+            {
+                componentThrows[i]--;
+                return;
+            }
+            componentThrows[i]--;
+            componentThrows[target]++;
+        }
+
         public async Task<ResponseContract<MicroPlanSaveResultDto>> SaveAsync(
             Guid userId, bool isAdmin, Guid microcycleId, MicroPlanSaveDto dto, CancellationToken ct = default)
         {
@@ -515,6 +546,16 @@ namespace BocciaCoaching.Services.Planning
                     return ResponseContract<MicroPlanSaveResultDto>.Invalid($"El VPM debe estar entre 1 y {MaxVpm}.");
                 if (dto.Days.Count == 0)
                     return ResponseContract<MicroPlanSaveResultDto>.Invalid("El plan no tiene días.");
+
+                // Valida el montaje (modalidad, cajón, color, distancia, mano) antes de tocar nada.
+                var setups = new Dictionary<MicroPlanSectionDto, SectionSetup.Values>();
+                foreach (var s in dto.Days.SelectMany(d => d.Components).SelectMany(c => c.Sections))
+                {
+                    var (values, error) = SectionSetup.Validate(s.Modality, s.Box, s.BallColor, s.Distance, s.RightHandPercent);
+                    if (error != null)
+                        return ResponseContract<MicroPlanSaveResultDto>.Invalid($"{s.Code} {s.Name}: {error}");
+                    setups[s] = values;
+                }
 
                 var micro = await LoadMicroAsync(microcycleId, ct);
                 if (micro is null)
@@ -602,6 +643,11 @@ namespace BocciaCoaching.Services.Planning
                                 Status = "pendiente",
                                 IsOwnDiagonal = key == Propulsion || s.OwnDiagonal,
                                 Observation = key == Propulsion ? null : (s.OwnDiagonal ? "Diagonal propia" : "Con oponente a 3 m"),
+                                Modality = setups[s].Modality,
+                                Box = setups[s].Box,
+                                BallColor = setups[s].BallColor,
+                                Distance = setups[s].Distance,
+                                RightHandPercent = setups[s].RightHandPercent,
                                 CreatedAt = stamp = stamp.AddMilliseconds(10),
                             });
                         }

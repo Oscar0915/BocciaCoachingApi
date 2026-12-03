@@ -180,6 +180,17 @@ public sealed class MicroPlanSectionDto
     /// <summary>ES: Peso del ejercicio en la plantilla (para repartir si se cambia el volumen).</summary>
     public double Weight { get; set; }
     public bool OwnDiagonal { get; set; }
+
+    /// <summary>ES: individual | pares | equipos</summary>
+    public string? Modality { get; set; }
+    /// <summary>ES: Cajón 1-6 (individual 3-4, pares 2-5, equipos 1-6).</summary>
+    public int? Box { get; set; }
+    /// <summary>ES: roja | azul</summary>
+    public string? BallColor { get; set; }
+    /// <summary>ES: corta | media | larga</summary>
+    public string? Distance { get; set; }
+    /// <summary>ES: % con la mano derecha (0-100); el resto con la izquierda.</summary>
+    public int? RightHandPercent { get; set; }
 }
 
 public sealed class MicroPlanExistingDto

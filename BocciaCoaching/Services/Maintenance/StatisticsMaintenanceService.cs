@@ -167,7 +167,29 @@ namespace BocciaCoaching.Services.Maintenance
                     UNIQUE INDEX `IX_TechnicalNameOverride_Key_Code` (`ComponentKey`, `Code`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+
+            // Montaje del ejercicio en la cancha (modalidad, cajón, color, distancia, mano).
+            await EnsureColumnAsync("SessionSection", "Modality", "varchar(15) NULL", ct);
+            await EnsureColumnAsync("SessionSection", "Box", "int NULL", ct);
+            await EnsureColumnAsync("SessionSection", "BallColor", "varchar(10) NULL", ct);
+            await EnsureColumnAsync("SessionSection", "Distance", "varchar(10) NULL", ct);
+            await EnsureColumnAsync("SessionSection", "RightHandPercent", "int NULL", ct);
             return created;
+        }
+
+        private async Task EnsureColumnAsync(string table, string column, string definition, CancellationToken ct)
+        {
+            var count = await context.Database
+                .SqlQueryRaw<int>(
+                    "SELECT COUNT(*) AS `Value` FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = {0} AND COLUMN_NAME = {1}",
+                    table, column)
+                .SingleAsync(ct);
+            if (count > 0) return;
+            // table/column/definition son constantes de este archivo, no datos del usuario.
+#pragma warning disable EF1002
+            await context.Database.ExecuteSqlRawAsync($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition}", ct);
+#pragma warning restore EF1002
+            logger.LogInformation("Columna {Table}.{Column} creada", table, column);
         }
 
         private Task<int> BackfillAthletesAsync(CancellationToken ct) =>

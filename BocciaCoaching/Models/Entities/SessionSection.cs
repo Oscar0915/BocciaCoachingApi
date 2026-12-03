@@ -33,6 +33,26 @@ namespace BocciaCoaching.Models.Entities
         [Column(TypeName = "text")]
         public string? Observation { get; set; }
 
+        // ── Montaje del ejercicio en la cancha ─────────────────────────
+
+        /// <summary>individual | pares | equipos</summary>
+        [MaxLength(15)]
+        public string? Modality { get; set; }
+
+        /// <summary>Cajón de lanzamiento (1-6). Individual 3-4, pares 2-5, equipos 1-6.</summary>
+        public int? Box { get; set; }
+
+        /// <summary>Color de las bolas: roja | azul</summary>
+        [MaxLength(10)]
+        public string? BallColor { get; set; }
+
+        /// <summary>Distancia del objetivo: corta | media | larga</summary>
+        [MaxLength(10)]
+        public string? Distance { get; set; }
+
+        /// <summary>% de los lanzamientos con la mano derecha (el resto con la izquierda). Null = sin definir.</summary>
+        public int? RightHandPercent { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.Now;
         public DateTime? UpdatedAt { get; set; }
     }

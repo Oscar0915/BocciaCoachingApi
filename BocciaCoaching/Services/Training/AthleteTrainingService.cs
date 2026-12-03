@@ -361,6 +361,11 @@ namespace BocciaCoaching.Services.Training
             Throws = x.NumberOfThrows,
             OwnDiagonal = x.IsOwnDiagonal,
             Observation = x.Observation,
+            Modality = x.Modality,
+            Box = x.Box,
+            BallColor = x.BallColor,
+            Distance = x.Distance,
+            RightHandPercent = x.RightHandPercent,
             Status = Norm(x.Status) is Done or Skipped ? Norm(x.Status) : Pending,
         };
 
