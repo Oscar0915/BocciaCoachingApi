@@ -192,4 +192,17 @@ namespace BocciaCoaching.Models.DTO.Admin
         public DateTime? LastEvaluationAt { get; set; }
         public DateTime CreatedAt { get; set; }
     }
+
+    /// <summary>ES: Resultado de eliminar una evaluación desde el back office.</summary>
+    public class AdminEvaluationDeletedDto
+    {
+        public Guid EvaluationId { get; set; }
+        public string Kind { get; set; } = string.Empty;
+        public string KindLabel { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public string? TeamName { get; set; }
+        public int ThrowsDeleted { get; set; }
+        public int AthletesDeleted { get; set; }
+        public int StatisticsDeleted { get; set; }
+    }
 }

@@ -32,6 +32,17 @@ namespace BocciaCoaching.Controllers.V1.Admin
         public async Task<ActionResult<ResponseContract<PagedResult<AdminEvaluationItemDto>>>> Evaluations([FromQuery] AdminEvaluationQuery query, CancellationToken ct)
             => FromResult(await service.SearchEvaluationsAsync(query, ct));
 
+        /// <summary>
+        /// Elimina una evaluación registrada por error (fuerza, dirección o SAREMAS+) con sus
+        /// lanzamientos, atletas inscritos y estadísticas. Solo Admin. El motivo es obligatorio
+        /// y queda en el log (<c>?reason=...</c>).
+        /// </summary>
+        [HttpDelete("evaluations/{kind}/{evaluationId:guid}")]
+        [Authorize(Roles = AuthRoles.Admin)]
+        public async Task<ActionResult<ResponseContract<AdminEvaluationDeletedDto>>> DeleteEvaluation(
+            string kind, Guid evaluationId, [FromQuery] string? reason, CancellationToken ct)
+            => FromResult(await service.DeleteEvaluationAsync(User.GetUserId(), kind, evaluationId, reason, ct));
+
         /// <summary>Listado paginado de equipos con sus atletas y evaluaciones terminadas y pendientes por tipo.</summary>
         [HttpGet("teams")]
         public async Task<ActionResult<ResponseContract<PagedResult<AdminTeamActivityDto>>>> Teams([FromQuery] AdminTeamActivityQuery query, CancellationToken ct)

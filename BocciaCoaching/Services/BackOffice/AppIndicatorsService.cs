@@ -11,6 +11,12 @@ namespace BocciaCoaching.Services.BackOffice
         Task<ResponseContract<AppIndicatorsDto>> GetSummaryAsync(IndicatorsRangeQuery query, CancellationToken cancellationToken = default);
         Task<ResponseContract<PagedResult<AdminEvaluationItemDto>>> SearchEvaluationsAsync(AdminEvaluationQuery query, CancellationToken cancellationToken = default);
         Task<ResponseContract<PagedResult<AdminTeamActivityDto>>> SearchTeamsAsync(AdminTeamActivityQuery query, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Elimina una evaluación (fuerza, dirección o SAREMAS+) con todos sus lanzamientos,
+        /// atletas inscritos y estadísticas. Pensado para corregir pruebas registradas por error.
+        /// </summary>
+        Task<ResponseContract<AdminEvaluationDeletedDto>> DeleteEvaluationAsync(Guid actorId, string kind, Guid evaluationId, string? reason, CancellationToken cancellationToken = default);
     }
 
     /// <summary>
@@ -420,6 +426,83 @@ namespace BocciaCoaching.Services.BackOffice
                     .GroupBy(x => x.SaremasEvalId).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct)
             };
             return list.ToDictionary(x => x.Key, x => x.Count);
+        }
+
+        // ════════════════════════════════════════════════════════════════════
+        // ELIMINAR EVALUACIÓN
+        // ════════════════════════════════════════════════════════════════════
+
+        public async Task<ResponseContract<AdminEvaluationDeletedDto>> DeleteEvaluationAsync(Guid actorId, string kind, Guid evaluationId, string? reason, CancellationToken cancellationToken = default)
+        {
+            kind = kind?.Trim().ToLowerInvariant() ?? string.Empty;
+            if (!EvaluationKinds.All.Contains(kind))
+                return ResponseContract<AdminEvaluationDeletedDto>.Invalid("Tipo de evaluación no válido (strength, direction o saremas).");
+
+            reason = reason?.Trim();
+            if (string.IsNullOrEmpty(reason) || reason.Length < 5)
+                return ResponseContract<AdminEvaluationDeletedDto>.Invalid("Indica el motivo de la eliminación (mínimo 5 caracteres).");
+            if (reason.Length > 500)
+                return ResponseContract<AdminEvaluationDeletedDto>.Invalid("El motivo no puede superar 500 caracteres.");
+
+            var row = await Rows(kind).FirstOrDefaultAsync(r => r.Id == evaluationId, cancellationToken);
+            if (row is null)
+                return ResponseContract<AdminEvaluationDeletedDto>.NotFound("La evaluación no existe o ya fue eliminada.");
+
+            var result = new AdminEvaluationDeletedDto
+            {
+                EvaluationId = evaluationId,
+                Kind = kind,
+                KindLabel = EvaluationKinds.Label(kind),
+                Description = row.Description,
+                TeamName = row.TeamName
+            };
+
+            // Se borran primero los registros que dependen de la evaluación (no se depende
+            // de que la base de datos tenga configurado el borrado en cascada).
+            await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+            var id = evaluationId;
+            switch (kind)
+            {
+                case EvaluationKinds.Strength:
+                    result.ThrowsDeleted = await context.EvaluationDetailStrengths
+                        .Where(x => x.AssessStrengthId == id).ExecuteDeleteAsync(cancellationToken);
+                    result.StatisticsDeleted = await context.StrengthStatistics
+                        .Where(x => x.AssessStrengthId == id).ExecuteDeleteAsync(cancellationToken);
+                    result.AthletesDeleted = await WithMissingTableFallback<int>(
+                        () => context.AthletesToEvaluated.Where(x => x.AssessStrengthId == id).ExecuteDeleteAsync(cancellationToken),
+                        () => Task.FromResult(0));
+                    await context.AssessStrengths.Where(x => x.AssessStrengthId == id).ExecuteDeleteAsync(cancellationToken);
+                    break;
+
+                case EvaluationKinds.Direction:
+                    result.ThrowsDeleted = await context.EvaluationDetailDirections
+                        .Where(x => x.AssessDirectionId == id).ExecuteDeleteAsync(cancellationToken);
+                    result.StatisticsDeleted = await context.DirectionStatistics
+                        .Where(x => x.AssessDirectionId == id).ExecuteDeleteAsync(cancellationToken);
+                    result.AthletesDeleted = await WithMissingTableFallback<int>(
+                        () => context.AthletesToEvaluatedDirection.Where(x => x.AssessDirectionId == id).ExecuteDeleteAsync(cancellationToken),
+                        () => Task.FromResult(0));
+                    await context.AssessDirections.Where(x => x.AssessDirectionId == id).ExecuteDeleteAsync(cancellationToken);
+                    break;
+
+                default:
+                    result.ThrowsDeleted = await context.SaremasThrows
+                        .Where(x => x.SaremasEvalId == id).ExecuteDeleteAsync(cancellationToken);
+                    result.AthletesDeleted = await context.SaremasAthleteEvaluations
+                        .Where(x => x.SaremasEvalId == id).ExecuteDeleteAsync(cancellationToken);
+                    await context.SaremasEvaluations.Where(x => x.SaremasEvaluationId == id).ExecuteDeleteAsync(cancellationToken);
+                    break;
+            }
+            await transaction.CommitAsync(cancellationToken);
+
+            logger.LogWarning(
+                "Back office: evaluación eliminada. Tipo={Kind} Id={EvaluationId} Descripción={Description} Equipo={Team} " +
+                "Entrenador={Coach} Estado={State} Fecha={Date:yyyy-MM-dd} Lanzamientos={Throws} Atletas={Athletes} " +
+                "Estadísticas={Stats} Actor={ActorId} Motivo={Reason}",
+                kind, evaluationId, row.Description, row.TeamName, row.CoachEmail, row.State, row.EvaluationDate,
+                result.ThrowsDeleted, result.AthletesDeleted, result.StatisticsDeleted, actorId, reason);
+
+            return ResponseContract<AdminEvaluationDeletedDto>.Ok(result, $"Se eliminó la evaluación de {result.KindLabel.ToLowerInvariant()}.");
         }
 
         // ════════════════════════════════════════════════════════════════════
