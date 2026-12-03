@@ -18,7 +18,7 @@ namespace BocciaCoaching.Services.BackOffice
     /// dirección y SAREMAS+ (terminadas, pendientes, canceladas), equipos, macrociclos,
     /// sesiones de entrenamiento y bienestar. Los listados se paginan en la base de datos.
     /// </summary>
-    public sealed class AppIndicatorsService(ApplicationDbContext context, BackOfficeClock clock) : IAppIndicatorsService
+    public sealed class AppIndicatorsService(ApplicationDbContext context, BackOfficeClock clock, ILogger<AppIndicatorsService> logger) : IAppIndicatorsService
     {
         private static readonly TimeSpan StaleAfter = TimeSpan.FromDays(7);
 
@@ -197,18 +197,62 @@ namespace BocciaCoaching.Services.BackOffice
             return ResponseContract<AppIndicatorsDto>.Ok(dto);
         }
 
-        private Task<int> CountAthletesEvaluatedAsync(string kind, IQueryable<EvalRow> evaluations, CancellationToken ct)
+        /// <summary>
+        /// Atletas distintos de las evaluaciones dadas. Para fuerza y dirección se usan los
+        /// atletas inscritos (AthletesToEvaluated / AthletesToEvaluatedDirection) y, si esa tabla
+        /// no existe en la base de datos, los que registraron lanzamientos.
+        /// </summary>
+        private async Task<int> CountAthletesEvaluatedAsync(string kind, IQueryable<EvalRow> evaluations, CancellationToken ct)
         {
             var ids = evaluations.Select(e => e.Id);
-            return kind switch
+            switch (kind)
             {
-                EvaluationKinds.Strength => context.AthletesToEvaluated
-                    .Where(x => ids.Contains(x.AssessStrengthId)).Select(x => x.AthleteId).Distinct().CountAsync(ct),
-                EvaluationKinds.Direction => context.AthletesToEvaluatedDirection
-                    .Where(x => ids.Contains(x.AssessDirectionId)).Select(x => x.AthleteId).Distinct().CountAsync(ct),
-                _ => context.SaremasAthleteEvaluations
-                    .Where(x => ids.Contains(x.SaremasEvalId)).Select(x => x.AthleteId).Distinct().CountAsync(ct)
-            };
+                case EvaluationKinds.Strength:
+                    return await WithMissingTableFallback<int>(
+                        () => context.AthletesToEvaluated.Where(x => ids.Contains(x.AssessStrengthId))
+                            .Select(x => x.AthleteId)
+                            .Union(context.EvaluationDetailStrengths.Where(x => ids.Contains(x.AssessStrengthId)).Select(x => x.AthleteId))
+                            .Distinct().CountAsync(ct),
+                        () => context.EvaluationDetailStrengths.Where(x => ids.Contains(x.AssessStrengthId))
+                            .Select(x => x.AthleteId).Distinct().CountAsync(ct));
+                case EvaluationKinds.Direction:
+                    return await WithMissingTableFallback<int>(
+                        () => context.AthletesToEvaluatedDirection.Where(x => ids.Contains(x.AssessDirectionId))
+                            .Select(x => x.AthleteId)
+                            .Union(context.EvaluationDetailDirections.Where(x => ids.Contains(x.AssessDirectionId)).Select(x => x.AthleteId))
+                            .Distinct().CountAsync(ct),
+                        () => context.EvaluationDetailDirections.Where(x => ids.Contains(x.AssessDirectionId))
+                            .Select(x => x.AthleteId).Distinct().CountAsync(ct));
+                default:
+                    return await context.SaremasAthleteEvaluations.Where(x => ids.Contains(x.SaremasEvalId))
+                        .Select(x => x.AthleteId).Distinct().CountAsync(ct);
+            }
+        }
+
+        /// <summary>
+        /// Ejecuta <paramref name="primary"/> y, si MySQL responde que una tabla no existe
+        /// (error 1146), registra un aviso y usa <paramref name="fallback"/>. Así el back office
+        /// sigue funcionando en bases de datos a las que les falta alguna tabla auxiliar.
+        /// </summary>
+        private async Task<T> WithMissingTableFallback<T>(Func<Task<T>> primary, Func<Task<T>> fallback)
+        {
+            try
+            {
+                return await primary();
+            }
+            catch (Exception ex) when (IsMissingTable(ex))
+            {
+                logger.LogWarning("Indicadores: falta una tabla en la base de datos ({Message}). Se usan los lanzamientos registrados.", ex.InnerException?.Message ?? ex.Message);
+                return await fallback();
+            }
+        }
+
+        private static bool IsMissingTable(Exception ex)
+        {
+            for (var e = ex; e is not null; e = e.InnerException)
+                if (e is MySqlConnector.MySqlException { Number: 1146 })
+                    return true;
+            return false;
         }
 
         // ════════════════════════════════════════════════════════════════════
@@ -325,16 +369,43 @@ namespace BocciaCoaching.Services.BackOffice
 
         private async Task<Dictionary<Guid, int>> AthletesPerEvaluationAsync(string kind, List<Guid> ids, CancellationToken ct)
         {
-            var list = kind switch
+            // Pares (evaluación, atleta): inscritos + los que ya lanzaron. Si la tabla de
+            // inscritos no existe, solo los que lanzaron.
+            List<(Guid EvalId, Guid AthleteId)> pairs;
+            switch (kind)
             {
-                EvaluationKinds.Strength => await context.AthletesToEvaluated.Where(x => ids.Contains(x.AssessStrengthId))
-                    .GroupBy(x => x.AssessStrengthId).Select(g => new { g.Key, Count = g.Select(x => x.AthleteId).Distinct().Count() }).ToListAsync(ct),
-                EvaluationKinds.Direction => await context.AthletesToEvaluatedDirection.Where(x => ids.Contains(x.AssessDirectionId))
-                    .GroupBy(x => x.AssessDirectionId).Select(g => new { g.Key, Count = g.Select(x => x.AthleteId).Distinct().Count() }).ToListAsync(ct),
-                _ => await context.SaremasAthleteEvaluations.Where(x => ids.Contains(x.SaremasEvalId))
-                    .GroupBy(x => x.SaremasEvalId).Select(g => new { g.Key, Count = g.Select(x => x.AthleteId).Distinct().Count() }).ToListAsync(ct)
-            };
-            return list.ToDictionary(x => x.Key, x => x.Count);
+                case EvaluationKinds.Strength:
+                {
+                    var thrown = await context.EvaluationDetailStrengths.Where(x => ids.Contains(x.AssessStrengthId))
+                        .Select(x => new { x.AssessStrengthId, x.AthleteId }).Distinct().ToListAsync(ct);
+                    var registered = await WithMissingTableFallback<List<(Guid, Guid)>>(
+                        async () => (await context.AthletesToEvaluated.Where(x => ids.Contains(x.AssessStrengthId))
+                            .Select(x => new { x.AssessStrengthId, x.AthleteId }).ToListAsync(ct))
+                            .Select(x => (x.AssessStrengthId, x.AthleteId)).ToList(),
+                        () => Task.FromResult(new List<(Guid, Guid)>()));
+                    pairs = thrown.Select(x => (x.AssessStrengthId, x.AthleteId)).Concat(registered).ToList();
+                    break;
+                }
+                case EvaluationKinds.Direction:
+                {
+                    var thrown = await context.EvaluationDetailDirections.Where(x => ids.Contains(x.AssessDirectionId))
+                        .Select(x => new { x.AssessDirectionId, x.AthleteId }).Distinct().ToListAsync(ct);
+                    var registered = await WithMissingTableFallback<List<(Guid, Guid)>>(
+                        async () => (await context.AthletesToEvaluatedDirection.Where(x => ids.Contains(x.AssessDirectionId))
+                            .Select(x => new { x.AssessDirectionId, x.AthleteId }).ToListAsync(ct))
+                            .Select(x => (x.AssessDirectionId, x.AthleteId)).ToList(),
+                        () => Task.FromResult(new List<(Guid, Guid)>()));
+                    pairs = thrown.Select(x => (x.AssessDirectionId, x.AthleteId)).Concat(registered).ToList();
+                    break;
+                }
+                default:
+                    pairs = (await context.SaremasAthleteEvaluations.Where(x => ids.Contains(x.SaremasEvalId))
+                            .Select(x => new { x.SaremasEvalId, x.AthleteId }).ToListAsync(ct))
+                        .Select(x => (x.SaremasEvalId, x.AthleteId)).ToList();
+                    break;
+            }
+
+            return pairs.GroupBy(p => p.EvalId).ToDictionary(g => g.Key, g => g.Select(p => p.AthleteId).Distinct().Count());
         }
 
         private async Task<Dictionary<Guid, int>> ThrowsPerEvaluationAsync(string kind, List<Guid> ids, CancellationToken ct)
