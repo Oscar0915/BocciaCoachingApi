@@ -164,6 +164,20 @@ namespace BocciaCoaching.Services.BackOffice
             "Un administrador restableció tu contraseña. Te entregará una contraseña temporal que deberás cambiar al iniciar sesión.",
             "Si no reconoces esta acción, contáctanos.");
 
+        public Task PlanAssignedAsync(string? email, string? name, string planName, DateTime? endDate) => SendAsync(email, name,
+            $"Tu plan ahora es {planName}",
+            $"Hola {E(name)},",
+            $"Un administrador te asignó el plan <b>{E(planName)}</b>" +
+            (endDate is { } end ? $", vigente hasta el <b>{end:dd/MM/yyyy}</b> (UTC)." : "."),
+            "Las funcionalidades de tu nuevo plan ya están disponibles en la app.");
+
+        public Task PlanRemovedAsync(string? email, string? name, string? defaultPlanName) => SendAsync(email, name,
+            "Tu plan cambió",
+            $"Hola {E(name)},",
+            defaultPlanName is null
+                ? "Un administrador retiró tu plan de suscripción."
+                : $"Un administrador retiró tu plan de suscripción. Ahora tienes el plan <b>{E(defaultPlanName)}</b>.");
+
         // ---------------- helpers ----------------
 
         private async Task SendAsync(string? email, string? name, string subject, params string[] paragraphs)

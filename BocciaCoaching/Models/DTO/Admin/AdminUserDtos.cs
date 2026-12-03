@@ -14,6 +14,9 @@ namespace BocciaCoaching.Models.DTO.Admin
 
         /// <summary>true = solo activos; false = solo bloqueados; null = todos.</summary>
         public bool? Active { get; set; }
+
+        /// <summary>ES: Filtra por plan asignado (suscripción activa).</summary>
+        public Guid? PlanId { get; set; }
     }
 
     public class AdminUserListItemDto
@@ -31,6 +34,9 @@ namespace BocciaCoaching.Models.DTO.Admin
         public bool MustChangePassword { get; set; }
         public DateTime? LastLoginAt { get; set; }
         public DateTime CreatedAt { get; set; }
+
+        /// <summary>ES: Plan de la suscripción activa. Null = usa el plan por defecto.</summary>
+        public string? PlanName { get; set; }
     }
 
     public class AdminUserDetailDto : AdminUserListItemDto

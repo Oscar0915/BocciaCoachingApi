@@ -77,6 +77,24 @@ El front debe llevarlo a la pantalla de cambio de contraseña.
 
 **Política de contraseñas** (aplica en cambio y restablecimiento): de 8 a 128 caracteres, con al menos una letra y un número.
 
+### Plan de suscripción del usuario (`/api/v1/admin/users/{id}/subscription`, solo Admin)
+
+Asignación **manual** de planes (cortesías, convenios, pagos por transferencia, pruebas), sin pasar por Stripe.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/api/v1/admin/users/{id}/subscription` | Plan actual, plan que realmente se aplica (`effectivePlanName`, o el plan por defecto) e historial |
+| PUT | `/api/v1/admin/users/{id}/subscription` | `{ "subscriptionTypeId": "guid", "endDate": "2027-01-31T23:59:59Z" \| null, "isTrial": false, "notes": "...", "replacePaid": false }` |
+| DELETE | `/api/v1/admin/users/{id}/subscription` | Retira el plan: el usuario vuelve al plan por defecto |
+
+**Reglas:**
+- Asignar un plan reemplaza el actual: el anterior queda `canceled` en el historial. Sin `endDate`, el plan no vence.
+- Si el usuario paga con Stripe, hay que enviar `replacePaid: true`. **El cobro en Stripe no se cancela**: hay que cancelarlo en Stripe. Una suscripción pagada no se puede retirar desde aquí.
+- Si un plan asignado vence, el usuario pasa al plan por defecto sin hacer nada más.
+- Al asignar o retirar un plan, el usuario recibe un correo.
+
+El listado `GET /api/v1/admin/users` ahora incluye `planName` (null = plan por defecto) y acepta el filtro `planId`.
+
 ## 2. PQRS
 
 **Plazo:** 15 días hábiles (Ley 1755 de 2015), contados desde el día siguiente a la radicación. No cuentan fines de semana ni festivos de Colombia (Ley Emiliani y Semana Santa).

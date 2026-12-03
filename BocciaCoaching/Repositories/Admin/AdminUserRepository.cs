@@ -46,6 +46,10 @@ namespace BocciaCoaching.Repositories.Admin
             if (query.Active is { } active)
                 users = active ? users.Where(u => u.DisabledAt == null) : users.Where(u => u.DisabledAt != null);
 
+            if (query.PlanId is { } planId)
+                users = users.Where(u => context.Subscriptions.Any(s =>
+                    s.UserId == u.UserId && s.Status == "active" && s.SubscriptionTypeId == planId));
+
             var total = await users.CountAsync(cancellationToken);
 
             var page = await users
@@ -56,7 +60,12 @@ namespace BocciaCoaching.Repositories.Admin
                 {
                     u.UserId, u.FirstName, u.LastName, u.Email, u.Dni, u.DisabledAt,
                     u.MustChangePassword, u.LastLoginAt, u.CreatedAt,
-                    RoleIds = u.UserRoles!.Select(ur => ur.RolId).ToList()
+                    RoleIds = u.UserRoles!.Select(ur => ur.RolId).ToList(),
+                    PlanName = context.Subscriptions
+                        .Where(s => s.UserId == u.UserId && s.Status == "active")
+                        .OrderByDescending(s => s.StartDate)
+                        .Select(s => s.SubscriptionType!.Name)
+                        .FirstOrDefault()
                 })
                 .ToListAsync(cancellationToken);
 
@@ -76,7 +85,8 @@ namespace BocciaCoaching.Repositories.Admin
                     IsActive = u.DisabledAt == null,
                     MustChangePassword = u.MustChangePassword,
                     LastLoginAt = u.LastLoginAt,
-                    CreatedAt = u.CreatedAt
+                    CreatedAt = u.CreatedAt,
+                    PlanName = u.PlanName
                 }).ToList()
             };
         }

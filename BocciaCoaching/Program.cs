@@ -247,6 +247,7 @@ builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.BackOfficeNotifier
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.ICaseSequenceRepository, BocciaCoaching.Services.BackOffice.CaseSequenceRepository>();
 builder.Services.AddScoped<BocciaCoaching.Repositories.Admin.IAdminUserRepository, BocciaCoaching.Repositories.Admin.AdminUserRepository>();
 builder.Services.AddScoped<BocciaCoaching.Services.Admin.IAdminUserService, BocciaCoaching.Services.Admin.AdminUserService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Admin.IAdminUserSubscriptionService, BocciaCoaching.Services.Admin.AdminUserSubscriptionService>();
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IPqrsService, BocciaCoaching.Services.BackOffice.PqrsService>();
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.ITicketService, BocciaCoaching.Services.BackOffice.TicketService>();
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IBackOfficeDashboardService, BocciaCoaching.Services.BackOffice.BackOfficeDashboardService>();
