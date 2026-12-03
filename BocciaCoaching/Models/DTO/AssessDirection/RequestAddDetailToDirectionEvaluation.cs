@@ -58,6 +58,10 @@ namespace BocciaCoaching.Models.DTO.AssessDirection
         /// EN: Indicates whether the evaluation detail corresponds to a trajectory test
         /// </summary>
         public bool IsTrajectory { get; set; } = false;
+
+        /// <summary>ES: derecha | izquierda. Obligatoria si la evaluación es con ambas manos.</summary>
+        public string? Hand { get; set; }
+
     }
 }
 

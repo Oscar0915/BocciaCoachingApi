@@ -77,6 +77,8 @@ namespace BocciaCoaching.Repositories.AssesstStrength
                     State = "A",
                     TeamId = addAssessStrengthDto.TeamId,
                     CoachId = addAssessStrengthDto.CoachId,
+                    HandMode = addAssessStrengthDto.HandMode,
+                    Hand = addAssessStrengthDto.Hand,
                     CreatedAt = DateTime.Now
                 };
 
@@ -127,6 +129,8 @@ namespace BocciaCoaching.Repositories.AssesstStrength
                     State = "A",
                     TeamId = addAssessStrengthDto.TeamId,
                     CoachId = addAssessStrengthDto.CoachId,
+                    HandMode = addAssessStrengthDto.HandMode,
+                    Hand = addAssessStrengthDto.Hand,
                     CreatedAt = DateTime.Now
                 };
 
@@ -204,11 +208,13 @@ namespace BocciaCoaching.Repositories.AssesstStrength
                 if (isUpdate)
                 {
                     // 1. Buscar registro existente
+                    var hand = request.Hand ?? string.Empty;
                     var entity = await _context.EvaluationDetailStrengths
                         .FirstOrDefaultAsync(x =>
                             x.AssessStrengthId == request.AssessStrengthId &&
                             x.AthleteId == request.AthleteId &&
-                            x.ThrowOrder == request.ThrowOrder);
+                            x.ThrowOrder == request.ThrowOrder &&
+                            (x.Hand ?? string.Empty) == hand);
 
                     if (entity == null)
                     {
@@ -259,17 +265,20 @@ namespace BocciaCoaching.Repositories.AssesstStrength
                         IsStrength = request.IsStrength,
                         IsCadence = request.IsCadence,
                         IsDirection = request.IsDirection,
-                        IsTrajectory = request.IsTrajectory
+                        IsTrajectory = request.IsTrajectory,
+                        Hand = request.Hand
                     };
 
                     await _context.EvaluationDetailStrengths.AddAsync(newEntity);
                 }
 
-                // Si se completó el lanzamiento 36, preparar la actualización del estado de la evaluación
+                // Si se completó el último lanzamiento (36; con ambas manos, el 36 de la izquierda),
+                // preparar la actualización del estado de la evaluación
                 if (request.ThrowOrder == 36)
                 {
                     var assess = await _context.AssessStrengths.FirstOrDefaultAsync(a => a.AssessStrengthId == request.AssessStrengthId);
-                    if (assess != null && assess.State != "T")
+                    if (assess != null && assess.State != "T"
+                        && BocciaCoaching.Utils.EvaluationHands.IsLastThrow(request.ThrowOrder, 36, assess.HandMode, request.Hand))
                     {
                         assess.State = "T";
                         assess.UpdatedAt = DateTime.Now;
@@ -381,7 +390,8 @@ namespace BocciaCoaching.Repositories.AssesstStrength
             try
             {
                 var listEvaluationDetail = await _context.EvaluationDetailStrengths
-                    .Where(e => e.AssessStrengthId == evaluationDetail.AssessStrengthId)
+                    .Where(e => e.AssessStrengthId == evaluationDetail.AssessStrengthId
+                                && e.AthleteId == evaluationDetail.AthleteId)
                     .ToListAsync();
                 return listEvaluationDetail;
             }
@@ -516,6 +526,7 @@ namespace BocciaCoaching.Repositories.AssesstStrength
                         EvaluationDetailStrengthId = throwDetail.EvaluationDetailStrengthId,
                         BoxNumber = throwDetail.BoxNumber,
                         ThrowOrder = throwDetail.ThrowOrder,
+                        Hand = throwDetail.Hand,
                         TargetDistance = throwDetail.TargetDistance,
                         ScoreObtained = throwDetail.ScoreObtained,
                         Observations = throwDetail.Observations,
@@ -533,6 +544,8 @@ namespace BocciaCoaching.Repositories.AssesstStrength
                 var result = new ActiveEvaluationDto
                 {
                     AssessStrengthId = activeAssessment.AssessStrengthId,
+                    HandMode = activeAssessment.HandMode,
+                    Hand = activeAssessment.Hand,
                     EvaluationDate = activeAssessment.EvaluationDate,
                     Description = activeAssessment.Description,
                     State = activeAssessment.State,
@@ -799,6 +812,7 @@ namespace BocciaCoaching.Repositories.AssesstStrength
                         EvaluationDetailStrengthId = throwDetail.EvaluationDetailStrengthId,
                         BoxNumber = throwDetail.BoxNumber,
                         ThrowOrder = throwDetail.ThrowOrder,
+                        Hand = throwDetail.Hand,
                         TargetDistance = throwDetail.TargetDistance,
                         ScoreObtained = throwDetail.ScoreObtained,
                         Observations = throwDetail.Observations,
@@ -820,6 +834,8 @@ namespace BocciaCoaching.Repositories.AssesstStrength
                 return new EvaluationDetailsDto
                 {
                     AssessStrengthId = assessment.AssessStrengthId,
+                    HandMode = assessment.HandMode,
+                    Hand = assessment.Hand,
                     EvaluationDate = assessment.EvaluationDate,
                     Description = assessment.Description,
                     State = assessment.State,

@@ -29,15 +29,26 @@ public class ValidationsDirectionRepository : IValidationsAssetsDirection
         }
     }
 
+    public async Task<(string? Mode, string? Hand)> GetHandSetupAsync(Guid assessDirectionId)
+    {
+        var row = await _context.AssessDirections.AsNoTracking()
+            .Where(a => a.AssessDirectionId == assessDirectionId)
+            .Select(a => new { a.HandMode, a.Hand })
+            .FirstOrDefaultAsync();
+        return (row?.HandMode, row?.Hand);
+    }
+
     public async Task<bool> IsUpdateDetailAssessDirection(
         RequestAddDetailToDirectionEvaluation requestAddDetailToDirectionEvaluation)
     {
         try
         {
+            var hand = requestAddDetailToDirectionEvaluation.Hand ?? string.Empty;
             var idUpdate = await _context.EvaluationDetailDirections.Where(a =>
                 a.ThrowOrder == requestAddDetailToDirectionEvaluation.ThrowOrder
                 && a.AssessDirectionId == requestAddDetailToDirectionEvaluation.AssessDirectionId
-                && a.AthleteId == requestAddDetailToDirectionEvaluation.AthleteId).ToListAsync();
+                && a.AthleteId == requestAddDetailToDirectionEvaluation.AthleteId
+                && (a.Hand ?? string.Empty) == hand).ToListAsync();
 
             if (idUpdate.Count == 0)
                 return false;

@@ -36,6 +36,13 @@ namespace BocciaCoaching.Services
 
         public async Task<bool> AgregarDetalleDeEvaluacion(RequestAddDetailToDirectionEvaluation request)
         {
+            // Mano del lanzamiento: la de la evaluación, o la que indica la app si es con ambas manos.
+            var (handMode, evalHand) = await _validationsAssetsDirection.GetHandSetupAsync(request.AssessDirectionId);
+            var (throwHand, handError) = EvaluationHands.ResolveThrowHand(handMode, evalHand, request.Hand);
+            if (handError != null)
+                return false;
+            request.Hand = throwHand;
+
             var isUpdateDetail =
                 await _validationsAssetsDirection.IsUpdateDetailAssessDirection(request);
 
@@ -47,7 +54,8 @@ namespace BocciaCoaching.Services
             // 12 en distancia corta (1.5-4 m), 12 en media (4.5-7 m) y 12 en larga (7.5-10 m),
             // según assets/data/test.direction.json de la app. Antes se calculaba al lanzamiento
             // 24 y con distancias exactas de 3, 6 y 9 m, que la prueba no usa.
-            if (request.ThrowOrder == StrengthStatsCalculator.TotalThrows)
+            // Con ambas manos la prueba termina en el lanzamiento 36 de la mano izquierda (72 en total).
+            if (EvaluationHands.IsLastThrow(request.ThrowOrder, StrengthStatsCalculator.TotalThrows, handMode, throwHand))
             {
                 // Consultamos toda la evaluación del atleta
                 var listDetailsEvaluation = await _assessDirectionRepository.GetAllDetailsEvaluation(request);
@@ -110,6 +118,12 @@ namespace BocciaCoaching.Services
         {
             try
             {
+                var (handMode, hand, handError) = EvaluationHands.ValidateSetup(addAssessDirectionDto.HandMode, addAssessDirectionDto.Hand);
+                if (handError != null)
+                    return ResponseContract<ResponseAddAssessDirectionDto>.Fail(handError);
+                addAssessDirectionDto.HandMode = handMode;
+                addAssessDirectionDto.Hand = hand;
+
                 var isValidTeam = await _teamValidationRepository.ValidateTeam(new Team
                 {
                     TeamId = addAssessDirectionDto.TeamId

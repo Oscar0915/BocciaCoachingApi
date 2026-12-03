@@ -14,7 +14,10 @@ namespace BocciaCoaching.Services.Statistics
     /// ES: Resultados de las evaluaciones terminadas de un atleta (fuerza, dirección y SAREMAS+).
     /// Solo lectura y con proyecciones: no se cargan lanzamientos ni entidades completas.
     /// </summary>
-    public sealed class MyEvaluationsService(ApplicationDbContext context, ILogger<MyEvaluationsService> logger) : IMyEvaluationsService
+    public sealed class MyEvaluationsService(
+        ApplicationDbContext context,
+        IHandStatsService handStats,
+        ILogger<MyEvaluationsService> logger) : IMyEvaluationsService
     {
         private const int SaremasMaxPerThrow = 5;
 
@@ -40,6 +43,8 @@ namespace BocciaCoaching.Services.Statistics
                         CoachName = s.AssessStrength.Coach != null
                             ? (s.AssessStrength.Coach.FirstName ?? "") + " " + (s.AssessStrength.Coach.LastName ?? "")
                             : string.Empty,
+                        HandMode = s.AssessStrength.HandMode,
+                        Hand = s.AssessStrength.Hand,
                         Effectiveness = s.EffectivenessPercentage,
                         Accuracy = s.AccuracyPercentage,
                         EffectiveThrows = s.EffectiveThrow,
@@ -63,6 +68,8 @@ namespace BocciaCoaching.Services.Statistics
                         CoachName = s.AssessDirection.Coach != null
                             ? (s.AssessDirection.Coach.FirstName ?? "") + " " + (s.AssessDirection.Coach.LastName ?? "")
                             : string.Empty,
+                        HandMode = s.AssessDirection.HandMode,
+                        Hand = s.AssessDirection.Hand,
                         Effectiveness = s.EffectivenessPercentage,
                         Accuracy = s.AccuracyPercentage,
                         EffectiveThrows = s.EffectiveThrow,
@@ -85,6 +92,8 @@ namespace BocciaCoaching.Services.Statistics
                         t.SaremasEvaluation!.EvaluationDate,
                         t.SaremasEvaluation.Description,
                         t.SaremasEvaluation.CoachId,
+                        t.SaremasEvaluation.HandMode,
+                        HandSetup = t.SaremasEvaluation.Hand,
                     })
                     .Select(g => new
                     {
@@ -92,6 +101,8 @@ namespace BocciaCoaching.Services.Statistics
                         g.Key.EvaluationDate,
                         g.Key.Description,
                         g.Key.CoachId,
+                        g.Key.HandMode,
+                        g.Key.HandSetup,
                         Total = g.Sum(t => t.ScoreObtained),
                         Throws = g.Count(),
                     })
@@ -109,6 +120,8 @@ namespace BocciaCoaching.Services.Statistics
                     EvaluationDate = r.EvaluationDate,
                     Description = r.Description ?? string.Empty,
                     CoachName = coaches.TryGetValue(r.CoachId, out var name) ? name.Trim() : string.Empty,
+                    HandMode = r.HandMode,
+                    Hand = r.HandSetup,
                     TotalScore = r.Total,
                     Throws = r.Throws,
                     AverageScore = r.Throws == 0 ? 0 : Math.Round((double)r.Total / r.Throws, 2),
@@ -121,6 +134,11 @@ namespace BocciaCoaching.Services.Statistics
                     .GroupBy(t => t.TechnicalComponent)
                     .Select(g => new { Component = g.Key, Average = g.Average(t => (double)t.ScoreObtained), Throws = g.Count() })
                     .ToListAsync(ct);
+
+                // Resultado con cada mano (derecha / izquierda) de cada evaluación.
+                await FillHandsAsync(HandStatsService.Strength, strength, athleteId, ct);
+                await FillHandsAsync(HandStatsService.Direction, direction, athleteId, ct);
+                await FillHandsAsync(HandStatsService.Saremas, saremas, athleteId, ct);
 
                 var result = new MyEvaluationsDto
                 {
@@ -147,6 +165,17 @@ namespace BocciaCoaching.Services.Statistics
                 logger.LogError(e, "Error al obtener las evaluaciones del atleta {AthleteId}", athleteId);
                 return ResponseContract<MyEvaluationsDto>.Fail("No se pudieron cargar tus evaluaciones.");
             }
+        }
+
+        private async Task FillHandsAsync<T>(string type, List<T> items, Guid athleteId, CancellationToken ct)
+            where T : MyEvaluationBaseDto
+        {
+            var ids = items.Where(i => i.HandMode != null || i.Hand != null).Select(i => i.EvaluationId).Distinct().ToList();
+            if (ids.Count == 0) return;
+            var hands = await handStats.ForAthleteAsync(type, ids, athleteId, ct);
+            foreach (var item in items)
+                if (hands.TryGetValue(item.EvaluationId, out var list))
+                    item.Hands = list;
         }
 
         private static T Trim<T>(T dto) where T : MyEvaluationBaseDto

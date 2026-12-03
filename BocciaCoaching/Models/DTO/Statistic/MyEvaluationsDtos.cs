@@ -19,6 +19,15 @@ public class MyEvaluationBaseDto
     public DateTime EvaluationDate { get; set; }
     public string Description { get; set; } = string.Empty;
     public string CoachName { get; set; } = string.Empty;
+
+    /// <summary>ES: una | ambas (null = una mano, evaluaciones anteriores).</summary>
+    public string? HandMode { get; set; }
+
+    /// <summary>ES: derecha | izquierda (con una mano).</summary>
+    public string? Hand { get; set; }
+
+    /// <summary>ES: Resultado con cada mano (con ambas manos trae derecha e izquierda).</summary>
+    public List<HandResultDto> Hands { get; set; } = new();
 }
 
 public sealed class MyStrengthResultDto : MyEvaluationBaseDto

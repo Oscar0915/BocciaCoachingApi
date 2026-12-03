@@ -42,6 +42,8 @@ namespace BocciaCoaching.Repositories.AssessDirection
                     State = "A",
                     TeamId = addAssessDirectionDto.TeamId,
                     CoachId = addAssessDirectionDto.CoachId,
+                    HandMode = addAssessDirectionDto.HandMode,
+                    Hand = addAssessDirectionDto.Hand,
                     CreatedAt = DateTime.Now
                 };
 
@@ -118,11 +120,13 @@ namespace BocciaCoaching.Repositories.AssessDirection
 
                 if (isUpdate)
                 {
+                    var hand = request.Hand ?? string.Empty;
                     var entity = await _context.EvaluationDetailDirections
                         .FirstOrDefaultAsync(x =>
                             x.AssessDirectionId == request.AssessDirectionId &&
                             x.AthleteId == request.AthleteId &&
-                            x.ThrowOrder == request.ThrowOrder);
+                            x.ThrowOrder == request.ThrowOrder &&
+                            (x.Hand ?? string.Empty) == hand);
 
                     if (entity == null)
                     {
@@ -166,7 +170,8 @@ namespace BocciaCoaching.Repositories.AssessDirection
                         IsStrength = request.IsStrength,
                         IsCadence = request.IsCadence,
                         IsDirection = request.IsDirection,
-                        IsTrajectory = request.IsTrajectory
+                        IsTrajectory = request.IsTrajectory,
+                        Hand = request.Hand
                     };
 
                     await _context.EvaluationDetailDirections.AddAsync(newEntity);
@@ -179,7 +184,8 @@ namespace BocciaCoaching.Repositories.AssessDirection
                 {
                     var assess = await _context.AssessDirections
                         .FirstOrDefaultAsync(a => a.AssessDirectionId == request.AssessDirectionId);
-                    if (assess != null && assess.State != "T")
+                    if (assess != null && assess.State != "T"
+                        && BocciaCoaching.Utils.EvaluationHands.IsLastThrow(request.ThrowOrder, BocciaCoaching.Utils.StrengthStatsCalculator.TotalThrows, assess.HandMode, request.Hand))
                     {
                         assess.State = "T";
                         assess.UpdatedAt = DateTime.Now;
@@ -376,6 +382,7 @@ namespace BocciaCoaching.Repositories.AssessDirection
                         EvaluationDetailDirectionId = throwDetail.EvaluationDetailDirectionId,
                         BoxNumber = throwDetail.BoxNumber,
                         ThrowOrder = throwDetail.ThrowOrder,
+                        Hand = throwDetail.Hand,
                         TargetDistance = throwDetail.TargetDistance,
                         ScoreObtained = throwDetail.ScoreObtained,
                         Observations = throwDetail.Observations,
@@ -396,6 +403,8 @@ namespace BocciaCoaching.Repositories.AssessDirection
                 var result = new ActiveDirectionEvaluationDto
                 {
                     AssessDirectionId = activeAssessment.AssessDirectionId,
+                    HandMode = activeAssessment.HandMode,
+                    Hand = activeAssessment.Hand,
                     EvaluationDate = activeAssessment.EvaluationDate,
                     Description = activeAssessment.Description,
                     State = activeAssessment.State,
@@ -649,6 +658,7 @@ namespace BocciaCoaching.Repositories.AssessDirection
                         EvaluationDetailDirectionId = throwDetail.EvaluationDetailDirectionId,
                         BoxNumber = throwDetail.BoxNumber,
                         ThrowOrder = throwDetail.ThrowOrder,
+                        Hand = throwDetail.Hand,
                         TargetDistance = throwDetail.TargetDistance,
                         ScoreObtained = throwDetail.ScoreObtained,
                         Observations = throwDetail.Observations,
@@ -676,6 +686,8 @@ namespace BocciaCoaching.Repositories.AssessDirection
                 return new DirectionEvaluationDetailsDto
                 {
                     AssessDirectionId = assessment.AssessDirectionId,
+                    HandMode = assessment.HandMode,
+                    Hand = assessment.Hand,
                     EvaluationDate = assessment.EvaluationDate,
                     Description = assessment.Description,
                     State = assessment.State,

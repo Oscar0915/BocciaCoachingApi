@@ -3,6 +3,12 @@ namespace BocciaCoaching.Models.DTO.AssessStrength
     public class ActiveEvaluationDto
     {
         public Guid AssessStrengthId { get; set; }
+
+        /// <summary>ES: una | ambas (null = una mano).</summary>
+        public string? HandMode { get; set; }
+        /// <summary>ES: derecha | izquierda (con una mano).</summary>
+        public string? Hand { get; set; }
+
         public DateTime EvaluationDate { get; set; }
         public string? Description { get; set; }
         public string? State { get; set; }
@@ -35,6 +41,8 @@ namespace BocciaCoaching.Models.DTO.AssessStrength
         public Guid EvaluationDetailStrengthId { get; set; }
         public int BoxNumber { get; set; }
         public int ThrowOrder { get; set; }
+        /// <summary>ES: derecha | izquierda</summary>
+        public string? Hand { get; set; }
         public decimal? TargetDistance { get; set; }
         public decimal? ScoreObtained { get; set; }
         public string? Observations { get; set; }

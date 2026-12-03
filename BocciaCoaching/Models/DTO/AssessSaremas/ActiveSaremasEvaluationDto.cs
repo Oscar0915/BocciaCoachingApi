@@ -3,6 +3,12 @@ namespace BocciaCoaching.Models.DTO.AssessSaremas
     public class ActiveSaremasEvaluationDto
     {
         public Guid SaremasEvaluationId { get; set; }
+
+        /// <summary>ES: una | ambas (null = una mano).</summary>
+        public string? HandMode { get; set; }
+        /// <summary>ES: derecha | izquierda (con una mano).</summary>
+        public string? Hand { get; set; }
+
         public DateTime EvaluationDate { get; set; }
         public string? Description { get; set; }
         public string? State { get; set; }
@@ -30,6 +36,8 @@ namespace BocciaCoaching.Models.DTO.AssessSaremas
     {
         public Guid SaremasThrowId { get; set; }
         public int ThrowNumber { get; set; }
+        /// <summary>ES: derecha | izquierda</summary>
+        public string? Hand { get; set; }
         public string Diagonal { get; set; } = string.Empty;
         public string TechnicalComponent { get; set; } = string.Empty;
         public int ScoreObtained { get; set; }

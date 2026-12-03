@@ -37,6 +37,8 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                     Description = dto.Description,
                     TeamId = dto.TeamId,
                     CoachId = dto.CoachId,
+                    HandMode = dto.HandMode,
+                    Hand = dto.Hand,
                     EvaluationDate = DateTime.Now,
                     State = "Active",
                     CreatedAt = DateTime.Now
@@ -99,11 +101,13 @@ namespace BocciaCoaching.Repositories.AssessSaremas
 
                 if (isUpdate)
                 {
+                    var hand = dto.Hand ?? string.Empty;
                     var existing = await _context.SaremasThrows
                         .FirstOrDefaultAsync(t =>
                             t.SaremasEvalId == dto.SaremasEvalId &&
                             t.AthleteId == dto.AthleteId &&
-                            t.ThrowNumber == dto.ThrowNumber);
+                            t.ThrowNumber == dto.ThrowNumber &&
+                            (t.Hand ?? string.Empty) == hand);
 
                     if (existing == null)
                     {
@@ -150,6 +154,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                         LaunchPointX = dto.LaunchPointX,
                         LaunchPointY = dto.LaunchPointY,
                         DistanceToLaunchPoint = dto.DistanceToLaunchPoint,
+                        Hand = dto.Hand,
                         Timestamp = DateTime.Now
                     };
 
@@ -161,7 +166,8 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                 {
                     var evaluation = await _context.SaremasEvaluations
                         .FirstOrDefaultAsync(e => e.SaremasEvaluationId == dto.SaremasEvalId);
-                    if (evaluation != null && evaluation.State == "Active")
+                    if (evaluation != null && evaluation.State == "Active"
+                        && BocciaCoaching.Utils.EvaluationHands.IsLastThrow(dto.ThrowNumber, 28, evaluation.HandMode, dto.Hand))
                     {
                         evaluation.State = "Completed";
                         evaluation.UpdatedAt = DateTime.Now;
@@ -223,6 +229,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                     {
                         SaremasThrowId = t.SaremasThrowId,
                         ThrowNumber = t.ThrowNumber,
+                        Hand = t.Hand,
                         Diagonal = t.Diagonal,
                         TechnicalComponent = t.TechnicalComponent,
                         ScoreObtained = t.ScoreObtained,
@@ -246,6 +253,8 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                 return new ActiveSaremasEvaluationDto
                 {
                     SaremasEvaluationId = evaluation.SaremasEvaluationId,
+                    HandMode = evaluation.HandMode,
+                    Hand = evaluation.Hand,
                     EvaluationDate = evaluation.EvaluationDate,
                     Description = evaluation.Description,
                     State = evaluation.State,
@@ -410,6 +419,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                     {
                         SaremasThrowId = t.SaremasThrowId,
                         ThrowNumber = t.ThrowNumber,
+                        Hand = t.Hand,
                         Diagonal = t.Diagonal,
                         TechnicalComponent = t.TechnicalComponent,
                         ScoreObtained = t.ScoreObtained,
@@ -433,6 +443,8 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                 return new SaremasEvaluationDetailsDto
                 {
                     SaremasEvaluationId = evaluation.SaremasEvaluationId,
+                    HandMode = evaluation.HandMode,
+                    Hand = evaluation.Hand,
                     EvaluationDate = evaluation.EvaluationDate,
                     Description = evaluation.Description,
                     State = evaluation.State,

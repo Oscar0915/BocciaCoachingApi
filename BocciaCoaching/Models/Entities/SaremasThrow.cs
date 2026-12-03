@@ -49,6 +49,11 @@ namespace BocciaCoaching.Models.Entities
         public double? DistanceToLaunchPoint { get; set; }
 
         public DateTime Timestamp { get; set; }
+
+        /// <summary>ES: Mano del lanzamiento: derecha | izquierda (null = sin especificar).</summary>
+        [System.ComponentModel.DataAnnotations.MaxLength(10)]
+        public string? Hand { get; set; }
+
     }
 }
 

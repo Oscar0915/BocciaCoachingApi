@@ -37,15 +37,26 @@ public class ValidatiosStrenthRepository: IValidationsAssetsStrength
         }
     }
 
+    public async Task<(string? Mode, string? Hand)> GetHandSetupAsync(Guid assessStrengthId)
+    {
+        var row = await _context.AssessStrengths.AsNoTracking()
+            .Where(a => a.AssessStrengthId == assessStrengthId)
+            .Select(a => new { a.HandMode, a.Hand })
+            .FirstOrDefaultAsync();
+        return (row?.HandMode, row?.Hand);
+    }
+
     public async Task<bool> IsUpdateDetailAssessStrength(
         RequestAddDetailToEvaluationForAthlete requestAddDetailToEvaluationForAthlete)
     {
         try
         {
+            var hand = requestAddDetailToEvaluationForAthlete.Hand ?? string.Empty;
             var idUpdate = await _context.EvaluationDetailStrengths.Where(a =>
                 a.ThrowOrder == requestAddDetailToEvaluationForAthlete.ThrowOrder
                 && a.AssessStrengthId == requestAddDetailToEvaluationForAthlete.AssessStrengthId
-                && a.AthleteId == requestAddDetailToEvaluationForAthlete.AthleteId).ToListAsync();
+                && a.AthleteId == requestAddDetailToEvaluationForAthlete.AthleteId
+                && (a.Hand ?? string.Empty) == hand).ToListAsync();
             
             if(idUpdate.Count == 0)
                 return false;

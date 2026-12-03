@@ -10,4 +10,7 @@ public interface IValidationsAssetsStrength
 
     Task<bool> IsActiveTeam(Team team);
 
+    /// <summary>ES: Modalidad de mano de la evaluación (una | ambas) y la mano si es una sola.</summary>
+    Task<(string? Mode, string? Hand)> GetHandSetupAsync(Guid assessStrengthId);
+
 }

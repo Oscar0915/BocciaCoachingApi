@@ -174,6 +174,15 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("SessionSection", "BallColor", "varchar(10) NULL", ct);
             await EnsureColumnAsync("SessionSection", "Distance", "varchar(10) NULL", ct);
             await EnsureColumnAsync("SessionSection", "RightHandPercent", "int NULL", ct);
+
+            // Evaluaciones con una mano o con ambas (simultánea).
+            foreach (var table in new[] { "AssessStrength", "AssessDirection", "SaremasEvaluation" })
+            {
+                await EnsureColumnAsync(table, "HandMode", "varchar(10) NULL", ct);
+                await EnsureColumnAsync(table, "Hand", "varchar(10) NULL", ct);
+            }
+            foreach (var table in new[] { "EvaluationDetailStrength", "EvaluationDetailDirection", "SaremasThrow" })
+                await EnsureColumnAsync(table, "Hand", "varchar(10) NULL", ct);
             return created;
         }
 
@@ -219,7 +228,7 @@ namespace BocciaCoaching.Services.Maintenance
                 from d in context.EvaluationDetailStrengths.AsNoTracking()
                 join a in context.AssessStrengths.AsNoTracking() on d.AssessStrengthId equals a.AssessStrengthId
                 where !CancelledStates.Contains(a.State!)
-                select new { d.AssessStrengthId, d.AthleteId, d.ThrowOrder, d.TargetDistance, d.ScoreObtained })
+                select new { d.AssessStrengthId, d.AthleteId, d.ThrowOrder, d.Hand, d.TargetDistance, d.ScoreObtained })
                 .ToListAsync(ct);
 
             var stats = await context.StrengthStatistics.ToListAsync(ct);
@@ -227,8 +236,8 @@ namespace BocciaCoaching.Services.Maintenance
 
             foreach (var g in details.GroupBy(d => (d.AssessStrengthId, d.AthleteId)))
             {
-                // Un lanzamiento por número de orden (el último registrado si se corrigió).
-                var throws = g.GroupBy(d => d.ThrowOrder).Select(x => x.Last())
+                // Un lanzamiento por número de orden y mano (el último registrado si se corrigió).
+                var throws = g.GroupBy(d => (d.ThrowOrder, d.Hand)).Select(x => x.Last())
                     .Select(d => (d.TargetDistance, d.ScoreObtained)).ToList();
 
                 var existing = statsByKey[g.Key].ToList();
@@ -272,7 +281,7 @@ namespace BocciaCoaching.Services.Maintenance
                 from d in context.EvaluationDetailDirections.AsNoTracking()
                 join a in context.AssessDirections.AsNoTracking() on d.AssessDirectionId equals a.AssessDirectionId
                 where !CancelledStates.Contains(a.State!)
-                select new { d.AssessDirectionId, d.AthleteId, d.ThrowOrder, d.TargetDistance, d.ScoreObtained, d.DeviatedLeft, d.DeviatedRight })
+                select new { d.AssessDirectionId, d.AthleteId, d.ThrowOrder, d.Hand, d.TargetDistance, d.ScoreObtained, d.DeviatedLeft, d.DeviatedRight })
                 .ToListAsync(ct);
 
             var stats = await context.DirectionStatistics.ToListAsync(ct);
@@ -280,7 +289,7 @@ namespace BocciaCoaching.Services.Maintenance
 
             foreach (var g in details.GroupBy(d => (d.AssessDirectionId, d.AthleteId)))
             {
-                var list = g.GroupBy(d => d.ThrowOrder).Select(x => x.Last()).ToList();
+                var list = g.GroupBy(d => (d.ThrowOrder, d.Hand)).Select(x => x.Last()).ToList();
                 var throws = list.Select(d => (d.TargetDistance, d.ScoreObtained)).ToList();
 
                 void Fill(DirectionStatistics s)

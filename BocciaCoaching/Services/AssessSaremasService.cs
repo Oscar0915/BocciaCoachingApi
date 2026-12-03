@@ -50,6 +50,12 @@ namespace BocciaCoaching.Services
         {
             try
             {
+                var (handMode, hand, handError) = EvaluationHands.ValidateSetup(dto.HandMode, dto.Hand);
+                if (handError != null)
+                    return ResponseContract<ResponseAddSaremasDto>.Fail(handError);
+                dto.HandMode = handMode;
+                dto.Hand = hand;
+
                 var isValidTeam = await _teamValidation.ValidateTeam(new Team { TeamId = dto.TeamId });
                 if (!isValidTeam)
                     return ResponseContract<ResponseAddSaremasDto>.Fail("El equipo no está activo");
@@ -84,6 +90,13 @@ namespace BocciaCoaching.Services
                 if (dto.ScoreObtained <= 2 && string.IsNullOrWhiteSpace(dto.Observations))
                     return ResponseContract<bool>.Fail("Las observaciones son obligatorias cuando el puntaje es ≤ 2");
 
+                // Mano del lanzamiento: la de la evaluación, o la que indica la app si es con ambas manos.
+                var (handMode, evalHand) = await _validations.GetHandSetupAsync(dto.SaremasEvalId);
+                var (throwHand, handError) = EvaluationHands.ResolveThrowHand(handMode, evalHand, dto.Hand);
+                if (handError != null)
+                    return ResponseContract<bool>.Fail(handError);
+                dto.Hand = throwHand;
+
                 // Verificar si es update o insert
                 var isUpdate = await _validations.IsThrowDuplicateAsync(dto);
 
@@ -91,11 +104,11 @@ namespace BocciaCoaching.Services
                 if (!result)
                     return ResponseContract<bool>.Fail("Error al registrar el lanzamiento");
 
-                // Si se completaron los 28 tiros, calcular estadísticas
-                if (dto.ThrowNumber == 28)
+                // Si se completaron los 28 tiros (56 con ambas manos), calcular estadísticas
+                if (EvaluationHands.IsLastThrow(dto.ThrowNumber, 28, handMode, throwHand))
                 {
                     var allThrows = await _repository.GetAllThrowsForAthleteAsync(dto.SaremasEvalId, dto.AthleteId);
-                    if (allThrows.Count >= 28)
+                    if (allThrows.Count >= 28 * EvaluationHands.PerZone(handMode))
                     {
                         var totalScore = allThrows.Sum(t => t.ScoreObtained);
                         var averageScore = allThrows.Average(t => (double)t.ScoreObtained);

@@ -133,6 +133,11 @@ namespace BocciaCoaching.Models.Entities
         /// EN: Indicates whether the evaluation detail corresponds to a trajectory test
         /// </summary>
         public bool IsTrajectory { get; set; } = false;
+
+        /// <summary>ES: Mano del lanzamiento: derecha | izquierda (null = sin especificar).</summary>
+        [System.ComponentModel.DataAnnotations.MaxLength(10)]
+        public string? Hand { get; set; }
+
     }
 }
 

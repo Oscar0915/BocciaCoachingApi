@@ -6,6 +6,12 @@ namespace BocciaCoaching.Models.DTO.AssessDirection
     public class DirectionEvaluationDetailsDto
     {
         public Guid AssessDirectionId { get; set; }
+
+        /// <summary>ES: una | ambas (null = una mano).</summary>
+        public string? HandMode { get; set; }
+        /// <summary>ES: derecha | izquierda (con una mano).</summary>
+        public string? Hand { get; set; }
+
         public DateTime EvaluationDate { get; set; }
         public string? Description { get; set; }
         public string? State { get; set; }
