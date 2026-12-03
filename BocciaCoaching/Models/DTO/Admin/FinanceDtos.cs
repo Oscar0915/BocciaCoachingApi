@@ -81,7 +81,7 @@ namespace BocciaCoaching.Models.DTO.Admin
         public long RevenueInPeriod { get; set; }
     }
 
-    public class AdminPaymentQuery : PageQuery
+    public class FinancePaymentQuery : PageQuery
     {
         /// <summary>succeeded, failed, pending, refunded, canceled.</summary>
         public string? Status { get; set; }
@@ -92,7 +92,7 @@ namespace BocciaCoaching.Models.DTO.Admin
         public DateTime? To { get; set; }
     }
 
-    public class AdminPaymentItemDto
+    public class FinancePaymentItemDto
     {
         public Guid PaymentId { get; set; }
         public DateTime PaymentDate { get; set; }
@@ -112,7 +112,7 @@ namespace BocciaCoaching.Models.DTO.Admin
         public string? FailureReason { get; set; }
     }
 
-    public class AdminSubscriptionQuery : PageQuery
+    public class FinanceSubscriptionQuery : PageQuery
     {
         /// <summary>active, past_due, canceled, trial, incomplete, unpaid.</summary>
         public string? Status { get; set; }
@@ -124,7 +124,7 @@ namespace BocciaCoaching.Models.DTO.Admin
         public bool? PaidOnly { get; set; }
     }
 
-    public class AdminSubscriptionItemDto
+    public class FinanceSubscriptionItemDto
     {
         public Guid SubscriptionId { get; set; }
         public Guid UserId { get; set; }

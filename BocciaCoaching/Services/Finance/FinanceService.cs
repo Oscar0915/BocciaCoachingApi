@@ -11,8 +11,8 @@ namespace BocciaCoaching.Services.Finance
     public interface IFinanceService
     {
         Task<ResponseContract<FinanceSummaryDto>> GetSummaryAsync(FinanceRangeQuery query, CancellationToken ct = default);
-        Task<ResponseContract<PagedResult<AdminPaymentItemDto>>> SearchPaymentsAsync(AdminPaymentQuery query, CancellationToken ct = default);
-        Task<ResponseContract<PagedResult<AdminSubscriptionItemDto>>> SearchSubscriptionsAsync(AdminSubscriptionQuery query, CancellationToken ct = default);
+        Task<ResponseContract<PagedResult<FinancePaymentItemDto>>> SearchPaymentsAsync(FinancePaymentQuery query, CancellationToken ct = default);
+        Task<ResponseContract<PagedResult<FinanceSubscriptionItemDto>>> SearchSubscriptionsAsync(FinanceSubscriptionQuery query, CancellationToken ct = default);
     }
 
     /// <summary>
@@ -181,7 +181,7 @@ namespace BocciaCoaching.Services.Finance
 
         // ════════════════════════════════════════════════════════════════
 
-        public async Task<ResponseContract<PagedResult<AdminPaymentItemDto>>> SearchPaymentsAsync(AdminPaymentQuery query, CancellationToken ct = default)
+        public async Task<ResponseContract<PagedResult<FinancePaymentItemDto>>> SearchPaymentsAsync(FinancePaymentQuery query, CancellationToken ct = default)
         {
             var rows =
                 from p in context.Payments.AsNoTracking()
@@ -217,7 +217,7 @@ namespace BocciaCoaching.Services.Finance
             var items = await rows
                 .OrderByDescending(r => r.p.PaymentDate)
                 .Skip(query.Skip).Take(query.PageSize)
-                .Select(r => new AdminPaymentItemDto
+                .Select(r => new FinancePaymentItemDto
                 {
                     PaymentId = r.p.PaymentId,
                     PaymentDate = r.p.PaymentDate,
@@ -238,13 +238,13 @@ namespace BocciaCoaching.Services.Finance
                 })
                 .ToListAsync(ct);
 
-            return ResponseContract<PagedResult<AdminPaymentItemDto>>.Ok(new PagedResult<AdminPaymentItemDto>
+            return ResponseContract<PagedResult<FinancePaymentItemDto>>.Ok(new PagedResult<FinancePaymentItemDto>
             {
                 Items = items, Page = query.Page, PageSize = query.PageSize, TotalItems = total
             });
         }
 
-        public async Task<ResponseContract<PagedResult<AdminSubscriptionItemDto>>> SearchSubscriptionsAsync(AdminSubscriptionQuery query, CancellationToken ct = default)
+        public async Task<ResponseContract<PagedResult<FinanceSubscriptionItemDto>>> SearchSubscriptionsAsync(FinanceSubscriptionQuery query, CancellationToken ct = default)
         {
             var rows =
                 from s in context.Subscriptions.AsNoTracking()
@@ -290,7 +290,7 @@ namespace BocciaCoaching.Services.Finance
                 })
                 .ToListAsync(ct);
 
-            var items = page.Select(r => new AdminSubscriptionItemDto
+            var items = page.Select(r => new FinanceSubscriptionItemDto
             {
                 SubscriptionId = r.SubscriptionId,
                 UserId = r.UserId,
@@ -311,7 +311,7 @@ namespace BocciaCoaching.Services.Finance
                 StripeSubscriptionId = r.StripeSubscriptionId
             }).ToList();
 
-            return ResponseContract<PagedResult<AdminSubscriptionItemDto>>.Ok(new PagedResult<AdminSubscriptionItemDto>
+            return ResponseContract<PagedResult<FinanceSubscriptionItemDto>>.Ok(new PagedResult<FinanceSubscriptionItemDto>
             {
                 Items = items, Page = query.Page, PageSize = query.PageSize, TotalItems = total
             });

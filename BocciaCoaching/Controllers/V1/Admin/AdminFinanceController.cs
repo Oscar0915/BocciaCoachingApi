@@ -26,12 +26,12 @@ namespace BocciaCoaching.Controllers.V1.Admin
 
         /// <summary>Pagos paginados (filtros: estado, plan, texto, fechas).</summary>
         [HttpGet("payments")]
-        public async Task<ActionResult<ResponseContract<PagedResult<AdminPaymentItemDto>>>> Payments([FromQuery] AdminPaymentQuery query, CancellationToken ct)
+        public async Task<ActionResult<ResponseContract<PagedResult<FinancePaymentItemDto>>>> Payments([FromQuery] FinancePaymentQuery query, CancellationToken ct)
             => FromResult(await finance.SearchPaymentsAsync(query, ct));
 
         /// <summary>Suscripciones paginadas (filtros: estado, plan, origen stripe/manual, texto).</summary>
         [HttpGet("subscriptions")]
-        public async Task<ActionResult<ResponseContract<PagedResult<AdminSubscriptionItemDto>>>> Subscriptions([FromQuery] AdminSubscriptionQuery query, CancellationToken ct)
+        public async Task<ActionResult<ResponseContract<PagedResult<FinanceSubscriptionItemDto>>>> Subscriptions([FromQuery] FinanceSubscriptionQuery query, CancellationToken ct)
             => FromResult(await finance.SearchSubscriptionsAsync(query, ct));
 
         /// <summary>Estado de la integración con Stripe y pasos pendientes (no expone claves).</summary>
