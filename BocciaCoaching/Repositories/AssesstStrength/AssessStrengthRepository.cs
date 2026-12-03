@@ -431,11 +431,18 @@ namespace BocciaCoaching.Repositories.AssesstStrength
             {
                 Console.WriteLine($"🔍 Buscando evaluación activa para el equipo: {teamId} y entrenador: {coachId}");
                 
-                // Buscar evaluación activa para el equipo y el entrenador
+                // Buscar la evaluación activa del EQUIPO. Debe coincidir con la regla de creación
+                // (CreateAssessmentIfNoneActiveAsync bloquea si hay una activa en el equipo, sin importar
+                // el entrenador): antes se filtraba también por entrenador y, si la activa la había creado
+                // otro (o con otro id), la app no mostraba "continuar" y tampoco dejaba crear una nueva.
+                // Se prioriza la del propio entrenador y la más reciente.
                 var activeAssessment = await _context.AssessStrengths
                     .Include(a => a.Team)
                     .Include(a => a.Coach)
-                    .FirstOrDefaultAsync(a => a.TeamId == teamId && a.CoachId == coachId && a.State == "A");
+                    .Where(a => a.TeamId == teamId && a.State == "A")
+                    .OrderByDescending(a => a.CoachId == coachId)
+                    .ThenByDescending(a => a.CreatedAt)
+                    .FirstOrDefaultAsync();
 
                 if (activeAssessment == null)
                 {
