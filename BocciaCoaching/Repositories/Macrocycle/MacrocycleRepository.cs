@@ -261,6 +261,32 @@ namespace BocciaCoaching.Repositories.Macrocycle
             await _context.SaveChangesAsync();
         }
 
+        public async Task<HashSet<Guid>> GetMicrocycleIdsWithSessionsAsync(Guid macrocycleId)
+        {
+            var ids = await _context.TrainingSessions
+                .Where(t => t.Microcycle != null && t.Microcycle.MacrocycleId == macrocycleId)
+                .Select(t => t.MicrocycleId)
+                .Distinct()
+                .ToListAsync();
+            return ids.ToHashSet();
+        }
+
+        public async Task RemoveMicrocyclesAsync(IEnumerable<Microcycle> microcycles)
+        {
+            var list = microcycles.ToList();
+            if (list.Count == 0) return;
+            _context.Microcycles.RemoveRange(list);
+            await _context.SaveChangesAsync();
+        }
+
+        public Task SaveChangesAsync() => _context.SaveChangesAsync();
+
+        public Task<MacrocyclePeriod?> GetPeriodByIdAsync(Guid periodId) =>
+            _context.MacrocyclePeriods.FirstOrDefaultAsync(p => p.MacrocyclePeriodId == periodId);
+
+        public Task<Mesocycle?> GetMesocycleByIdAsync(Guid mesocycleId) =>
+            _context.Mesocycles.FirstOrDefaultAsync(m => m.MesocycleId == mesocycleId);
+
         public async Task AddPeriodsAsync(IEnumerable<MacrocyclePeriod> periods)
         {
             await _context.MacrocyclePeriods.AddRangeAsync(periods);

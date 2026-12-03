@@ -33,24 +33,33 @@ namespace BocciaCoaching.Services
                 if (!isValidTeam)
                     return ResponseContract<MacrocycleResponseDto>.Fail("El equipo no está activo");
 
-                // Validar fechas
-                if (dto.EndDate <= dto.StartDate)
-                    return ResponseContract<MacrocycleResponseDto>.Fail("La fecha de fin debe ser posterior a la de inicio");
+                if (dto.AthleteId == Guid.Empty)
+                    return ResponseContract<MacrocycleResponseDto>.Fail("Selecciona el atleta del macrociclo");
+                if (string.IsNullOrWhiteSpace(dto.Name))
+                    return ResponseContract<MacrocycleResponseDto>.Fail("El nombre del macrociclo es requerido");
 
-                // Validar no solapamiento
-                var noOverlap = await _repository.ValidateNoOverlapAsync(dto.AthleteId, dto.StartDate, dto.EndDate);
-                if (!noOverlap)
-                    return ResponseContract<MacrocycleResponseDto>.Fail("Ya existe un macrociclo que se solapa con las fechas indicadas para este atleta");
+                // Validar fechas
+                if (dto.EndDate.Date <= dto.StartDate.Date)
+                    return ResponseContract<MacrocycleResponseDto>.Fail("La fecha de fin debe ser posterior a la de inicio");
 
                 // Normalizar startDate al lunes más reciente
                 var normalizedStart = NormalizeToMonday(dto.StartDate);
+
+                var eventsError = ValidateEvents(dto.Events.Select(e => (e.Name, e.Type, e.StartDate, e.EndDate)), normalizedStart, dto.EndDate);
+                if (eventsError != null)
+                    return ResponseContract<MacrocycleResponseDto>.Fail(eventsError);
+
+                // Validar no solapamiento (con la fecha real de inicio, ya llevada al lunes)
+                var noOverlap = await _repository.ValidateNoOverlapAsync(dto.AthleteId, normalizedStart, dto.EndDate);
+                if (!noOverlap)
+                    return ResponseContract<MacrocycleResponseDto>.Fail("Ya existe un macrociclo que se solapa con las fechas indicadas para este atleta");
 
                 var macrocycle = new Macrocycle
                 {
                     MacrocycleId = Guid.NewGuid(),
                     AthleteId = dto.AthleteId,
-                    AthleteName = dto.AthleteName,
-                    Name = dto.Name,
+                    AthleteName = dto.AthleteName.Trim(),
+                    Name = dto.Name.Trim(),
                     StartDate = normalizedStart,
                     EndDate = dto.EndDate,
                     Notes = dto.Notes,
@@ -66,8 +75,9 @@ namespace BocciaCoaching.Services
                     {
                         MacrocycleEventId = Guid.NewGuid(),
                         MacrocycleId = macrocycle.MacrocycleId,
-                        Name = evtDto.Name,
+                        Name = evtDto.Name.Trim(),
                         Type = evtDto.Type,
+                        Level = evtDto.Level,
                         StartDate = evtDto.StartDate,
                         EndDate = evtDto.EndDate,
                         Location = evtDto.Location,
@@ -84,13 +94,20 @@ namespace BocciaCoaching.Services
                 var typeMap = await LoadTypesMapAsync();
 
                 bool hasManualMicrocycles = dto.Microcycles != null && dto.Microcycles.Any();
-                bool hasManualMesocycles = dto.Mesocycles != null && dto.Mesocycles.Any();
 
                 if (hasManualMicrocycles)
                 {
                     // Usar microciclos proporcionados por el cliente
                     microcycles = dto.Microcycles!.Select(mi =>
                     {
+                        // Si el entrenador eligió un tipo del catálogo, ese tipo manda.
+                        var type = string.IsNullOrWhiteSpace(mi.Type) ? "ordinario" : mi.Type.Trim();
+                        if (mi.MicrocycleTypeId is { } chosenTypeId)
+                        {
+                            var match = typeMap.FirstOrDefault(t => t.Value.TypeId == chosenTypeId);
+                            if (match.Key != null) type = match.Key;
+                        }
+
                         var micro = new Microcycle
                         {
                             MacrocycleId = macrocycle.MacrocycleId,
@@ -98,13 +115,14 @@ namespace BocciaCoaching.Services
                             WeekNumber = mi.WeekNumber,
                             StartDate = mi.StartDate,
                             EndDate = mi.EndDate,
-                            Type = mi.Type,
+                            Type = type,
+                            LoadPercentage = mi.LoadPercentage > 0 ? mi.LoadPercentage : GetDefaultLoadPercentage(type),
                             PeriodName = mi.PeriodName,
                             MesocycleName = mi.MesocycleName,
                             HasPeakPerformance = mi.HasPeakPerformance,
                             TrainingDistribution = mi.TrainingDistribution != null
                                 ? JsonSerializer.Serialize(mi.TrainingDistribution)
-                                : JsonSerializer.Serialize(GetDefaultDistribution(mi.Type))
+                                : JsonSerializer.Serialize(GetDefaultDistribution(type))
                         };
 
                         // Relacionar con el tipo del catálogo y poblar días
@@ -118,47 +136,12 @@ namespace BocciaCoaching.Services
                     microcycles = BuildMicrocycles(macrocycle.MacrocycleId, normalizedStart, dto.EndDate, macrocycle.Events.ToList(), typeMap);
                 }
 
-                if (hasManualMesocycles)
-                {
-                    // Usar mesociclos proporcionados por el cliente
-                    mesocycles = dto.Mesocycles!.Select(ms => new Mesocycle
-                    {
-                        MacrocycleId = macrocycle.MacrocycleId,
-                        Number = ms.Number,
-                        Name = ms.Name,
-                        Type = ms.Type,
-                        StartDate = ms.StartDate,
-                        EndDate = ms.EndDate,
-                        Weeks = ms.Weeks,
-                        Objective = ms.Objective ?? GetMesocycleObjective(ms.Type)
-                    }).ToList();
-                }
-                else
-                {
-                    // Auto-calcular períodos y mesociclos
-                    periods = BuildPeriods(macrocycle.MacrocycleId, normalizedStart, dto.EndDate, macrocycle.Events.ToList(), microcycles);
-                    mesocycles = BuildMesocycles(macrocycle.MacrocycleId, microcycles, periods);
-
-                    // Asignar período y mesociclo a cada microciclo (solo si fueron auto-calculados)
-                    if (!hasManualMicrocycles)
-                    {
-                        foreach (var micro in microcycles)
-                        {
-                            var period = periods.FirstOrDefault(p => micro.StartDate >= p.StartDate && micro.StartDate < p.EndDate);
-                            if (period != null) micro.PeriodName = period.Name;
-
-                            var meso = mesocycles.FirstOrDefault(m => micro.StartDate >= m.StartDate && micro.StartDate < m.EndDate);
-                            if (meso != null) micro.MesocycleName = meso.Name;
-                        }
-                    }
-
-                }
-
-                // Si se proporcionaron mesociclos manualmente, los períodos se auto-calculan igual
-                if (hasManualMesocycles)
-                {
-                    periods = BuildPeriods(macrocycle.MacrocycleId, normalizedStart, dto.EndDate, macrocycle.Events.ToList(), microcycles);
-                }
+                // Etapas y mesociclos siempre los calcula el servidor (una sola regla para
+                // crear y recalcular); de los microciclos enviados por la app se respetan el
+                // tipo, el tipo de catálogo y la distribución elegidos por el entrenador.
+                periods = BuildPeriods(macrocycle.MacrocycleId, normalizedStart, dto.EndDate, macrocycle.Events.ToList(), microcycles);
+                mesocycles = BuildMesocycles(macrocycle.MacrocycleId, microcycles, periods);
+                AssignPeriodAndMesocycle(microcycles, periods, mesocycles);
 
                 // Persistir: primero el macrociclo (padre) y luego las entidades hijas
                 var created = await _repository.CreateAsync(macrocycle);
@@ -230,18 +213,28 @@ namespace BocciaCoaching.Services
                 if (existing == null)
                     return ResponseContract<MacrocycleResponseDto>.Fail("Macrociclo no encontrado");
 
-                if (dto.EndDate <= dto.StartDate)
-                    return ResponseContract<MacrocycleResponseDto>.Fail("La fecha de fin debe ser posterior a la de inicio");
+                if (string.IsNullOrWhiteSpace(dto.Name))
+                    return ResponseContract<MacrocycleResponseDto>.Fail("El nombre del macrociclo es requerido");
 
-                var noOverlap = await _repository.ValidateNoOverlapAsync(dto.AthleteId, dto.StartDate, dto.EndDate, dto.MacrocycleId);
-                if (!noOverlap)
-                    return ResponseContract<MacrocycleResponseDto>.Fail("Ya existe un macrociclo que se solapa con las fechas indicadas");
+                if (dto.EndDate.Date <= dto.StartDate.Date)
+                    return ResponseContract<MacrocycleResponseDto>.Fail("La fecha de fin debe ser posterior a la de inicio");
 
                 var normalizedStart = NormalizeToMonday(dto.StartDate);
 
+                var noOverlap = await _repository.ValidateNoOverlapAsync(dto.AthleteId, normalizedStart, dto.EndDate, dto.MacrocycleId);
+                if (!noOverlap)
+                    return ResponseContract<MacrocycleResponseDto>.Fail("Ya existe un macrociclo que se solapa con las fechas indicadas");
+
+                // No se pueden quitar semanas que ya tienen sesiones de entrenamiento.
+                var weeksError = await ValidateRemovedWeeksAsync(existing, normalizedStart, dto.EndDate);
+                if (weeksError != null)
+                    return ResponseContract<MacrocycleResponseDto>.Fail(weeksError);
+
+                var oldEvents = SnapshotEvents(existing);
+
                 existing.AthleteId = dto.AthleteId;
-                existing.AthleteName = dto.AthleteName;
-                existing.Name = dto.Name;
+                existing.AthleteName = dto.AthleteName.Trim();
+                existing.Name = dto.Name.Trim();
                 existing.StartDate = normalizedStart;
                 existing.EndDate = dto.EndDate;
                 existing.Notes = dto.Notes;
@@ -251,8 +244,8 @@ namespace BocciaCoaching.Services
 
                 await _repository.UpdateAsync(existing);
 
-                // Recalcular estructura
-                await RecalculateStructure(existing.MacrocycleId);
+                // Recalcular estructura (conserva sesiones y ajustes de cada semana)
+                await RecalculateStructure(existing.MacrocycleId, oldEvents);
 
                 var full = await _repository.GetByIdAsync(existing.MacrocycleId);
                 return ResponseContract<MacrocycleResponseDto>.Ok(MapToResponse(full!), "Macrociclo actualizado correctamente");
@@ -289,12 +282,19 @@ namespace BocciaCoaching.Services
                 if (macrocycle == null)
                     return ResponseContract<MacrocycleResponseDto>.Fail("Macrociclo no encontrado");
 
+                var eventError = ValidateEvents(new[] { (dto.Name, dto.Type, dto.StartDate, dto.EndDate) }, macrocycle.StartDate, macrocycle.EndDate);
+                if (eventError != null)
+                    return ResponseContract<MacrocycleResponseDto>.Fail(eventError);
+
+                var oldEvents = SnapshotEvents(macrocycle);
+
                 var evt = new MacrocycleEvent
                 {
                     MacrocycleEventId = Guid.NewGuid(),
                     MacrocycleId = dto.MacrocycleId,
-                    Name = dto.Name,
+                    Name = dto.Name.Trim(),
                     Type = dto.Type,
+                    Level = dto.Level,
                     StartDate = dto.StartDate,
                     EndDate = dto.EndDate,
                     Location = dto.Location,
@@ -302,7 +302,7 @@ namespace BocciaCoaching.Services
                 };
 
                 await _repository.AddEventAsync(evt);
-                await RecalculateStructure(dto.MacrocycleId);
+                await RecalculateStructure(dto.MacrocycleId, oldEvents);
 
                 var full = await _repository.GetByIdAsync(dto.MacrocycleId);
                 return ResponseContract<MacrocycleResponseDto>.Ok(MapToResponse(full!), "Evento agregado y estructura recalculada");
@@ -322,15 +322,26 @@ namespace BocciaCoaching.Services
                 if (evt == null)
                     return ResponseContract<MacrocycleResponseDto>.Fail("Evento no encontrado");
 
-                evt.Name = dto.Name;
+                var owner = await _repository.GetByIdAsync(evt.MacrocycleId);
+                if (owner == null)
+                    return ResponseContract<MacrocycleResponseDto>.Fail("Macrociclo no encontrado");
+
+                var eventError = ValidateEvents(new[] { (dto.Name, dto.Type, dto.StartDate, dto.EndDate) }, owner.StartDate, owner.EndDate);
+                if (eventError != null)
+                    return ResponseContract<MacrocycleResponseDto>.Fail(eventError);
+
+                var oldEvents = SnapshotEvents(owner);
+
+                evt.Name = dto.Name.Trim();
                 evt.Type = dto.Type;
+                evt.Level = dto.Level;
                 evt.StartDate = dto.StartDate;
                 evt.EndDate = dto.EndDate;
                 evt.Location = dto.Location;
                 evt.Notes = dto.Notes;
 
                 await _repository.UpdateEventAsync(evt);
-                await RecalculateStructure(evt.MacrocycleId);
+                await RecalculateStructure(evt.MacrocycleId, oldEvents);
 
                 var full = await _repository.GetByIdAsync(evt.MacrocycleId);
                 return ResponseContract<MacrocycleResponseDto>.Ok(MapToResponse(full!), "Evento actualizado y estructura recalculada");
@@ -351,8 +362,11 @@ namespace BocciaCoaching.Services
                     return ResponseContract<MacrocycleResponseDto>.Fail("Evento no encontrado");
 
                 var macrocycleId = evt.MacrocycleId;
+                var owner = await _repository.GetByIdAsync(macrocycleId);
+                var oldEvents = owner == null ? null : SnapshotEvents(owner);
+
                 await _repository.DeleteEventAsync(eventId);
-                await RecalculateStructure(macrocycleId);
+                await RecalculateStructure(macrocycleId, oldEvents);
 
                 var full = await _repository.GetByIdAsync(macrocycleId);
                 return ResponseContract<MacrocycleResponseDto>.Ok(MapToResponse(full!), "Evento eliminado y estructura recalculada");
@@ -494,6 +508,7 @@ namespace BocciaCoaching.Services
                     {
                         Name = e.Name,
                         Type = e.Type,
+                        Level = e.Level,
                         StartDate = e.StartDate.AddDays(daysDiff),
                         EndDate = e.EndDate.AddDays(daysDiff),
                         Location = e.Location,
@@ -512,36 +527,178 @@ namespace BocciaCoaching.Services
 
         // ===================== CALCULATION LOGIC =====================
 
-        private async Task RecalculateStructure(Guid macrocycleId)
+        /// <summary>
+        /// Recalcula períodos, mesociclos y microciclos tras cambiar fechas o eventos.
+        /// <para>
+        /// Los microciclos que siguen dentro del rango se ACTUALIZAN en lugar de borrarse, para no
+        /// perder las sesiones de entrenamiento (se eliminarían en cascada), los días personalizados
+        /// ni los ajustes manuales del entrenador. El tipo, la carga, la distribución y los días solo
+        /// se recalculan si el entrenador no cambió el tipo a mano (se compara con el tipo que
+        /// resultaba de los eventos anteriores, <paramref name="previousEvents"/>).
+        /// </para>
+        /// </summary>
+        private async Task RecalculateStructure(Guid macrocycleId, List<MacrocycleEvent>? previousEvents = null)
         {
             var macrocycle = await _repository.GetByIdAsync(macrocycleId);
             if (macrocycle == null) return;
 
-            // Delete old calculated data
-            await _repository.DeletePeriodsAsync(macrocycleId);
-            await _repository.DeleteMesocyclesAsync(macrocycleId);
-            await _repository.DeleteMicrocyclesAsync(macrocycleId);
-
-            // Pre-cargar tipos del catálogo
             var typeMap = await LoadTypesMapAsync();
-
             var events = macrocycle.Events.ToList();
-            var microcycles = BuildMicrocycles(macrocycleId, macrocycle.StartDate, macrocycle.EndDate, events, typeMap);
-            var periods = BuildPeriods(macrocycleId, macrocycle.StartDate, macrocycle.EndDate, events, microcycles);
-            var mesocycles = BuildMesocycles(macrocycleId, microcycles, periods);
+            var fresh = BuildMicrocycles(macrocycleId, macrocycle.StartDate, macrocycle.EndDate, events, typeMap);
 
-            foreach (var micro in microcycles)
+            var existingByWeek = macrocycle.Microcycles
+                .GroupBy(m => m.StartDate.Date)
+                .ToDictionary(g => g.Key, g => g.OrderBy(m => m.Number).ToList());
+
+            var result = new List<Microcycle>();
+            var added = new List<Microcycle>();
+            var matched = new HashSet<Guid>();
+
+            foreach (var f in fresh)
             {
-                var period = periods.FirstOrDefault(p => micro.StartDate >= p.StartDate && micro.StartDate < p.EndDate);
-                if (period != null) micro.PeriodName = period.Name;
+                if (!existingByWeek.TryGetValue(f.StartDate.Date, out var candidates) || candidates.Count == 0)
+                {
+                    added.Add(f);
+                    result.Add(f);
+                    continue;
+                }
 
-                var meso = mesocycles.FirstOrDefault(m => micro.StartDate >= m.StartDate && micro.StartDate < m.EndDate);
-                if (meso != null) micro.MesocycleName = meso.Name;
+                var e = candidates[0];
+                candidates.RemoveAt(0);
+                matched.Add(e.MicrocycleId);
+
+                var previousType = previousEvents == null ? null : DetermineMicrocycleType(e.StartDate, e.EndDate, previousEvents);
+                var typeIsManual = previousType != null && !string.Equals(e.Type, previousType, StringComparison.OrdinalIgnoreCase);
+                var previousPeak = previousEvents?.Any(ev => ev.Type == "competencia" && ev.StartDate <= e.EndDate && ev.EndDate >= e.StartDate);
+                var peakIsManual = previousPeak.HasValue && e.HasPeakPerformance != previousPeak.Value;
+
+                e.Number = f.Number;
+                e.WeekNumber = f.WeekNumber;
+                e.EndDate = f.EndDate;
+                if (!peakIsManual) e.HasPeakPerformance = f.HasPeakPerformance;
+
+                if (!typeIsManual && !string.Equals(e.Type, f.Type, StringComparison.OrdinalIgnoreCase))
+                {
+                    e.Type = f.Type;
+                    e.MicrocycleTypeId = f.MicrocycleTypeId;
+                    e.LoadPercentage = f.LoadPercentage;
+                    e.TrainingDistribution = f.TrainingDistribution;
+
+                    // Días: se reemplazan por los del nuevo tipo salvo que el entrenador los haya personalizado.
+                    if (!e.Days.Any(d => d.IsCustom))
+                    {
+                        e.Days.Clear();
+                        foreach (var day in f.Days)
+                        {
+                            day.MicrocycleId = e.MicrocycleId;
+                            e.Days.Add(day);
+                        }
+                    }
+                }
+
+                result.Add(e);
             }
 
+            var removed = macrocycle.Microcycles.Where(m => !matched.Contains(m.MicrocycleId)).ToList();
+
+            var periods = BuildPeriods(macrocycleId, macrocycle.StartDate, macrocycle.EndDate, events, result);
+            var mesocycles = BuildMesocycles(macrocycleId, result, periods);
+
+            // Conservar lo que el entrenador editó a mano en etapas y mesociclos con las mismas fechas.
+            foreach (var p in periods)
+            {
+                var old = macrocycle.Periods.FirstOrDefault(o => o.StartDate.Date == p.StartDate.Date && o.EndDate.Date == p.EndDate.Date);
+                if (old == null) continue;
+                p.Name = old.Name;
+                p.Type = old.Type;
+                p.StageCode = old.StageCode;
+            }
+            foreach (var m in mesocycles)
+            {
+                var old = macrocycle.Mesocycles.FirstOrDefault(o => o.StartDate.Date == m.StartDate.Date && o.EndDate.Date == m.EndDate.Date);
+                if (old == null) continue;
+                m.Name = old.Name;
+                m.Type = old.Type;
+                m.Objective = old.Objective;
+            }
+
+            AssignPeriodAndMesocycle(result, periods, mesocycles);
+
+            await _repository.DeletePeriodsAsync(macrocycleId);
+            await _repository.DeleteMesocyclesAsync(macrocycleId);
+            await _repository.RemoveMicrocyclesAsync(removed);
             await _repository.AddPeriodsAsync(periods);
             await _repository.AddMesocyclesAsync(mesocycles);
-            await _repository.AddMicrocyclesAsync(microcycles);
+            await _repository.AddMicrocyclesAsync(added);
+            await _repository.SaveChangesAsync();
+        }
+
+        /// <summary>Copia de los eventos actuales (para saber qué tipo tenía cada semana antes del cambio).</summary>
+        private static List<MacrocycleEvent> SnapshotEvents(Macrocycle macrocycle) =>
+            macrocycle.Events.Select(e => new MacrocycleEvent
+            {
+                MacrocycleEventId = e.MacrocycleEventId,
+                MacrocycleId = e.MacrocycleId,
+                Name = e.Name,
+                Type = e.Type,
+                Level = e.Level,
+                StartDate = e.StartDate,
+                EndDate = e.EndDate
+            }).ToList();
+
+        /// <summary>
+        /// Si el nuevo rango deja por fuera semanas que ya tienen sesiones de entrenamiento,
+        /// devuelve el mensaje de error (esas sesiones se borrarían).
+        /// </summary>
+        private async Task<string?> ValidateRemovedWeeksAsync(Macrocycle macrocycle, DateTime newStart, DateTime newEnd)
+        {
+            var withSessions = await _repository.GetMicrocycleIdsWithSessionsAsync(macrocycle.MacrocycleId);
+            if (withSessions.Count == 0) return null;
+
+            var outside = macrocycle.Microcycles
+                .Where(m => withSessions.Contains(m.MicrocycleId) && (m.StartDate.Date < newStart.Date || m.StartDate.Date >= newEnd.Date))
+                .OrderBy(m => m.Number)
+                .ToList();
+            if (outside.Count == 0) return null;
+
+            var weeks = string.Join(", ", outside.Select(m => $"{m.Number} ({m.StartDate:dd/MM})"));
+            return $"Las nuevas fechas dejan por fuera semanas con sesiones de entrenamiento: {weeks}. " +
+                   "Elimina o mueve esas sesiones antes de acortar el macrociclo.";
+        }
+
+        private static readonly HashSet<string> EventTypes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "competencia", "concentracion", "evaluacion", "descanso", "campus", "controlTecnico", "intercambio", "otro"
+        };
+
+        /// <summary>Valida nombre, tipo y fechas de los eventos frente al rango del macrociclo.</summary>
+        private static string? ValidateEvents(IEnumerable<(string Name, string Type, DateTime Start, DateTime End)> events, DateTime macroStart, DateTime macroEnd)
+        {
+            foreach (var (name, type, start, end) in events)
+            {
+                var label = string.IsNullOrWhiteSpace(name) ? "El evento" : $"El evento \"{name.Trim()}\"";
+                if (string.IsNullOrWhiteSpace(name))
+                    return "Todos los eventos deben tener un nombre";
+                if (!EventTypes.Contains(type ?? string.Empty))
+                    return $"{label} tiene un tipo no válido";
+                if (end.Date < start.Date)
+                    return $"{label} termina antes de empezar";
+                if (end.Date < macroStart.Date || start.Date > macroEnd.Date)
+                    return $"{label} está fuera de las fechas del macrociclo ({macroStart:dd/MM/yyyy} – {macroEnd:dd/MM/yyyy})";
+            }
+            return null;
+        }
+
+        /// <summary>Asigna a cada microciclo el nombre del período y del mesociclo que lo contienen.</summary>
+        private static void AssignPeriodAndMesocycle(List<Microcycle> microcycles, List<MacrocyclePeriod> periods, List<Mesocycle> mesocycles)
+        {
+            foreach (var micro in microcycles)
+            {
+                var day = micro.StartDate.Date;
+                micro.PeriodName = periods.FirstOrDefault(p => day >= p.StartDate.Date && day <= p.EndDate.Date)?.Name
+                                   ?? periods.LastOrDefault(p => p.StartDate.Date <= micro.EndDate.Date)?.Name;
+                micro.MesocycleName = mesocycles.FirstOrDefault(m => day >= m.StartDate.Date && day <= m.EndDate.Date)?.Name;
+            }
         }
 
         private static DateTime NormalizeToMonday(DateTime date)
@@ -759,7 +916,7 @@ namespace BocciaCoaching.Services
             return periodType switch
             {
                 "preparatorioGeneral" => isFirst ? "introductorio" : "desarrollador",
-                "preparatorioEspecial" => "precompetitivo",
+                "preparatorioEspecial" or "precompetitivo" => "precompetitivo",
                 "competitivo" => "competitivo",
                 "transicion" => "recuperacion",
                 _ => "desarrollador"
@@ -784,11 +941,13 @@ namespace BocciaCoaching.Services
         {
             return microcycleType switch
             {
-                "ordinario" => new TrainingDistributionDto { FisicaGeneral = 0.15, FisicaEspecial = 0.15, Tecnica = 0.25, Tactica = 0.20, Teorica = 0.15, Psicologica = 0.10 },
-                "choque" => new TrainingDistributionDto { FisicaGeneral = 0.20, FisicaEspecial = 0.20, Tecnica = 0.20, Tactica = 0.15, Teorica = 0.15, Psicologica = 0.10 },
-                "activacion" => new TrainingDistributionDto { FisicaGeneral = 0.10, FisicaEspecial = 0.15, Tecnica = 0.20, Tactica = 0.25, Teorica = 0.15, Psicologica = 0.15 },
-                "competitivo" => new TrainingDistributionDto { FisicaGeneral = 0.05, FisicaEspecial = 0.10, Tecnica = 0.20, Tactica = 0.30, Teorica = 0.15, Psicologica = 0.20 },
-                "recuperacion" => new TrainingDistributionDto { FisicaGeneral = 0.20, FisicaEspecial = 0.10, Tecnica = 0.15, Tactica = 0.10, Teorica = 0.25, Psicologica = 0.20 },
+                // Mismos valores que la app (formato "Macro 2026" de referencia).
+                "ordinario" => new TrainingDistributionDto { FisicaGeneral = 0.15, FisicaEspecial = 0.15, Tecnica = 0.20, Tactica = 0.20, Teorica = 0.20, Psicologica = 0.10 },
+                "choque" => new TrainingDistributionDto { FisicaGeneral = 0.25, FisicaEspecial = 0.20, Tecnica = 0.25, Tactica = 0.10, Teorica = 0.10, Psicologica = 0.10 },
+                "activacion" => new TrainingDistributionDto { FisicaGeneral = 0.10, FisicaEspecial = 0.10, Tecnica = 0.15, Tactica = 0.25, Teorica = 0.25, Psicologica = 0.15 },
+                "competitivo" => new TrainingDistributionDto { FisicaGeneral = 0.05, FisicaEspecial = 0.05, Tecnica = 0.10, Tactica = 0.30, Teorica = 0.25, Psicologica = 0.25 },
+                "recuperacion" => new TrainingDistributionDto { FisicaGeneral = 0.05, FisicaEspecial = 0.05, Tecnica = 0.10, Tactica = 0.15, Teorica = 0.60, Psicologica = 0.05 },
+                "transitorio" => new TrainingDistributionDto { FisicaGeneral = 0.25, FisicaEspecial = 0.15, Tecnica = 0.30, Tactica = 0.15, Teorica = 0.10, Psicologica = 0.05 },
                 "descarga" => new TrainingDistributionDto { FisicaGeneral = 0.25, FisicaEspecial = 0.10, Tecnica = 0.15, Tactica = 0.10, Teorica = 0.20, Psicologica = 0.20 },
                 "evaluacion" => new TrainingDistributionDto { FisicaGeneral = 0.10, FisicaEspecial = 0.10, Tecnica = 0.25, Tactica = 0.25, Teorica = 0.15, Psicologica = 0.15 },
                 _ => new TrainingDistributionDto { FisicaGeneral = 0.15, FisicaEspecial = 0.15, Tecnica = 0.20, Tactica = 0.20, Teorica = 0.20, Psicologica = 0.10 }
@@ -870,11 +1029,13 @@ namespace BocciaCoaching.Services
         private async Task<Dictionary<string, (Guid TypeId, List<MicrocycleTypeDayDefault> Days)>> LoadTypesMapAsync()
         {
             var types = await _microcycleTypeRepository.GetAllAsync();
-            return types.ToDictionary(
-                t => t.Name.Trim().ToLowerInvariant(),
-                // Solo los días por defecto globales (CoachId == null) para poblar nuevos microciclos
-                t => (t.MicrocycleTypeId, t.DayConfigs.Where(d => d.CoachId == null).ToList())
-            );
+            var map = new Dictionary<string, (Guid TypeId, List<MicrocycleTypeDayDefault> Days)>();
+            // Clave sin tildes: el catálogo dice "Activación" y los microciclos "activacion".
+            foreach (var t in types)
+                map.TryAdd(NormalizeKey(t.Name),
+                    // Solo los días por defecto globales (CoachId == null) para poblar nuevos microciclos
+                    (t.MicrocycleTypeId, t.DayConfigs.Where(d => d.CoachId == null).ToList()));
+            return map;
         }
 
         /// <summary>
@@ -887,7 +1048,7 @@ namespace BocciaCoaching.Services
         {
             if (typeMap == null) return;
 
-            var key = micro.Type.Trim().ToLowerInvariant();
+            var key = NormalizeKey(micro.Type);
             if (!typeMap.TryGetValue(key, out var typeInfo)) return;
 
             micro.MicrocycleTypeId = typeInfo.TypeId;
@@ -902,6 +1063,107 @@ namespace BocciaCoaching.Services
                     IsCustom = false,
                     CreatedAt = DateTime.Now
                 });
+            }
+        }
+
+        /// <summary>Minúsculas, sin tildes ni espacios ("Activación" → "activacion").</summary>
+        private static string NormalizeKey(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+            var decomposed = value.Trim().ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
+            var sb = new System.Text.StringBuilder(decomposed.Length);
+            foreach (var ch in decomposed)
+            {
+                if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
+                if (char.IsWhiteSpace(ch)) continue;
+                sb.Append(ch);
+            }
+            return sb.ToString().Normalize(System.Text.NormalizationForm.FormC);
+        }
+
+        // ===================== EDICIÓN DE ETAPAS Y MESOCICLOS =====================
+
+        private static readonly HashSet<string> PeriodTypes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "preparatorioGeneral", "preparatorioEspecial", "precompetitivo", "competitivo", "transicion"
+        };
+
+        private static readonly HashSet<string> MesocycleTypes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "introductorio", "desarrollador", "estabilizador", "competitivo", "recuperacion", "precompetitivo"
+        };
+
+        public async Task<ResponseContract<MacrocycleResponseDto>> UpdatePeriod(UpdateMacrocyclePeriodDto dto)
+        {
+            try
+            {
+                var period = await _repository.GetPeriodByIdAsync(dto.MacrocyclePeriodId);
+                if (period == null)
+                    return ResponseContract<MacrocycleResponseDto>.Fail("Etapa no encontrada");
+                if (dto.Type != null && !PeriodTypes.Contains(dto.Type))
+                    return ResponseContract<MacrocycleResponseDto>.Fail("Tipo de etapa no válido");
+
+                var macrocycle = await _repository.GetByIdAsync(period.MacrocycleId);
+                if (macrocycle == null)
+                    return ResponseContract<MacrocycleResponseDto>.Fail("Macrociclo no encontrado");
+
+                var oldName = period.Name;
+                if (dto.Type != null) period.Type = dto.Type;
+                if (!string.IsNullOrWhiteSpace(dto.Name)) period.Name = dto.Name.Trim();
+
+                // Los microciclos guardan el nombre de su etapa: se actualiza también.
+                if (period.Name != oldName)
+                    foreach (var micro in macrocycle.Microcycles.Where(m => m.PeriodName == oldName
+                                 && m.StartDate.Date >= period.StartDate.Date && m.StartDate.Date <= period.EndDate.Date))
+                        micro.PeriodName = period.Name;
+
+                macrocycle.UpdatedAt = DateTime.Now;
+                await _repository.SaveChangesAsync();
+
+                var full = await _repository.GetByIdAsync(period.MacrocycleId);
+                return ResponseContract<MacrocycleResponseDto>.Ok(MapToResponse(full!), "Etapa actualizada");
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine(e);
+                return ResponseContract<MacrocycleResponseDto>.Fail($"Error al actualizar la etapa: {e.Message}");
+            }
+        }
+
+        public async Task<ResponseContract<MacrocycleResponseDto>> UpdateMesocycle(UpdateMesocycleDto dto)
+        {
+            try
+            {
+                var meso = await _repository.GetMesocycleByIdAsync(dto.MesocycleId);
+                if (meso == null)
+                    return ResponseContract<MacrocycleResponseDto>.Fail("Mesociclo no encontrado");
+                if (dto.Type != null && !MesocycleTypes.Contains(dto.Type))
+                    return ResponseContract<MacrocycleResponseDto>.Fail("Tipo de mesociclo no válido");
+
+                var macrocycle = await _repository.GetByIdAsync(meso.MacrocycleId);
+                if (macrocycle == null)
+                    return ResponseContract<MacrocycleResponseDto>.Fail("Macrociclo no encontrado");
+
+                var oldName = meso.Name;
+                if (dto.Type != null) meso.Type = dto.Type;
+                if (!string.IsNullOrWhiteSpace(dto.Name)) meso.Name = dto.Name.Trim();
+                if (dto.Objective != null) meso.Objective = string.IsNullOrWhiteSpace(dto.Objective) ? null : dto.Objective.Trim();
+
+                if (meso.Name != oldName)
+                    foreach (var micro in macrocycle.Microcycles.Where(m => m.MesocycleName == oldName
+                                 && m.StartDate.Date >= meso.StartDate.Date && m.StartDate.Date <= meso.EndDate.Date))
+                        micro.MesocycleName = meso.Name;
+
+                macrocycle.UpdatedAt = DateTime.Now;
+                await _repository.SaveChangesAsync();
+
+                var full = await _repository.GetByIdAsync(meso.MacrocycleId);
+                return ResponseContract<MacrocycleResponseDto>.Ok(MapToResponse(full!), "Mesociclo actualizado");
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine(e);
+                return ResponseContract<MacrocycleResponseDto>.Fail($"Error al actualizar el mesociclo: {e.Message}");
             }
         }
 

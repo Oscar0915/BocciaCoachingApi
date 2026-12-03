@@ -23,6 +23,12 @@ namespace BocciaCoaching.Services.Interfaces
         /// Reemplaza completamente los días actuales.
         /// </summary>
         Task<ResponseContract<bool>> UpdateMicycleDays(UpdateMicycleDaysDto dto);
+
+        /// <summary>Cambia nombre o tipo de una etapa. Se conserva al recalcular si sus fechas no cambian.</summary>
+        Task<ResponseContract<MacrocycleResponseDto>> UpdatePeriod(UpdateMacrocyclePeriodDto dto);
+
+        /// <summary>Cambia nombre, tipo u objetivo de un mesociclo. Se conserva al recalcular si sus fechas no cambian.</summary>
+        Task<ResponseContract<MacrocycleResponseDto>> UpdateMesocycle(UpdateMesocycleDto dto);
     }
 }
 

@@ -1,11 +1,13 @@
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.DTO.Macrocycle;
 using BocciaCoaching.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BocciaCoaching.Controllers
 {
     [ApiController]
+    [Authorize]
     [Route("api/[controller]")]
     public class MacrocycleController : ControllerBase
     {
@@ -141,6 +143,18 @@ namespace BocciaCoaching.Controllers
         /// Actualizar los días (porcentajes de lanzamiento por día de la semana) de un microciclo concreto.
         /// Reemplaza completamente los días actuales. Se puede usar para personalizar los días
         /// heredados del tipo de microciclo.
+        /// </summary>
+        [HttpPut("UpdatePeriod")]
+        public async Task<ActionResult<ResponseContract<MacrocycleResponseDto>>> UpdatePeriod(UpdateMacrocyclePeriodDto dto)
+            => Ok(await _service.UpdatePeriod(dto));
+
+        /// <summary>Cambia nombre, tipo u objetivo de un mesociclo.</summary>
+        [HttpPut("UpdateMesocycle")]
+        public async Task<ActionResult<ResponseContract<MacrocycleResponseDto>>> UpdateMesocycle(UpdateMesocycleDto dto)
+            => Ok(await _service.UpdateMesocycle(dto));
+
+        /// <summary>
+        /// Actualizar los días de un microciclo concreto (ver UpdateMicycleDays).
         /// </summary>
         [HttpPut("UpdateMicycleDays")]
         public async Task<ActionResult<ResponseContract<bool>>> UpdateMicycleDays(UpdateMicycleDaysDto dto)

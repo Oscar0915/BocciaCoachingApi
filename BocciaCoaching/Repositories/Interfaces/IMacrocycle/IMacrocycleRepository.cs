@@ -30,6 +30,13 @@ namespace BocciaCoaching.Repositories.Interfaces.IMacrocycle
         Task AddMesocyclesAsync(IEnumerable<Mesocycle> mesocycles);
         Task AddMicrocyclesAsync(IEnumerable<Microcycle> microcycles);
 
+        /// <summary>Ids de los microciclos del macrociclo que tienen sesiones de entrenamiento.</summary>
+        Task<HashSet<Guid>> GetMicrocycleIdsWithSessionsAsync(Guid macrocycleId);
+        Task RemoveMicrocyclesAsync(IEnumerable<Microcycle> microcycles);
+        Task SaveChangesAsync();
+        Task<MacrocyclePeriod?> GetPeriodByIdAsync(Guid periodId);
+        Task<Mesocycle?> GetMesocycleByIdAsync(Guid mesocycleId);
+
         // Microcycle days operations
         /// <summary>Obtiene los días de un microciclo concreto</summary>
         Task<List<MicrocycleDay>> GetMicycleDaysAsync(Guid microcycleId);
