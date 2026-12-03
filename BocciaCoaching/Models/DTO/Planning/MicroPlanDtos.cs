@@ -1,0 +1,217 @@
+namespace BocciaCoaching.Models.DTO.Planning;
+
+// ════════════════════════════════════════════════════════════════════
+// PLANTILLAS DE MICROCICLO
+// ════════════════════════════════════════════════════════════════════
+
+/// <summary>ES: Plantilla de un tipo de microciclo (lunes a sábado). Porcentajes de 0.0 a 1.0.</summary>
+public sealed class MicroTemplateDto
+{
+    /// <summary>ES: ordinario | choque | activacion | competitivo | recuperacion | descarga | evaluacion</summary>
+    public string TypeKey { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public bool IsCustom { get; set; }
+    public List<MicroTemplateDayDto> Days { get; set; } = new();
+
+    /// <summary>ES: Ejercicios de cada componente con su peso relativo dentro del componente.</summary>
+    public List<MicroTemplateComponentDto> Components { get; set; } = new();
+}
+
+public sealed class MicroTemplateDayDto
+{
+    /// <summary>ES: lunes | martes | miercoles | jueves | viernes | sabado</summary>
+    public string Day { get; set; } = string.Empty;
+
+    /// <summary>ES: % del VPM de ese día (0.5 = la mitad del VPM).</summary>
+    public double Percent { get; set; }
+
+    /// <summary>ES: true = trabajo en diagonal propia; false = con oponente a 3 m.</summary>
+    public bool OwnDiagonal { get; set; }
+
+    /// <summary>ES: % de los lanzamientos del día para cada componente (suman 1.0).</summary>
+    public List<MicroShareDto> Components { get; set; } = new();
+}
+
+public sealed class MicroShareDto
+{
+    public string Key { get; set; } = string.Empty;
+    public double Percent { get; set; }
+}
+
+public sealed class MicroTemplateComponentDto
+{
+    /// <summary>ES: propulsion | saremas | 2x1 | escenarios</summary>
+    public string Key { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public List<MicroSectionWeightDto> Sections { get; set; } = new();
+}
+
+public sealed class MicroSectionWeightDto
+{
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public double Weight { get; set; }
+}
+
+// ════════════════════════════════════════════════════════════════════
+// VPM DEL ATLETA
+// ════════════════════════════════════════════════════════════════════
+
+public sealed class AthleteVpmDto
+{
+    public Guid AthleteId { get; set; }
+    public string AthleteName { get; set; } = string.Empty;
+    public string? Category { get; set; }
+    public int BaseVpm { get; set; }
+
+    /// <summary>ES: true si no se ha definido y se usa el sugerido por categoría.</summary>
+    public bool IsSuggested { get; set; }
+    public string Source { get; set; } = string.Empty;
+    public DateTime? UpdatedAt { get; set; }
+}
+
+public sealed class SetAthleteVpmDto
+{
+    public int BaseVpm { get; set; }
+}
+
+// ════════════════════════════════════════════════════════════════════
+// PLAN DE UN MICROCICLO
+// ════════════════════════════════════════════════════════════════════
+
+public sealed class MicroPlanDto
+{
+    public Guid MicrocycleId { get; set; }
+    public Guid MacrocycleId { get; set; }
+    public string MacrocycleName { get; set; } = string.Empty;
+    public Guid AthleteId { get; set; }
+    public string AthleteName { get; set; } = string.Empty;
+
+    public MicroPlanContextDto Context { get; set; } = new();
+    public MicroPlanVpmDto Vpm { get; set; } = new();
+
+    public string TemplateKey { get; set; } = string.Empty;
+    public string TemplateName { get; set; } = string.Empty;
+    public bool TemplateIsCustom { get; set; }
+
+    public List<MicroPlanDayDto> Days { get; set; } = new();
+    public int WeekThrows { get; set; }
+
+    /// <summary>ES: Sesiones que ya existen en la semana (para avisar antes de reemplazarlas).</summary>
+    public List<MicroPlanExistingDto> Existing { get; set; } = new();
+}
+
+/// <summary>ES: En qué parte del macrociclo está la semana.</summary>
+public sealed class MicroPlanContextDto
+{
+    public int WeekNumber { get; set; }
+    public int TotalWeeks { get; set; }
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate { get; set; }
+    public string MicrocycleType { get; set; } = string.Empty;
+    public string? PeriodName { get; set; }
+    public string? PeriodType { get; set; }
+    public string? MesocycleName { get; set; }
+    public string? MesocycleType { get; set; }
+    public int WeekInMesocycle { get; set; }
+    public int MesocycleWeeks { get; set; }
+    public bool HasPeakPerformance { get; set; }
+
+    /// <summary>ES: Enfoque de la semana según el mesociclo (p. ej. "Técnica de base").</summary>
+    public string? Focus { get; set; }
+    public List<string> Notes { get; set; } = new();
+    public List<MicroPlanEventDto> Events { get; set; } = new();
+}
+
+public sealed class MicroPlanEventDto
+{
+    public string Name { get; set; } = string.Empty;
+    public string Type { get; set; } = string.Empty;
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate { get; set; }
+}
+
+public sealed class MicroPlanVpmDto
+{
+    public int Base { get; set; }
+    public bool BaseIsSuggested { get; set; }
+    public string BaseSource { get; set; } = string.Empty;
+    public double StageFactor { get; set; }
+    public string StageLabel { get; set; } = string.Empty;
+    public double ProgressionFactor { get; set; }
+    public int Final { get; set; }
+
+    /// <summary>ES: true si el entrenador escribió el VPM de esta semana a mano.</summary>
+    public bool IsOverride { get; set; }
+}
+
+public sealed class MicroPlanDayDto
+{
+    public string Day { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public DateTime Date { get; set; }
+    public double Percent { get; set; }
+    public int Throws { get; set; }
+    public int Duration { get; set; }
+    public bool OwnDiagonal { get; set; }
+
+    /// <summary>ES: Día sin entrenamiento por un evento (competencia, descanso).</summary>
+    public bool Blocked { get; set; }
+    public string? Note { get; set; }
+    public List<MicroPlanComponentDto> Components { get; set; } = new();
+}
+
+public sealed class MicroPlanComponentDto
+{
+    public string Key { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public double Percent { get; set; }
+    public int Throws { get; set; }
+    public List<MicroPlanSectionDto> Sections { get; set; } = new();
+}
+
+public sealed class MicroPlanSectionDto
+{
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public int Throws { get; set; }
+
+    /// <summary>ES: Peso del ejercicio en la plantilla (para repartir si se cambia el volumen).</summary>
+    public double Weight { get; set; }
+    public bool OwnDiagonal { get; set; }
+}
+
+public sealed class MicroPlanExistingDto
+{
+    public Guid TrainingSessionId { get; set; }
+    public string Day { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public int Throws { get; set; }
+}
+
+/// <summary>ES: Plan (posiblemente editado) que se guarda como sesiones de entrenamiento.</summary>
+public sealed class MicroPlanSaveDto
+{
+    public int Vpm { get; set; }
+
+    /// <summary>ES: Reemplazar las sesiones programadas (no iniciadas) de esos días.</summary>
+    public bool ReplaceExisting { get; set; }
+    public List<MicroPlanSaveDayDto> Days { get; set; } = new();
+}
+
+public sealed class MicroPlanSaveDayDto
+{
+    public string Day { get; set; } = string.Empty;
+    public double Percent { get; set; }
+    public int Duration { get; set; }
+    public List<MicroPlanComponentDto> Components { get; set; } = new();
+}
+
+public sealed class MicroPlanSaveResultDto
+{
+    public int Created { get; set; }
+    public int Replaced { get; set; }
+    public List<string> Skipped { get; set; } = new();
+    public List<Guid> SessionIds { get; set; } = new();
+}

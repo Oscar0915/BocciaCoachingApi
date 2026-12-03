@@ -132,6 +132,28 @@ namespace BocciaCoaching.Services.Maintenance
                     UNIQUE INDEX `IX_CoachMesocycleDistribution_Coach_Type` (`CoachId`, `MesocycleType`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `AthleteVpm` (
+                    `AthleteId`   char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `BaseVpm`     int NOT NULL,
+                    `UpdatedById` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `UpdatedAt`   datetime(6) NOT NULL,
+                    PRIMARY KEY (`AthleteId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `CoachMicroTemplate` (
+                    `CoachMicroTemplateId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CoachId`   char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `TypeKey`   varchar(30) NOT NULL,
+                    `Json`      longtext NOT NULL,
+                    `UpdatedAt` datetime(6) NOT NULL,
+                    PRIMARY KEY (`CoachMicroTemplateId`),
+                    UNIQUE INDEX `IX_CoachMicroTemplate_Coach_Type` (`CoachId`, `TypeKey`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             return created;
         }
 

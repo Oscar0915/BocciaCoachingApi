@@ -1,0 +1,648 @@
+using System.Text.Json;
+using BocciaCoaching.Data;
+using BocciaCoaching.Models.DTO.General;
+using BocciaCoaching.Models.DTO.Planning;
+using BocciaCoaching.Models.Entities;
+using BocciaCoaching.Utils;
+using Microsoft.EntityFrameworkCore;
+using static BocciaCoaching.Services.Planning.MicroTemplateCatalog;
+
+namespace BocciaCoaching.Services.Planning
+{
+    public interface IMicroPlanService
+    {
+        Task<ResponseContract<List<MicroTemplateDto>>> GetTemplatesAsync(Guid coachId, CancellationToken ct = default);
+        Task<ResponseContract<MicroTemplateDto>> SaveTemplateAsync(Guid coachId, string typeKey, MicroTemplateDto dto, CancellationToken ct = default);
+        Task<ResponseContract<MicroTemplateDto>> ResetTemplateAsync(Guid coachId, string typeKey, CancellationToken ct = default);
+
+        Task<ResponseContract<AthleteVpmDto>> GetVpmAsync(Guid userId, bool isAdmin, Guid athleteId, CancellationToken ct = default);
+        Task<ResponseContract<List<AthleteVpmDto>>> GetTeamVpmAsync(Guid userId, bool isAdmin, Guid teamId, CancellationToken ct = default);
+        Task<ResponseContract<AthleteVpmDto>> SetVpmAsync(Guid userId, bool isAdmin, Guid athleteId, SetAthleteVpmDto dto, CancellationToken ct = default);
+
+        Task<ResponseContract<MicroPlanDto>> PreviewAsync(Guid userId, bool isAdmin, Guid microcycleId, int? vpm, string? type, CancellationToken ct = default);
+        Task<ResponseContract<MicroPlanSaveResultDto>> SaveAsync(Guid userId, bool isAdmin, Guid microcycleId, MicroPlanSaveDto dto, CancellationToken ct = default);
+    }
+
+    /// <summary>
+    /// ES: Genera el microciclo (sesiones de lunes a sábado) a partir de la plantilla del tipo de
+    /// semana, el VPM del atleta y el momento del macrociclo (etapa, mesociclo, semana dentro del
+    /// mesociclo, competencias y descansos de esa semana).
+    /// </summary>
+    public sealed class MicroPlanService(ApplicationDbContext context, ILogger<MicroPlanService> logger) : IMicroPlanService
+    {
+        private const int MaxVpm = 5000;
+        private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+        // ══════════════════════════════════════════════════════════════
+        // PLANTILLAS
+        // ══════════════════════════════════════════════════════════════
+
+        public async Task<ResponseContract<List<MicroTemplateDto>>> GetTemplatesAsync(Guid coachId, CancellationToken ct = default)
+        {
+            var custom = await CustomTemplatesAsync(coachId, ct);
+            var list = TypeKeys.Select(k => custom.TryGetValue(k, out var c) ? c : Default(k)).ToList();
+            return ResponseContract<List<MicroTemplateDto>>.Ok(list, "Plantillas de microciclo");
+        }
+
+        public async Task<ResponseContract<MicroTemplateDto>> SaveTemplateAsync(Guid coachId, string typeKey, MicroTemplateDto dto, CancellationToken ct = default)
+        {
+            var key = Normalize(typeKey);
+            if (!TypeKeys.Contains(key))
+                return ResponseContract<MicroTemplateDto>.Invalid("Tipo de microciclo no válido.");
+
+            var error = Validate(dto);
+            if (error is not null)
+                return ResponseContract<MicroTemplateDto>.Invalid(error);
+
+            var clean = Clean(key, dto);
+            var row = await context.CoachMicroTemplates.FirstOrDefaultAsync(t => t.CoachId == coachId && t.TypeKey == key, ct);
+            if (row is null)
+            {
+                row = new CoachMicroTemplate { CoachId = coachId, TypeKey = key };
+                context.CoachMicroTemplates.Add(row);
+            }
+            row.Json = JsonSerializer.Serialize(clean, JsonOptions);
+            row.UpdatedAt = DateTime.UtcNow;
+            await context.SaveChangesAsync(ct);
+
+            clean.IsCustom = true;
+            return ResponseContract<MicroTemplateDto>.Ok(clean, "Plantilla guardada");
+        }
+
+        public async Task<ResponseContract<MicroTemplateDto>> ResetTemplateAsync(Guid coachId, string typeKey, CancellationToken ct = default)
+        {
+            var key = Normalize(typeKey);
+            var row = await context.CoachMicroTemplates.FirstOrDefaultAsync(t => t.CoachId == coachId && t.TypeKey == key, ct);
+            if (row is not null)
+            {
+                context.CoachMicroTemplates.Remove(row);
+                await context.SaveChangesAsync(ct);
+            }
+            return ResponseContract<MicroTemplateDto>.Ok(Default(key), "Se restauró la plantilla por defecto");
+        }
+
+        private async Task<Dictionary<string, MicroTemplateDto>> CustomTemplatesAsync(Guid coachId, CancellationToken ct)
+        {
+            var rows = await context.CoachMicroTemplates.AsNoTracking()
+                .Where(t => t.CoachId == coachId)
+                .Select(t => new { t.TypeKey, t.Json })
+                .ToListAsync(ct);
+            var map = new Dictionary<string, MicroTemplateDto>();
+            foreach (var r in rows)
+            {
+                try
+                {
+                    var t = JsonSerializer.Deserialize<MicroTemplateDto>(r.Json, JsonOptions);
+                    if (t is null || Validate(t) is not null) continue;
+                    t.TypeKey = r.TypeKey;
+                    t.IsCustom = true;
+                    map[r.TypeKey] = t;
+                }
+                catch (JsonException e)
+                {
+                    logger.LogWarning(e, "Plantilla de microciclo inválida ({Coach}, {Type})", coachId, r.TypeKey);
+                }
+            }
+            return map;
+        }
+
+        private static string? Validate(MicroTemplateDto dto)
+        {
+            if (dto.Days is null || dto.Days.Count == 0) return "La plantilla debe tener los días de la semana.";
+            foreach (var d in dto.Days)
+            {
+                if (!Days.Contains(Normalize(d.Day))) return $"Día no válido: {d.Day}.";
+                if (d.Percent < 0 || d.Percent > 1.2) return "El % de cada día debe estar entre 0 y 120.";
+                if (d.Components?.Any(c => c.Percent < 0) == true) return "Los % de los componentes no pueden ser negativos.";
+            }
+            if (dto.Components?.Any(c => c.Sections?.Any(s => s.Weight < 0) == true) == true)
+                return "Los pesos de los ejercicios no pueden ser negativos.";
+            return null;
+        }
+
+        /// <summary>ES: Completa días y componentes faltantes y normaliza los % de componentes a 1.0.</summary>
+        private static MicroTemplateDto Clean(string key, MicroTemplateDto dto)
+        {
+            var baseline = Default(key);
+            var days = Days.Select(dayKey =>
+            {
+                var d = dto.Days.FirstOrDefault(x => Normalize(x.Day) == dayKey)
+                        ?? baseline.Days.First(x => x.Day == dayKey);
+                var shares = ComponentKeys.Select(k => Math.Max(0, d.Components?.FirstOrDefault(c => c.Key == k)?.Percent ?? 0)).ToArray();
+                var sum = shares.Sum();
+                return new MicroTemplateDayDto
+                {
+                    Day = dayKey,
+                    Percent = Math.Round(Math.Clamp(d.Percent, 0, 1.2), 3),
+                    OwnDiagonal = d.OwnDiagonal,
+                    Components = ComponentKeys.Select((k, i) => new MicroShareDto
+                    {
+                        Key = k,
+                        Percent = sum > 0 ? Math.Round(shares[i] / sum, 4) : 0.25,
+                    }).ToList(),
+                };
+            }).ToList();
+
+            var components = ComponentKeys.Select(k =>
+            {
+                var c = dto.Components?.FirstOrDefault(x => x.Key == k) ?? baseline.Components.First(x => x.Key == k);
+                return new MicroTemplateComponentDto
+                {
+                    Key = k,
+                    Name = ComponentNames[k],
+                    Sections = (c.Sections?.Count > 0 ? c.Sections : baseline.Components.First(x => x.Key == k).Sections)
+                        .Where(s => !string.IsNullOrWhiteSpace(s.Name))
+                        .Select(s => new MicroSectionWeightDto
+                        {
+                            Code = (s.Code ?? "").Trim(),
+                            Name = s.Name.Trim(),
+                            Weight = Math.Max(0, s.Weight),
+                        }).ToList(),
+                };
+            }).ToList();
+
+            return new MicroTemplateDto
+            {
+                TypeKey = key,
+                Name = string.IsNullOrWhiteSpace(dto.Name) ? baseline.Name : dto.Name.Trim(),
+                Description = dto.Description ?? baseline.Description,
+                Days = days,
+                Components = components,
+            };
+        }
+
+        // ══════════════════════════════════════════════════════════════
+        // VPM
+        // ══════════════════════════════════════════════════════════════
+
+        public async Task<ResponseContract<AthleteVpmDto>> GetVpmAsync(Guid userId, bool isAdmin, Guid athleteId, CancellationToken ct = default)
+        {
+            if (userId != athleteId && !isAdmin && !await CanManageAthleteAsync(userId, athleteId, ct))
+                return ResponseContract<AthleteVpmDto>.Forbidden("No tienes acceso a este atleta.");
+            var list = await VpmForAsync(new[] { athleteId }, ct);
+            return list.Count == 0
+                ? ResponseContract<AthleteVpmDto>.NotFound("El atleta no existe.")
+                : ResponseContract<AthleteVpmDto>.Ok(list[0]);
+        }
+
+        public async Task<ResponseContract<List<AthleteVpmDto>>> GetTeamVpmAsync(Guid userId, bool isAdmin, Guid teamId, CancellationToken ct = default)
+        {
+            if (!isAdmin && !await IsCoachOfTeamAsync(userId, teamId, ct))
+                return ResponseContract<List<AthleteVpmDto>>.Forbidden("Solo el entrenador del equipo puede ver el VPM de sus atletas.");
+
+            var ids = await context.TeamsUsers.AsNoTracking()
+                .Where(tu => tu.TeamId == teamId && tu.Status && tu.User!.UserRoles!.Any(ur => ur.RolId == RoleIds.Athlete))
+                .Select(tu => tu.UserId)
+                .Distinct()
+                .ToListAsync(ct);
+            var list = await VpmForAsync(ids, ct);
+            return ResponseContract<List<AthleteVpmDto>>.Ok(list.OrderBy(a => a.AthleteName).ToList());
+        }
+
+        public async Task<ResponseContract<AthleteVpmDto>> SetVpmAsync(Guid userId, bool isAdmin, Guid athleteId, SetAthleteVpmDto dto, CancellationToken ct = default)
+        {
+            if (dto.BaseVpm < 50 || dto.BaseVpm > MaxVpm)
+                return ResponseContract<AthleteVpmDto>.Invalid($"El VPM debe estar entre 50 y {MaxVpm} lanzamientos.");
+            if (!isAdmin && !await CanManageAthleteAsync(userId, athleteId, ct))
+                return ResponseContract<AthleteVpmDto>.Forbidden("Solo el entrenador del atleta puede cambiar su VPM.");
+
+            var row = await context.AthleteVpms.FirstOrDefaultAsync(v => v.AthleteId == athleteId, ct);
+            if (row is null)
+            {
+                row = new AthleteVpm { AthleteId = athleteId };
+                context.AthleteVpms.Add(row);
+            }
+            row.BaseVpm = dto.BaseVpm;
+            row.UpdatedById = userId;
+            row.UpdatedAt = DateTime.UtcNow;
+            await context.SaveChangesAsync(ct);
+
+            var list = await VpmForAsync(new[] { athleteId }, ct);
+            return ResponseContract<AthleteVpmDto>.Ok(list.FirstOrDefault() ?? new AthleteVpmDto { AthleteId = athleteId, BaseVpm = dto.BaseVpm },
+                "VPM actualizado");
+        }
+
+        private async Task<List<AthleteVpmDto>> VpmForAsync(IReadOnlyCollection<Guid> athleteIds, CancellationToken ct)
+        {
+            var users = await context.Users.AsNoTracking()
+                .Where(u => athleteIds.Contains(u.UserId))
+                .Select(u => new { u.UserId, Name = ((u.FirstName ?? "") + " " + (u.LastName ?? "")).Trim(), u.Category })
+                .ToListAsync(ct);
+            var saved = await context.AthleteVpms.AsNoTracking()
+                .Where(v => athleteIds.Contains(v.AthleteId))
+                .ToDictionaryAsync(v => v.AthleteId, ct);
+
+            return users.Select(u =>
+            {
+                saved.TryGetValue(u.UserId, out var v);
+                return new AthleteVpmDto
+                {
+                    AthleteId = u.UserId,
+                    AthleteName = u.Name,
+                    Category = u.Category,
+                    BaseVpm = v?.BaseVpm ?? SuggestedVpm(u.Category),
+                    IsSuggested = v is null,
+                    Source = v is null
+                        ? $"Sugerido por categoría {(string.IsNullOrWhiteSpace(u.Category) ? "(sin categoría)" : u.Category!.ToUpperInvariant())}"
+                        : "Definido por el entrenador",
+                    UpdatedAt = v?.UpdatedAt,
+                };
+            }).ToList();
+        }
+
+        // ══════════════════════════════════════════════════════════════
+        // PLAN DEL MICROCICLO
+        // ══════════════════════════════════════════════════════════════
+
+        private sealed record MicroInfo(
+            Guid MicrocycleId, Guid MacrocycleId, int Number, DateTime StartDate, DateTime EndDate, string Type,
+            string? PeriodName, string? MesocycleName, bool HasPeak,
+            string MacroName, Guid AthleteId, string AthleteName, Guid CoachId, Guid TeamId);
+
+        private Task<MicroInfo?> LoadMicroAsync(Guid microcycleId, CancellationToken ct) =>
+            context.Microcycles.AsNoTracking()
+                .Where(m => m.MicrocycleId == microcycleId && m.Macrocycle != null)
+                .Select(m => new MicroInfo(
+                    m.MicrocycleId, m.MacrocycleId, m.Number, m.StartDate, m.EndDate, m.Type,
+                    m.PeriodName, m.MesocycleName, m.HasPeakPerformance,
+                    m.Macrocycle!.Name, m.Macrocycle.AthleteId, m.Macrocycle.AthleteName, m.Macrocycle.CoachId, m.Macrocycle.TeamId))
+                .FirstOrDefaultAsync(ct);
+
+        public async Task<ResponseContract<MicroPlanDto>> PreviewAsync(
+            Guid userId, bool isAdmin, Guid microcycleId, int? vpm, string? type, CancellationToken ct = default)
+        {
+            try
+            {
+                var micro = await LoadMicroAsync(microcycleId, ct);
+                if (micro is null)
+                    return ResponseContract<MicroPlanDto>.NotFound("El microciclo no existe.");
+                if (!isAdmin && !await CanManageMacroAsync(userId, micro, ct))
+                    return ResponseContract<MicroPlanDto>.Forbidden("Solo el entrenador del macrociclo puede planificar esta semana.");
+
+                var start = micro.StartDate.Date;
+                var end = micro.EndDate.Date;
+
+                // ── Dónde estamos en el macrociclo ──
+                var microStarts = await context.Microcycles.AsNoTracking()
+                    .Where(m => m.MacrocycleId == micro.MacrocycleId)
+                    .Select(m => m.StartDate)
+                    .ToListAsync(ct);
+                var meso = await context.Mesocycles.AsNoTracking()
+                    .Where(m => m.MacrocycleId == micro.MacrocycleId && m.StartDate <= micro.StartDate && m.EndDate >= micro.StartDate)
+                    .OrderBy(m => m.StartDate)
+                    .Select(m => new { m.Name, m.Type, m.StartDate, m.EndDate })
+                    .FirstOrDefaultAsync(ct);
+                var period = await context.MacrocyclePeriods.AsNoTracking()
+                    .Where(p => p.MacrocycleId == micro.MacrocycleId && p.StartDate <= micro.StartDate && p.EndDate >= micro.StartDate)
+                    .OrderBy(p => p.StartDate)
+                    .Select(p => new { p.Name, p.Type })
+                    .FirstOrDefaultAsync(ct);
+                var events = await context.MacrocycleEvents.AsNoTracking()
+                    .Where(e => e.MacrocycleId == micro.MacrocycleId && e.EndDate >= micro.StartDate.Date && e.StartDate <= micro.EndDate.Date.AddDays(1))
+                    .OrderBy(e => e.StartDate)
+                    .Select(e => new MicroPlanEventDto { Name = e.Name, Type = e.Type, StartDate = e.StartDate, EndDate = e.EndDate })
+                    .ToListAsync(ct);
+                var nextCompetition = await context.MacrocycleEvents.AsNoTracking()
+                    .Where(e => e.MacrocycleId == micro.MacrocycleId && e.Type == "competencia" && e.StartDate > micro.EndDate)
+                    .OrderBy(e => e.StartDate)
+                    .Select(e => new { e.Name, e.StartDate })
+                    .FirstOrDefaultAsync(ct);
+
+                var mesoWeeks = meso is null ? 0 : microStarts.Count(s => s.Date >= meso.StartDate.Date && s.Date <= meso.EndDate.Date);
+                var weekInMeso = meso is null ? 0 : microStarts.Count(s => s.Date >= meso.StartDate.Date && s.Date <= start);
+
+                // ── VPM ──
+                var vpmInfo = (await VpmForAsync(new[] { micro.AthleteId }, ct)).FirstOrDefault();
+                var baseVpm = vpmInfo?.BaseVpm ?? SuggestedVpm(null);
+                var (stageFactor, stageLabel) = StageFactor(meso?.Type, period?.Type);
+                var progression = ProgressionFactor(meso?.Type, weekInMeso, mesoWeeks);
+                var finalVpm = vpm is > 0 and <= MaxVpm
+                    ? vpm.Value
+                    : (int)(Math.Round(baseVpm * stageFactor * progression / 10.0) * 10);
+
+                // ── Plantilla ──
+                var typeKey = Normalize(string.IsNullOrWhiteSpace(type) ? micro.Type : type);
+                if (!TypeKeys.Contains(typeKey)) typeKey = "ordinario";
+                var custom = await CustomTemplatesAsync(micro.CoachId, ct);
+                if (userId != micro.CoachId)
+                {
+                    // Si planifica otro entrenador del equipo, se usan sus plantillas.
+                    foreach (var kv in await CustomTemplatesAsync(userId, ct)) custom[kv.Key] = kv.Value;
+                }
+                var template = custom.TryGetValue(typeKey, out var c) ? c : Default(typeKey);
+                var (tilt, focus) = MesocycleFocus(meso?.Type);
+
+                // ── Notas de contexto ──
+                var notes = new List<string>();
+                if (micro.HasPeak) notes.Add("Semana de pico de rendimiento: cuida el volumen y prioriza la calidad.");
+                if (meso is not null && mesoWeeks > 0) notes.Add($"Semana {weekInMeso} de {mesoWeeks} del {meso.Name}.");
+                if (progression < 1) notes.Add($"Carga progresiva: esta semana se trabaja al {progression:P0} del VPM de la etapa.");
+                if (nextCompetition is not null)
+                {
+                    var weeks = Math.Max(1, (int)Math.Ceiling((nextCompetition.StartDate.Date - end).TotalDays / 7.0));
+                    notes.Add($"Próxima competencia: {nextCompetition.Name} en {weeks} {(weeks == 1 ? "semana" : "semanas")}.");
+                }
+                if (events.Any(e => Normalize(e.Type) == "evaluacion"))
+                    notes.Add("Hay una evaluación esta semana: programa las pruebas en un día de volumen moderado.");
+                if (vpmInfo?.IsSuggested == true)
+                    notes.Add("El VPM del atleta es el sugerido por categoría; ajústalo en su perfil para personalizar la carga.");
+
+                // ── Días ──
+                var days = new List<MicroPlanDayDto>();
+                for (var i = 0; i < Days.Length; i++)
+                {
+                    var dayKey = Days[i];
+                    var date = start.AddDays(i);
+                    var td = template.Days.FirstOrDefault(d => Normalize(d.Day) == dayKey)
+                             ?? Default(typeKey).Days[i];
+                    var percent = td.Percent;
+                    string? note = null;
+                    var blocked = false;
+
+                    bool On(DateTime d, string evType) => events.Any(e =>
+                        Normalize(e.Type) == evType && e.StartDate.Date <= d && e.EndDate.Date >= d);
+
+                    if (On(date, "competencia"))
+                    {
+                        var name = events.First(e => Normalize(e.Type) == "competencia" && e.StartDate.Date <= date && e.EndDate.Date >= date).Name;
+                        percent = 0;
+                        blocked = true;
+                        note = $"Competencia: {name}";
+                    }
+                    else if (On(date, "descanso"))
+                    {
+                        percent = 0;
+                        blocked = true;
+                        note = "Descanso programado";
+                    }
+                    else if (On(date.AddDays(1), "competencia") && percent > 0.3)
+                    {
+                        percent = 0.3;
+                        note = "Día previo a competencia: solo activación (30 % del VPM)";
+                    }
+                    else if (On(date, "evaluacion"))
+                    {
+                        note = "Día de evaluación";
+                    }
+
+                    days.Add(BuildDay(dayKey, date, percent, td, template, tilt, finalVpm, blocked, note));
+                }
+
+                // ── Sesiones existentes ──
+                var existing = await context.TrainingSessions.AsNoTracking()
+                    .Where(s => s.MicrocycleId == microcycleId)
+                    .Select(s => new MicroPlanExistingDto
+                    {
+                        TrainingSessionId = s.TrainingSessionId,
+                        Day = s.DayOfWeek,
+                        Status = s.Status,
+                        Throws = (int)(s.TotalThrowsBase * s.ThrowPercentage / 100),
+                    })
+                    .ToListAsync(ct);
+
+                var plan = new MicroPlanDto
+                {
+                    MicrocycleId = micro.MicrocycleId,
+                    MacrocycleId = micro.MacrocycleId,
+                    MacrocycleName = micro.MacroName,
+                    AthleteId = micro.AthleteId,
+                    AthleteName = micro.AthleteName,
+                    Context = new MicroPlanContextDto
+                    {
+                        WeekNumber = micro.Number,
+                        TotalWeeks = microStarts.Count,
+                        StartDate = micro.StartDate,
+                        EndDate = micro.EndDate,
+                        MicrocycleType = micro.Type,
+                        PeriodName = period?.Name ?? micro.PeriodName,
+                        PeriodType = period?.Type,
+                        MesocycleName = meso?.Name ?? micro.MesocycleName,
+                        MesocycleType = meso?.Type,
+                        WeekInMesocycle = weekInMeso,
+                        MesocycleWeeks = mesoWeeks,
+                        HasPeakPerformance = micro.HasPeak,
+                        Focus = focus,
+                        Notes = notes,
+                        Events = events,
+                    },
+                    Vpm = new MicroPlanVpmDto
+                    {
+                        Base = baseVpm,
+                        BaseIsSuggested = vpmInfo?.IsSuggested ?? true,
+                        BaseSource = vpmInfo?.Source ?? "Sugerido",
+                        StageFactor = stageFactor,
+                        StageLabel = stageLabel,
+                        ProgressionFactor = progression,
+                        Final = finalVpm,
+                        IsOverride = vpm is > 0 and <= MaxVpm,
+                    },
+                    TemplateKey = typeKey,
+                    TemplateName = template.Name,
+                    TemplateIsCustom = template.IsCustom,
+                    Days = days,
+                    WeekThrows = days.Sum(d => d.Throws),
+                    Existing = existing,
+                };
+                return ResponseContract<MicroPlanDto>.Ok(plan, "Plan del microciclo");
+            }
+            catch (Exception e)
+            {
+                logger.LogError(e, "Error al generar el plan del microciclo {Micro}", microcycleId);
+                return ResponseContract<MicroPlanDto>.Fail("No se pudo generar el plan de la semana.");
+            }
+        }
+
+        private static MicroPlanDayDto BuildDay(
+            string dayKey, DateTime date, double percent, MicroTemplateDayDto td, MicroTemplateDto template,
+            double[] tilt, int vpm, bool blocked, string? note)
+        {
+            var throws = (int)Math.Round(vpm * percent, MidpointRounding.AwayFromZero);
+
+            var shares = ComponentKeys.Select((k, i) =>
+                Math.Max(0, td.Components.FirstOrDefault(c => c.Key == k)?.Percent ?? 0) * tilt[i]).ToArray();
+            var sum = shares.Sum();
+            var percents = shares.Select(s => sum > 0 ? s / sum : 0).ToArray();
+            var componentThrows = Distribute(throws, percents);
+
+            var components = ComponentKeys.Select((k, i) =>
+            {
+                var def = template.Components.FirstOrDefault(c => c.Key == k) ?? Default("ordinario").Components.First(c => c.Key == k);
+                var sectionThrows = Distribute(componentThrows[i], def.Sections.Select(s => s.Weight).ToArray());
+                return new MicroPlanComponentDto
+                {
+                    Key = k,
+                    Name = ComponentNames[k],
+                    Percent = Math.Round(percents[i], 4),
+                    Throws = componentThrows[i],
+                    Sections = def.Sections.Select((s, j) => new MicroPlanSectionDto
+                    {
+                        Code = s.Code,
+                        Name = s.Name,
+                        Throws = sectionThrows[j],
+                        Weight = s.Weight,
+                        // La propulsión es técnica individual: siempre en diagonal propia.
+                        OwnDiagonal = k == Propulsion || td.OwnDiagonal,
+                    }).ToList(),
+                };
+            }).ToList();
+
+            return new MicroPlanDayDto
+            {
+                Day = dayKey,
+                Label = DayLabels[dayKey],
+                Date = date,
+                Percent = Math.Round(percent, 3),
+                Throws = throws,
+                Duration = EstimatedDuration(throws),
+                OwnDiagonal = td.OwnDiagonal,
+                Blocked = blocked,
+                Note = note,
+                Components = components,
+            };
+        }
+
+        public async Task<ResponseContract<MicroPlanSaveResultDto>> SaveAsync(
+            Guid userId, bool isAdmin, Guid microcycleId, MicroPlanSaveDto dto, CancellationToken ct = default)
+        {
+            try
+            {
+                if (dto.Vpm <= 0 || dto.Vpm > MaxVpm)
+                    return ResponseContract<MicroPlanSaveResultDto>.Invalid($"El VPM debe estar entre 1 y {MaxVpm}.");
+                if (dto.Days.Count == 0)
+                    return ResponseContract<MicroPlanSaveResultDto>.Invalid("El plan no tiene días.");
+
+                var micro = await LoadMicroAsync(microcycleId, ct);
+                if (micro is null)
+                    return ResponseContract<MicroPlanSaveResultDto>.NotFound("El microciclo no existe.");
+                if (!isAdmin && !await CanManageMacroAsync(userId, micro, ct))
+                    return ResponseContract<MicroPlanSaveResultDto>.Forbidden("Solo el entrenador del macrociclo puede planificar esta semana.");
+
+                var existing = await context.TrainingSessions
+                    .Include(s => s.Parts).ThenInclude(p => p.Sections)
+                    .Where(s => s.MicrocycleId == microcycleId)
+                    .ToListAsync(ct);
+
+                var result = new MicroPlanSaveResultDto();
+                var created = new List<TrainingSession>();
+
+                foreach (var day in dto.Days)
+                {
+                    var dayKey = Normalize(day.Day);
+                    if (!Days.Contains(dayKey) && dayKey != "domingo") continue;
+                    var label = DayLabels.GetValueOrDefault(dayKey, "Domingo");
+
+                    var sections = day.Components.SelectMany(c => c.Sections).Where(s => s.Throws > 0).ToList();
+                    var total = sections.Sum(s => s.Throws);
+                    if (total <= 0) continue;
+
+                    var sameDay = existing.Where(s => Normalize(s.DayOfWeek) == dayKey).ToList();
+                    if (sameDay.Any(s => Normalize(s.Status) != "programada"))
+                    {
+                        result.Skipped.Add($"{label}: ya tiene una sesión iniciada o terminada.");
+                        continue;
+                    }
+                    if (sameDay.Count > 0 && !dto.ReplaceExisting)
+                    {
+                        result.Skipped.Add($"{label}: ya tiene una sesión programada.");
+                        continue;
+                    }
+                    foreach (var old in sameDay)
+                    {
+                        foreach (var part in old.Parts) context.RemoveRange(part.Sections);
+                        context.RemoveRange(old.Parts);
+                        context.TrainingSessions.Remove(old);
+                        result.Replaced++;
+                    }
+
+                    // % del VPM según los lanzamientos realmente asignados (pueden haberse editado).
+                    var percent = Math.Round(total * 100.0 / dto.Vpm, 2);
+                    var session = new TrainingSession
+                    {
+                        TrainingSessionId = Guid.NewGuid(),
+                        MicrocycleId = microcycleId,
+                        DayOfWeek = dayKey,
+                        Duration = day.Duration > 0 ? day.Duration : EstimatedDuration(total),
+                        Status = "programada",
+                        ThrowPercentage = Math.Clamp(percent, 0, 100),
+                        TotalThrowsBase = percent > 100 ? total : dto.Vpm,
+                        CreatedAt = DateTime.Now,
+                    };
+
+                    var order = 1;
+                    foreach (var comp in day.Components)
+                    {
+                        var compSections = comp.Sections.Where(s => s.Throws > 0).ToList();
+                        if (compSections.Count == 0) continue;
+                        var key = Normalize(comp.Key);
+                        var part = new SessionPart
+                        {
+                            SessionPartId = Guid.NewGuid(),
+                            Name = ComponentNames.GetValueOrDefault(key, string.IsNullOrWhiteSpace(comp.Name) ? comp.Key : comp.Name),
+                            Order = order++,
+                            CreatedAt = DateTime.Now,
+                        };
+                        foreach (var s in compSections)
+                        {
+                            part.Sections.Add(new SessionSection
+                            {
+                                SessionSectionId = Guid.NewGuid(),
+                                Name = string.IsNullOrWhiteSpace(s.Code) ? s.Name : $"{s.Code} · {s.Name}",
+                                NumberOfThrows = s.Throws,
+                                Status = "pendiente",
+                                IsOwnDiagonal = key == Propulsion || s.OwnDiagonal,
+                                Observation = key == Propulsion ? null : (s.OwnDiagonal ? "Diagonal propia" : "Con oponente a 3 m"),
+                                CreatedAt = DateTime.Now,
+                            });
+                        }
+                        session.Parts.Add(part);
+                    }
+
+                    context.TrainingSessions.Add(session);
+                    created.Add(session);
+                }
+
+                await context.SaveChangesAsync(ct);
+                result.Created = created.Count;
+                result.SessionIds = created.Select(s => s.TrainingSessionId).ToList();
+
+                var message = result.Created == 0
+                    ? "No se creó ninguna sesión."
+                    : $"Se {(result.Created == 1 ? "creó 1 sesión" : $"crearon {result.Created} sesiones")} para la semana {micro.Number}.";
+                return ResponseContract<MicroPlanSaveResultDto>.Ok(result, message);
+            }
+            catch (Exception e)
+            {
+                logger.LogError(e, "Error al guardar el plan del microciclo {Micro}", microcycleId);
+                return ResponseContract<MicroPlanSaveResultDto>.Fail("No se pudieron crear las sesiones de la semana.");
+            }
+        }
+
+        // ══════════════════════════════════════════════════════════════
+        // PERMISOS
+        // ══════════════════════════════════════════════════════════════
+
+        private async Task<bool> CanManageMacroAsync(Guid userId, MicroInfo micro, CancellationToken ct) =>
+            micro.CoachId == userId || await IsCoachOfTeamAsync(userId, micro.TeamId, ct);
+
+        private Task<bool> IsCoachOfTeamAsync(Guid userId, Guid teamId, CancellationToken ct) =>
+            context.Teams.AnyAsync(t => t.TeamId == teamId &&
+                (t.CoachId == userId ||
+                 context.TeamsUsers.Any(c => c.TeamId == teamId && c.UserId == userId && c.Status &&
+                                             c.User!.UserRoles!.Any(ur => ur.RolId == RoleIds.Coach))), ct);
+
+        /// <summary>ES: Entrenador de algún equipo del atleta o de alguno de sus macrociclos.</summary>
+        private async Task<bool> CanManageAthleteAsync(Guid userId, Guid athleteId, CancellationToken ct)
+        {
+            if (await context.Macrocycles.AnyAsync(m => m.AthleteId == athleteId && m.CoachId == userId, ct))
+                return true;
+            var teamIds = await context.TeamsUsers.AsNoTracking()
+                .Where(tu => tu.UserId == athleteId && tu.Status)
+                .Select(tu => tu.TeamId)
+                .ToListAsync(ct);
+            foreach (var teamId in teamIds)
+                if (await IsCoachOfTeamAsync(userId, teamId, ct))
+                    return true;
+            return false;
+        }
+    }
+}

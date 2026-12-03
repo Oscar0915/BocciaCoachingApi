@@ -1,0 +1,75 @@
+using BocciaCoaching.Infrastructure.Api;
+using BocciaCoaching.Infrastructure.Auth;
+using BocciaCoaching.Models.DTO.General;
+using BocciaCoaching.Models.DTO.Planning;
+using BocciaCoaching.Services.Planning;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace BocciaCoaching.Controllers.V1
+{
+    /// <summary>
+    /// ES: Planificación del microciclo: plantillas por tipo de semana, VPM de cada atleta y
+    /// generación de las sesiones de la semana según el momento del macrociclo.
+    /// </summary>
+    [Route("api/v1")]
+    [Tags("Planificación")]
+    [Authorize]
+    public sealed class MicroPlanController(IMicroPlanService service) : ApiControllerBase
+    {
+        private bool IsAdmin => User.IsInRole(AuthRoles.Admin);
+
+        /// <summary>
+        /// Plan sugerido de la semana (sin guardar). <c>vpm</c> reemplaza el VPM calculado y
+        /// <c>type</c> usa la plantilla de otro tipo de microciclo.
+        /// </summary>
+        [HttpGet("microcycles/{microcycleId:guid}/plan")]
+        public async Task<ActionResult<ResponseContract<MicroPlanDto>>> Preview(
+            Guid microcycleId, [FromQuery] int? vpm, [FromQuery] string? type, CancellationToken ct)
+            => FromResult(await service.PreviewAsync(User.GetUserId(), IsAdmin, microcycleId, vpm, type, ct));
+
+        /// <summary>Crea las sesiones de la semana con el plan (posiblemente editado).</summary>
+        [HttpPost("microcycles/{microcycleId:guid}/plan")]
+        [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]
+        public async Task<ActionResult<ResponseContract<MicroPlanSaveResultDto>>> Save(
+            Guid microcycleId, MicroPlanSaveDto dto, CancellationToken ct)
+            => FromResult(await service.SaveAsync(User.GetUserId(), IsAdmin, microcycleId, dto, ct));
+
+        /// <summary>Plantillas del entrenador (las suyas o las de por defecto) para cada tipo de semana.</summary>
+        [HttpGet("micro-templates")]
+        [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]
+        public async Task<ActionResult<ResponseContract<List<MicroTemplateDto>>>> GetTemplates(CancellationToken ct)
+            => FromResult(await service.GetTemplatesAsync(User.GetUserId(), ct));
+
+        /// <summary>Guarda la plantilla propia del entrenador para un tipo de semana.</summary>
+        [HttpPut("micro-templates/{typeKey}")]
+        [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]
+        public async Task<ActionResult<ResponseContract<MicroTemplateDto>>> SaveTemplate(
+            string typeKey, MicroTemplateDto dto, CancellationToken ct)
+            => FromResult(await service.SaveTemplateAsync(User.GetUserId(), typeKey, dto, ct));
+
+        /// <summary>Vuelve a la plantilla por defecto.</summary>
+        [HttpDelete("micro-templates/{typeKey}")]
+        [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]
+        public async Task<ActionResult<ResponseContract<MicroTemplateDto>>> ResetTemplate(string typeKey, CancellationToken ct)
+            => FromResult(await service.ResetTemplateAsync(User.GetUserId(), typeKey, ct));
+
+        /// <summary>VPM base del atleta (o el sugerido por su categoría).</summary>
+        [HttpGet("athletes/{athleteId:guid}/vpm")]
+        public async Task<ActionResult<ResponseContract<AthleteVpmDto>>> GetVpm(Guid athleteId, CancellationToken ct)
+            => FromResult(await service.GetVpmAsync(User.GetUserId(), IsAdmin, athleteId, ct));
+
+        /// <summary>Define el VPM base del atleta (lanzamientos de una sesión al 100 %).</summary>
+        [HttpPut("athletes/{athleteId:guid}/vpm")]
+        [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]
+        public async Task<ActionResult<ResponseContract<AthleteVpmDto>>> SetVpm(
+            Guid athleteId, SetAthleteVpmDto dto, CancellationToken ct)
+            => FromResult(await service.SetVpmAsync(User.GetUserId(), IsAdmin, athleteId, dto, ct));
+
+        /// <summary>VPM de todos los atletas de un equipo.</summary>
+        [HttpGet("teams/{teamId:guid}/vpm")]
+        [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]
+        public async Task<ActionResult<ResponseContract<List<AthleteVpmDto>>>> GetTeamVpm(Guid teamId, CancellationToken ct)
+            => FromResult(await service.GetTeamVpmAsync(User.GetUserId(), IsAdmin, teamId, ct));
+    }
+}
