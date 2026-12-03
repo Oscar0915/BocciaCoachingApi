@@ -2,6 +2,7 @@ using System.Net;
 using BocciaCoaching.Data;
 using BocciaCoaching.Models.DTO.Email;
 using BocciaCoaching.Models.Entities;
+using BocciaCoaching.Services.Email;
 using BocciaCoaching.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -123,7 +124,7 @@ namespace BocciaCoaching.Services.BackOffice
             $"Respuesta a tu radicado {pqrs.FilingNumber}",
             $"Hola {E(name)},",
             $"Respondimos tu {Label(pqrs.Type).ToLowerInvariant()} <b>{pqrs.FilingNumber}</b> (\"{E(pqrs.Subject)}\"):",
-            $"<blockquote style=\"border-left:3px solid #ccc;padding-left:10px;color:#333\">{E(pqrs.Response)}</blockquote>",
+            EmailTemplate.Box(E(pqrs.Response)),
             "Si la respuesta no resuelve tu solicitud, puedes reabrirla desde la app.");
 
         public Task PqrsStatusChangedAsync(Pqrs pqrs, string? email, string? name) => SendAsync(email, name,
@@ -146,7 +147,7 @@ namespace BocciaCoaching.Services.BackOffice
             $"Respuesta en tu ticket {ticket.TicketNumber}",
             $"Hola {E(name)},",
             $"El equipo de soporte respondió tu ticket <b>{ticket.TicketNumber}</b>:",
-            $"<blockquote style=\"border-left:3px solid #ccc;padding-left:10px;color:#333\">{E(message)}</blockquote>");
+            EmailTemplate.Box(E(message)));
 
         public Task TicketStatusChangedAsync(SupportTicket ticket, string? email, string? name) => SendAsync(email, name,
             $"Tu ticket {ticket.TicketNumber} cambió de estado",
@@ -185,9 +186,9 @@ namespace BocciaCoaching.Services.BackOffice
             if (string.IsNullOrWhiteSpace(email))
                 return;
 
-            var html = "<div style=\"font-family:Arial,sans-serif;font-size:14px;color:#222\">" +
-                       string.Concat(paragraphs.Select(p => p.StartsWith("<blockquote") ? p : $"<p>{p}</p>")) +
-                       "<p style=\"color:#888;font-size:12px\">BocciaCoaching — este es un mensaje automático.</p></div>";
+            // Plantilla de marca: los bloques ya armados (recuadros) van tal cual; el resto, como párrafos.
+            var html = EmailTemplate.Render(subject,
+                paragraphs.Select(p => p.TrimStart().StartsWith("<table", StringComparison.Ordinal) ? p : EmailTemplate.Paragraph(p)));
 
             try
             {
@@ -197,7 +198,7 @@ namespace BocciaCoaching.Services.BackOffice
                     ToName = name ?? string.Empty,
                     Subject = subject,
                     HtmlBody = html,
-                    PlainTextBody = WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(html, "<[^>]+>", " ")),
+                    PlainTextBody = EmailTemplate.ToPlainText(html),
                     IsHtml = true
                 });
                 if (!sent)

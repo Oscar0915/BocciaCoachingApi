@@ -29,7 +29,7 @@ namespace BocciaCoaching.Services.Features
 
         public async Task<ResponseContract<MyFeaturesDto>> GetForUserAsync(Guid userId, IEnumerable<string> roles, CancellationToken cancellationToken)
         {
-            var plan = await ResolvePlanAsync(userId);
+            var (plan, subscription) = await ResolveAsync(userId);
             var planFeatures = PlanFeatures.Parse(plan?.Features);
             var activePlans = (await subscriptions.GetAllSubscriptionTypesAsync())
                 .Select(p => (Plan: p, Features: PlanFeatures.Parse(p.Features)))
@@ -65,6 +65,8 @@ namespace BocciaCoaching.Services.Features
             return ResponseContract<MyFeaturesDto>.Ok(new MyFeaturesDto
             {
                 Plan = plan is null ? null : ToPlanDto(plan),
+                PlanEndDate = subscription is null ? null : (subscription.IsTrial ? subscription.TrialEndDate ?? subscription.EndDate : subscription.EndDate),
+                PlanIsTrial = subscription?.IsTrial ?? false,
                 PlanConfigured = planFeatures.IsConfigured,
                 Features = features,
             }, "Funcionalidades del usuario");
@@ -73,11 +75,12 @@ namespace BocciaCoaching.Services.Features
         public async Task<bool> IsEnabledAsync(Guid userId, string featureKey, CancellationToken cancellationToken)
         {
             if (!FeatureCatalog.Exists(featureKey)) return false;
-            var plan = await ResolvePlanAsync(userId);
+            var (plan, _) = await ResolveAsync(userId);
             return plan is null || PlanFeatures.Parse(plan.Features).IsEnabled(featureKey);
         }
 
-        private async Task<SubscriptionType?> ResolvePlanAsync(Guid userId)
+        /// <summary>ES: Plan que se aplica y la suscripción vigente que lo da (null si es el plan por defecto sin suscripción).</summary>
+        private async Task<(SubscriptionType? Plan, Subscription? Subscription)> ResolveAsync(Guid userId)
         {
             var subscription = await subscriptions.GetActiveByUserIdAsync(userId);
             var now = DateTime.UtcNow;
@@ -86,8 +89,8 @@ namespace BocciaCoaching.Services.Features
                         && !(subscription.IsTrial && subscription.TrialEndDate is not null && subscription.TrialEndDate < now);
 
             return valid
-                ? subscription!.SubscriptionType
-                : await subscriptions.GetDefaultSubscriptionTypeAsync();
+                ? (subscription!.SubscriptionType, subscription)
+                : (await subscriptions.GetDefaultSubscriptionTypeAsync(), null);
         }
 
         private static FeatureDto ToDto(FeatureDefinition f) => new()

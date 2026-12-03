@@ -15,6 +15,11 @@ namespace BocciaCoaching.Models.Configuration
         public string ApiBaseUrl { get; set; } = "https://api.mail.hostinger.com";
         public string ApiToken { get; set; } = string.Empty;
         public string MailboxId { get; set; } = string.Empty;
+
+        // Plantilla de marca de los correos (Services/Email/EmailTemplate.cs).
+        // Logo público (PNG; los clientes de correo no muestran SVG). Por defecto se sirve desde wwwroot/email de la API.
+        public string LogoUrl { get; set; } = "https://bocciacoachingapi.onrender.com/email/boccia-logo-crema.png";
+        public string WebsiteUrl { get; set; } = "https://bocciacoaching.com";
     }
 }
 

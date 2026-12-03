@@ -1,4 +1,5 @@
-﻿﻿﻿﻿using BocciaCoaching.Data;
+﻿﻿﻿﻿using BocciaCoaching.Repositories.Subscriptions;
+using BocciaCoaching.Data;
 using BocciaCoaching.Models.DTO.Auth;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.DTO.User;
@@ -45,6 +46,8 @@ namespace BocciaCoaching.Repositories
                 };
 
                 await context.UserRoles.AddAsync(athlete);
+                // Todo usuario nuevo empieza con el plan por defecto (Free).
+                await DefaultPlanAssigner.AttachAsync(context, user);
                 await context.SaveChangesAsync();
 
                 return ResponseContract<bool>.Ok(true, "Usuario creado exitosamente");
@@ -235,6 +238,8 @@ namespace BocciaCoaching.Repositories
                 };
 
                 await context.UserRoles.AddAsync(athlete);
+                // Todo usuario nuevo empieza con el plan por defecto (Free).
+                await DefaultPlanAssigner.AttachAsync(context, user);
                 await context.SaveChangesAsync();
 
                 return ResponseContract<Guid>.Ok(user.UserId, "Atleta registrado exitosamente");

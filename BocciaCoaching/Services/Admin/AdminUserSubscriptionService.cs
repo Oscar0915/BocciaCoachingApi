@@ -99,6 +99,10 @@ namespace BocciaCoaching.Services.Admin
                 return ResponseContract<AdminUserSubscriptionDto>.Conflict(
                     "Es una suscripción pagada con Stripe: cancélala desde Stripe para no seguir cobrando.");
 
+            var defaultPlan = await subscriptions.GetDefaultSubscriptionTypeAsync();
+            if (defaultPlan is not null && current.SubscriptionTypeId == defaultPlan.SubscriptionTypeId)
+                return ResponseContract<AdminUserSubscriptionDto>.Conflict($"El usuario ya tiene el plan por defecto ({defaultPlan.Name}).");
+
             var now = DateTime.UtcNow;
             current.Status = CanceledStatus;
             current.CanceledAt = now;
@@ -106,7 +110,21 @@ namespace BocciaCoaching.Services.Admin
             current.Notes = AppendNote(current.Notes, $"Retirada desde el back office ({actorId}).");
             await subscriptions.UpdateAsync(current);
 
-            var defaultPlan = await subscriptions.GetDefaultSubscriptionTypeAsync();
+            // Todo usuario queda con una suscripción activa: vuelve al plan por defecto (Free).
+            if (defaultPlan is not null)
+            {
+                await subscriptions.AddAsync(new Subscription
+                {
+                    UserId = userId,
+                    SubscriptionTypeId = defaultPlan.SubscriptionTypeId,
+                    Status = ActiveStatus,
+                    StartDate = now,
+                    Currency = "USD",
+                    Notes = $"Plan por defecto tras retirar {current.SubscriptionType?.Name} desde el back office ({actorId}).",
+                    CreatedAt = now
+                });
+            }
+
             await notifier.PlanRemovedAsync(user.Email, user.FirstName, defaultPlan?.Name);
             return ResponseContract<AdminUserSubscriptionDto>.Ok(await BuildAsync(userId), "Plan retirado");
         }
@@ -120,15 +138,16 @@ namespace BocciaCoaching.Services.Admin
             var history = all.Select(s => ToItem(s, now)).ToList();
             var current = history.FirstOrDefault(s => s.Status == ActiveStatus);
 
+            var defaultPlan = await subscriptions.GetDefaultSubscriptionTypeAsync();
             var dto = new AdminUserSubscriptionDto { Current = current, History = history };
             if (current is { IsExpired: false })
             {
                 dto.EffectivePlanId = current.SubscriptionTypeId;
                 dto.EffectivePlanName = current.PlanName;
+                dto.UsingDefaultPlan = defaultPlan is not null && current.SubscriptionTypeId == defaultPlan.SubscriptionTypeId;
             }
             else
             {
-                var defaultPlan = await subscriptions.GetDefaultSubscriptionTypeAsync();
                 dto.EffectivePlanId = defaultPlan?.SubscriptionTypeId;
                 dto.EffectivePlanName = defaultPlan?.Name;
                 dto.UsingDefaultPlan = true;

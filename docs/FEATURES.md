@@ -58,7 +58,13 @@ Se usa la columna que ya existía, `SubscriptionType.Features` (`longtext`), as�
 2. Si no tiene, el plan marcado como **por defecto** (Free).
 3. Si no hay ningún plan, todo queda habilitado.
 
-> **Nota:** un deportista sin suscripción propia queda con el plan por defecto, y lo mismo pasa con el entrenador. Si prefieres que el deportista herede el plan de su entrenador, eso se ajusta en `FeatureAccessService.ResolvePlanAsync`.
+> **Nota:** un deportista sin suscripción propia queda con el plan por defecto, y lo mismo pasa con el entrenador. Si prefieres que el deportista herede el plan de su entrenador, eso se ajusta en `FeatureAccessService.ResolveAsync`.
+
+### Plan por defecto al registrarse
+
+Todo usuario nuevo recibe una suscripción activa al plan por defecto (Free), sin vencimiento. Aplica al registro con correo, con Google, al atleta que crea un entrenador y al usuario que crea un administrador (`Repositories/Subscriptions/DefaultPlanAssigner.cs`).
+
+Para los usuarios que ya existen, ejecuta `default_plan_backfill.sql`. Se puede correr varias veces.
 
 ## 4. API
 

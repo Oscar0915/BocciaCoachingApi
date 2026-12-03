@@ -6,6 +6,7 @@ using BocciaCoaching.Models.DTO.Email;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.Entities;
 using BocciaCoaching.Repositories;
+using BocciaCoaching.Services.Email;
 using BocciaCoaching.Services.Interfaces;
 using MailKit.Net.Smtp;
 using Microsoft.Extensions.Caching.Memory;
@@ -37,12 +38,9 @@ namespace BocciaCoaching.Services
                 var message = new MimeMessage();
                 message.From.Add(new MailboxAddress(_emailSettings.FromName, _emailSettings.FromEmail));
                 message.To.Add(new MailboxAddress("", emailParametersDto.ToEmail));
-                message.Subject = "Código de verificación";
-
-                message.Body = new TextPart("plain")
-                {
-                    Text = $"Tu código de verificación es: {emailParametersDto.Code}\nEste código expira en 5 minutos."
-                };
+                var content = EmailTemplates.SecurityCode(emailParametersDto);
+                message.Subject = content.Subject;
+                message.Body = new BodyBuilder { HtmlBody = content.Html, TextBody = content.Text }.ToMessageBody();
 
                 await SendEmailAsync(message);
 
@@ -110,44 +108,9 @@ namespace BocciaCoaching.Services
                 var message = new MimeMessage();
                 message.From.Add(new MailboxAddress(_emailSettings.FromName, _emailSettings.FromEmail));
                 message.To.Add(new MailboxAddress(invitation.AthleteName, invitation.ToEmail));
-                message.Subject = $"Invitación al equipo {invitation.TeamName}";
-
-                var htmlBody = $@"
-                    <html>
-                    <body>
-                        <h2>¡Has sido invitado a un equipo!</h2>
-                        <p>Hola <strong>{invitation.AthleteName}</strong>,</p>
-                        <p>El entrenador <strong>{invitation.CoachName}</strong> te ha invitado a unirte al equipo <strong>{invitation.TeamName}</strong>.</p>
-                        <p>Para aceptar la invitación, haz clic en el siguiente enlace:</p>
-                        <p><a href=""{invitation.InvitationLink}"" style=""background-color: #4CAF50; color: white; padding: 14px 20px; text-align: center; text-decoration: none; display: inline-block; border-radius: 4px;"">Aceptar Invitación</a></p>
-                        <p>Si no puedes hacer clic en el enlace, copia y pega la siguiente URL en tu navegador:</p>
-                        <p>{invitation.InvitationLink}</p>
-                        <br>
-                        <p>¡Bienvenido al equipo!</p>
-                        <p><em>Equipo Boccia Coaching</em></p>
-                    </body>
-                    </html>";
-
-                var plainTextBody = $@"
-                    ¡Has sido invitado a un equipo!
-                    
-                    Hola {invitation.AthleteName},
-                    
-                    El entrenador {invitation.CoachName} te ha invitado a unirte al equipo {invitation.TeamName}.
-                    
-                    Para aceptar la invitación, visita el siguiente enlace:
-                    {invitation.InvitationLink}
-                    
-                    ¡Bienvenido al equipo!
-                    
-                    Equipo Boccia Coaching";
-
-                var bodyBuilder = new BodyBuilder
-                {
-                    HtmlBody = htmlBody,
-                    TextBody = plainTextBody
-                };
-                message.Body = bodyBuilder.ToMessageBody();
+                var content = EmailTemplates.TeamInvitation(invitation);
+                message.Subject = content.Subject;
+                message.Body = new BodyBuilder { HtmlBody = content.Html, TextBody = content.Text }.ToMessageBody();
 
                 await SendEmailAsync(message);
                 return true;
@@ -166,42 +129,9 @@ namespace BocciaCoaching.Services
                 var message = new MimeMessage();
                 message.From.Add(new MailboxAddress(_emailSettings.FromName, _emailSettings.FromEmail));
                 message.To.Add(new MailboxAddress(notification.RecipientName, notification.ToEmail));
-                message.Subject = notification.NotificationTitle;
-
-                var htmlBody = $@"
-                    <html>
-                    <body>
-                        <h2>{notification.NotificationTitle}</h2>
-                        <p>Hola <strong>{notification.RecipientName}</strong>,</p>
-                        <div style=""background-color: #f9f9f9; padding: 15px; border-left: 4px solid #4CAF50; margin: 20px 0;"">
-                            <p><strong>Tipo:</strong> {notification.NotificationType}</p>
-                            <p>{notification.NotificationMessage}</p>
-                        </div>
-                        <p>Puedes revisar más detalles en tu aplicación Boccia Coaching.</p>
-                        <br>
-                        <p><em>Equipo Boccia Coaching</em></p>
-                    </body>
-                    </html>";
-
-                var plainTextBody = $@"
-                    {notification.NotificationTitle}
-                    
-                    Hola {notification.RecipientName},
-                    
-                    Tipo: {notification.NotificationType}
-                    
-                    {notification.NotificationMessage}
-                    
-                    Puedes revisar más detalles en tu aplicación Boccia Coaching.
-                    
-                    Equipo Boccia Coaching";
-
-                var bodyBuilder = new BodyBuilder
-                {
-                    HtmlBody = htmlBody,
-                    TextBody = plainTextBody
-                };
-                message.Body = bodyBuilder.ToMessageBody();
+                var content = EmailTemplates.GeneralNotification(notification);
+                message.Subject = content.Subject;
+                message.Body = new BodyBuilder { HtmlBody = content.Html, TextBody = content.Text }.ToMessageBody();
 
                 await SendEmailAsync(message);
                 return true;

@@ -1,3 +1,4 @@
+using BocciaCoaching.Repositories.Subscriptions;
 using BocciaCoaching.Data;
 using BocciaCoaching.Infrastructure.Auth;
 using BocciaCoaching.Models.DTO.Admin;
@@ -151,6 +152,8 @@ namespace BocciaCoaching.Repositories.Admin
             context.Users.Add(user);
             foreach (var roleId in roleIds.Distinct())
                 context.UserRoles.Add(new UserRol { Id = Guid.NewGuid(), UserId = user.UserId, RolId = roleId, DateCreation = DateTime.UtcNow });
+            // Todo usuario nuevo empieza con el plan por defecto (Free).
+            await DefaultPlanAssigner.AttachAsync(context, user, cancellationToken);
             await context.SaveChangesAsync(cancellationToken);
         }
 

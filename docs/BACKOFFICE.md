@@ -170,6 +170,14 @@ Incluye:
 
 ## Correos automáticos
 
+Todos los correos usan la plantilla de marca (`Services/Email/EmailTemplate.cs`):
+- encabezado azul con el logo,
+- tipografía y colores de la app,
+- recuadros para respuestas y códigos,
+- pie con el sitio web.
+
+El logo se sirve desde `wwwroot/email/boccia-logo-crema.png`. Con `EmailSettings:LogoUrl` y `EmailSettings:WebsiteUrl` se cambia el logo y el sitio del pie.
+
 | Evento | Destinatario |
 |---|---|
 | PQRS radicada | Solicitante + equipo |

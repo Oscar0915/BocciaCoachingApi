@@ -135,6 +135,9 @@ builder.Services.AddSingleton<BocciaCoaching.Services.IFileStorageService, Bocci
 // Servicio de email: usa la API REST de Hostinger Mail (token Bearer) si UseApi = true,
 // de lo contrario usa SMTP mediante MailKit (EmailService).
 var emailSettingsSection = builder.Configuration.GetSection("EmailSettings").Get<EmailSettings>() ?? new EmailSettings();
+// Plantilla de marca de los correos: logo y sitio configurables (EmailSettings:LogoUrl / WebsiteUrl).
+BocciaCoaching.Services.Email.EmailTemplate.LogoUrl = emailSettingsSection.LogoUrl;
+BocciaCoaching.Services.Email.EmailTemplate.WebsiteUrl = emailSettingsSection.WebsiteUrl;
 if (emailSettingsSection.UseApi)
 {
     builder.Services.AddHttpClient<IEmailService, BocciaCoaching.Services.HostingerMailService>((sp, client) =>

@@ -36,6 +36,12 @@ namespace BocciaCoaching.Models.DTO.Features
         /// <summary>ES: Plan que se aplica (suscripción activa o el plan por defecto). Null si no hay planes.</summary>
         public FeaturePlanDto? Plan { get; set; }
 
+        /// <summary>ES: Vencimiento de la suscripción (UTC). Null = sin vencimiento o plan por defecto sin suscripción.</summary>
+        public DateTime? PlanEndDate { get; set; }
+
+        /// <summary>ES: La suscripción es un período de prueba.</summary>
+        public bool PlanIsTrial { get; set; }
+
         /// <summary>ES: false = el plan no tiene matriz configurada y todo está habilitado.</summary>
         public bool PlanConfigured { get; set; }
 
