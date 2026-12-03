@@ -29,6 +29,12 @@ namespace BocciaCoaching.Services.Interfaces
 
         /// <summary>Cambia nombre, tipo u objetivo de un mesociclo. Se conserva al recalcular si sus fechas no cambian.</summary>
         Task<ResponseContract<MacrocycleResponseDto>> UpdateMesocycle(UpdateMesocycleDto dto);
+
+        /// <summary>Replanifica el macrociclo con el modelo indicado ("bloques" o "clasico").</summary>
+        Task<ResponseContract<MacrocycleResponseDto>> ChangePlanningModel(ChangePlanningModelDto dto);
+
+        /// <summary>Lista liviana de los macrociclos de un equipo (sin semanas).</summary>
+        Task<ResponseContract<List<MacrocycleOverviewDto>>> GetTeamOverview(Guid teamId);
     }
 }
 

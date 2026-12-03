@@ -30,6 +30,11 @@ namespace BocciaCoaching.Services.Planning
         /// <summary>Tipos en el orden en que se muestran, con su etiqueta y valores sugeridos.</summary>
         public static readonly (string Type, string Label, TrainingDistributionDto Suggested)[] Types =
         [
+            // Planificación por bloques (ATR)
+            ("acumulacion", "Acumulación", D(0.25, 0.20, 0.25, 0.10, 0.10, 0.10)),
+            ("transformacion", "Transformación", D(0.10, 0.20, 0.25, 0.25, 0.10, 0.10)),
+            ("realizacion", "Realización", D(0.05, 0.10, 0.20, 0.30, 0.15, 0.20)),
+            // Planificación clásica
             ("introductorio", "Introductorio", D(0.25, 0.20, 0.20, 0.10, 0.15, 0.10)),
             ("desarrollador", "Desarrollador", D(0.20, 0.20, 0.25, 0.15, 0.10, 0.10)),
             ("estabilizador", "Estabilizador", D(0.15, 0.15, 0.20, 0.20, 0.20, 0.10)),
@@ -123,6 +128,7 @@ namespace BocciaCoaching.Services.Planning
             var macro = await context.Macrocycles
                 .Include(m => m.Mesocycles)
                 .Include(m => m.Microcycles)
+                .AsSplitQuery()
                 .FirstOrDefaultAsync(m => m.MacrocycleId == macrocycleId, ct);
             if (macro == null)
                 return ResponseContract<ApplyMesocycleDistributionResultDto>.NotFound("Macrociclo no encontrado");

@@ -144,6 +144,19 @@ namespace BocciaCoaching.Controllers
         /// Reemplaza completamente los días actuales. Se puede usar para personalizar los días
         /// heredados del tipo de microciclo.
         /// </summary>
+        /// <summary>
+        /// Lista liviana de los macrociclos del equipo (datos generales, eventos, etapas y conteos).
+        /// Pensada para la pantalla de lista: el detalle completo se pide con GetById al abrirlo.
+        /// </summary>
+        [HttpGet("GetTeamOverview/{teamId}")]
+        public async Task<ActionResult<ResponseContract<List<MacrocycleOverviewDto>>>> GetTeamOverview(Guid teamId)
+            => Ok(await _service.GetTeamOverview(teamId));
+
+        /// <summary>Replanifica con el modelo "bloques" (ATR) o "clasico". Conserva sesiones y ajustes manuales.</summary>
+        [HttpPut("ChangePlanningModel")]
+        public async Task<ActionResult<ResponseContract<MacrocycleResponseDto>>> ChangePlanningModel(ChangePlanningModelDto dto)
+            => Ok(await _service.ChangePlanningModel(dto));
+
         [HttpPut("UpdatePeriod")]
         public async Task<ActionResult<ResponseContract<MacrocycleResponseDto>>> UpdatePeriod(UpdateMacrocyclePeriodDto dto)
             => Ok(await _service.UpdatePeriod(dto));

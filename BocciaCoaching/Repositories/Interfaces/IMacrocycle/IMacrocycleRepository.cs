@@ -11,6 +11,8 @@ namespace BocciaCoaching.Repositories.Interfaces.IMacrocycle
         Task<List<MacrocycleSummaryDto>> GetByAthleteAsync(Guid athleteId);
         Task<List<MacrocycleSummaryDto>> GetByTeamAsync(Guid teamId);
         Task<MacrocycleEntity?> GetByIdAsync(Guid macrocycleId);
+        Task<MacrocycleEntity?> GetByIdReadOnlyAsync(Guid macrocycleId);
+        Task<List<MacrocycleOverviewDto>> GetTeamOverviewAsync(Guid teamId);
         Task<bool> UpdateAsync(MacrocycleEntity macrocycle);
         Task<bool> DeleteAsync(Guid macrocycleId);
         Task<MacrocycleEvent> AddEventAsync(MacrocycleEvent macrocycleEvent);

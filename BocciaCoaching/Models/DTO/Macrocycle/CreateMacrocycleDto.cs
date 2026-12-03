@@ -13,6 +13,12 @@ namespace BocciaCoaching.Models.DTO.Macrocycle
         public List<CreateMacrocycleEventDto> Events { get; set; } = new();
 
         /// <summary>
+        /// Modelo de planificación: "bloques" (ATR: acumulación, transformación y realización; por
+        /// defecto) o "clasico" (preparatorio general/especial, competitivo y transición).
+        /// </summary>
+        public string? PlanningModel { get; set; }
+
+        /// <summary>
         /// Opcional: si se proporcionan, se usan en lugar de auto-calcularlos.
         /// </summary>
         public List<CreateMesocycleDto>? Mesocycles { get; set; }

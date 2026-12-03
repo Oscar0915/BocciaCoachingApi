@@ -12,6 +12,15 @@ namespace BocciaCoaching.Models.DTO.Macrocycle
         public string? Type { get; set; }
     }
 
+    /// <summary>Cambia el modelo de planificación de un macrociclo y recalcula su estructura.</summary>
+    public class ChangePlanningModelDto
+    {
+        public Guid MacrocycleId { get; set; }
+
+        /// <summary>"bloques" o "clasico".</summary>
+        public string PlanningModel { get; set; } = "bloques";
+    }
+
     /// <summary>Cambia el nombre, el tipo o el objetivo de un mesociclo.</summary>
     public class UpdateMesocycleDto
     {

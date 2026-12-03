@@ -111,6 +111,7 @@ namespace BocciaCoaching.Services
 
                 // Pre-cargar el catálogo de tipos de microciclo para relacionarlos
                 var typeMap = await LoadTypesMapAsync();
+                var model = NormalizeModel(dto.PlanningModel);
 
                 bool hasManualMicrocycles = dto.Microcycles != null && dto.Microcycles.Any();
 
@@ -152,14 +153,14 @@ namespace BocciaCoaching.Services
                 else
                 {
                     // Auto-calcular microciclos
-                    microcycles = BuildMicrocycles(macrocycle.MacrocycleId, normalizedStart, dto.EndDate, macrocycle.Events.ToList(), typeMap);
+                    microcycles = BuildMicrocycles(macrocycle.MacrocycleId, normalizedStart, dto.EndDate, macrocycle.Events.ToList(), typeMap, model: model);
                 }
 
                 // Etapas y mesociclos siempre los calcula el servidor (una sola regla para
                 // crear y recalcular); de los microciclos enviados por la app se respetan el
                 // tipo, el tipo de catálogo y la distribución elegidos por el entrenador.
-                periods = BuildPeriods(macrocycle.MacrocycleId, normalizedStart, dto.EndDate, macrocycle.Events.ToList(), microcycles);
-                mesocycles = BuildMesocycles(macrocycle.MacrocycleId, microcycles, periods);
+                (periods, mesocycles) = BuildStructure(macrocycle.MacrocycleId, normalizedStart, dto.EndDate,
+                    macrocycle.Events.ToList(), microcycles, model);
                 AssignPeriodAndMesocycle(microcycles, periods, mesocycles);
 
                 // Porcentajes por tipo de mesociclo definidos por el entrenador.
@@ -172,7 +173,7 @@ namespace BocciaCoaching.Services
                 await _repository.AddMicrocyclesAsync(microcycles);
 
                 // Recargar completo
-                var full = await _repository.GetByIdAsync(created.MacrocycleId);
+                var full = await _repository.GetByIdReadOnlyAsync(created.MacrocycleId);
                 return ResponseContract<MacrocycleResponseDto>.Ok(MapToResponse(full!), "Macrociclo creado correctamente");
             }
             catch (Exception e)
@@ -214,7 +215,7 @@ namespace BocciaCoaching.Services
         {
             try
             {
-                var macrocycle = await _repository.GetByIdAsync(macrocycleId);
+                var macrocycle = await _repository.GetByIdReadOnlyAsync(macrocycleId);
                 if (macrocycle == null)
                     return ResponseContract<MacrocycleResponseDto>.Fail("Macrociclo no encontrado");
 
@@ -269,7 +270,7 @@ namespace BocciaCoaching.Services
                 // Recalcular estructura (conserva sesiones y ajustes de cada semana)
                 await RecalculateStructure(existing.MacrocycleId, oldEvents);
 
-                var full = await _repository.GetByIdAsync(existing.MacrocycleId);
+                var full = await _repository.GetByIdReadOnlyAsync(existing.MacrocycleId);
                 return ResponseContract<MacrocycleResponseDto>.Ok(MapToResponse(full!), "Macrociclo actualizado correctamente");
             }
             catch (Exception e)
@@ -326,7 +327,7 @@ namespace BocciaCoaching.Services
                 await _repository.AddEventAsync(evt);
                 await RecalculateStructure(dto.MacrocycleId, oldEvents);
 
-                var full = await _repository.GetByIdAsync(dto.MacrocycleId);
+                var full = await _repository.GetByIdReadOnlyAsync(dto.MacrocycleId);
                 return ResponseContract<MacrocycleResponseDto>.Ok(MapToResponse(full!), "Evento agregado y estructura recalculada");
             }
             catch (Exception e)
@@ -365,7 +366,7 @@ namespace BocciaCoaching.Services
                 await _repository.UpdateEventAsync(evt);
                 await RecalculateStructure(evt.MacrocycleId, oldEvents);
 
-                var full = await _repository.GetByIdAsync(evt.MacrocycleId);
+                var full = await _repository.GetByIdReadOnlyAsync(evt.MacrocycleId);
                 return ResponseContract<MacrocycleResponseDto>.Ok(MapToResponse(full!), "Evento actualizado y estructura recalculada");
             }
             catch (Exception e)
@@ -390,7 +391,7 @@ namespace BocciaCoaching.Services
                 await _repository.DeleteEventAsync(eventId);
                 await RecalculateStructure(macrocycleId, oldEvents);
 
-                var full = await _repository.GetByIdAsync(macrocycleId);
+                var full = await _repository.GetByIdReadOnlyAsync(macrocycleId);
                 return ResponseContract<MacrocycleResponseDto>.Ok(MapToResponse(full!), "Evento eliminado y estructura recalculada");
             }
             catch (Exception e)
@@ -526,6 +527,7 @@ namespace BocciaCoaching.Services
                     Notes = source.Notes,
                     CoachId = source.CoachId,
                     TeamId = source.TeamId,
+                    PlanningModel = ModelOf(source),
                     Events = source.Events.Select(e => new CreateMacrocycleEventDto
                     {
                         Name = e.Name,
@@ -559,14 +561,21 @@ namespace BocciaCoaching.Services
         /// resultaba de los eventos anteriores, <paramref name="previousEvents"/>).
         /// </para>
         /// </summary>
-        private async Task RecalculateStructure(Guid macrocycleId, List<MacrocycleEvent>? previousEvents = null)
+        private async Task RecalculateStructure(Guid macrocycleId, List<MacrocycleEvent>? previousEvents = null, string? forceModel = null)
         {
             var macrocycle = await _repository.GetByIdAsync(macrocycleId);
             if (macrocycle == null) return;
 
+            var previousModel = ModelOf(macrocycle);
+            var model = forceModel ?? previousModel;
             var typeMap = await LoadTypesMapAsync();
             var events = macrocycle.Events.ToList();
-            var fresh = BuildMicrocycles(macrocycleId, macrocycle.StartDate, macrocycle.EndDate, events, typeMap);
+            var fresh = BuildMicrocycles(macrocycleId, macrocycle.StartDate, macrocycle.EndDate, events, typeMap, model: model);
+
+            // Tipo automático que tenía cada semana antes del cambio (para detectar cambios a mano).
+            var previousTypes = previousEvents == null
+                ? null
+                : AutoTypes(macrocycle.StartDate, macrocycle.EndDate, previousEvents, previousModel);
 
             var existingByWeek = macrocycle.Microcycles
                 .GroupBy(m => m.StartDate.Date)
@@ -590,7 +599,8 @@ namespace BocciaCoaching.Services
                 candidates.RemoveAt(0);
                 matched.Add(e.MicrocycleId);
 
-                var previousType = previousEvents == null ? null : DetermineMicrocycleType(e.StartDate, e.EndDate, previousEvents);
+                string? previousType = null;
+                previousTypes?.TryGetValue(e.StartDate.Date, out previousType);
                 var typeIsManual = previousType != null && !string.Equals(e.Type, previousType, StringComparison.OrdinalIgnoreCase);
                 var previousPeak = previousEvents?.Any(ev => ev.Type == "competencia" && ev.StartDate <= e.EndDate && ev.EndDate >= e.StartDate);
                 var peakIsManual = previousPeak.HasValue && e.HasPeakPerformance != previousPeak.Value;
@@ -625,10 +635,11 @@ namespace BocciaCoaching.Services
 
             var removed = macrocycle.Microcycles.Where(m => !matched.Contains(m.MicrocycleId)).ToList();
 
-            var periods = BuildPeriods(macrocycleId, macrocycle.StartDate, macrocycle.EndDate, events, result);
-            var mesocycles = BuildMesocycles(macrocycleId, result, periods);
+            var (periods, mesocycles) = BuildStructure(macrocycleId, macrocycle.StartDate, macrocycle.EndDate, events, result, model);
 
-            // Conservar lo que el entrenador editó a mano en etapas y mesociclos con las mismas fechas.
+            // Conservar lo que el entrenador editó a mano en etapas y mesociclos con las mismas fechas
+            // (solo si no cambió el modelo de planificación).
+            if (model == previousModel)
             foreach (var p in periods)
             {
                 var old = macrocycle.Periods.FirstOrDefault(o => o.StartDate.Date == p.StartDate.Date && o.EndDate.Date == p.EndDate.Date);
@@ -637,6 +648,7 @@ namespace BocciaCoaching.Services
                 p.Type = old.Type;
                 p.StageCode = old.StageCode;
             }
+            if (model == previousModel)
             foreach (var m in mesocycles)
             {
                 var old = macrocycle.Mesocycles.FirstOrDefault(o => o.StartDate.Date == m.StartDate.Date && o.EndDate.Date == m.EndDate.Date);
@@ -741,10 +753,12 @@ namespace BocciaCoaching.Services
             DateTime end,
             List<MacrocycleEvent> events,
             Dictionary<string, (Guid TypeId, List<MicrocycleTypeDayDefault> Days)>? typeMap = null,
-            Dictionary<string, TrainingDistributionDto>? coachDistributions = null)
+            Dictionary<string, TrainingDistributionDto>? coachDistributions = null,
+            string model = BlockPeriodization.ClassicModel)
         {
             var microcycles = new List<Microcycle>();
             var normalizedStart = NormalizeToMonday(start);
+            var autoTypes = AutoTypes(normalizedStart, end, events, model);
             var current = normalizedStart;
             int number = 1;
 
@@ -753,7 +767,7 @@ namespace BocciaCoaching.Services
                 var weekEnd = current.AddDays(6); // Sunday
                 if (weekEnd > end) weekEnd = end;
 
-                var type = DetermineMicrocycleType(current, weekEnd, events);
+                var type = autoTypes.TryGetValue(current.Date, out var auto) ? auto : DetermineMicrocycleType(current, weekEnd, events);
                 var hasPeak = events.Any(e => e.Type == "competencia" && e.StartDate <= weekEnd && e.EndDate >= current);
                 var distribution = GetDistributionForCoach(type, coachDistributions);
                 var loadPercentage = GetDefaultLoadPercentage(type);
@@ -784,6 +798,174 @@ namespace BocciaCoaching.Services
             }
 
             return microcycles;
+        }
+
+        // ===================== MODELO DE PLANIFICACIÓN =====================
+
+        private static string NormalizeModel(string? model) =>
+            string.Equals(model?.Trim(), BlockPeriodization.ClassicModel, StringComparison.OrdinalIgnoreCase)
+                ? BlockPeriodization.ClassicModel
+                : BlockPeriodization.Model;
+
+        /// <summary>Un macrociclo es "por bloques" si sus mesociclos son de acumulación/transformación/realización.</summary>
+        private static string ModelOf(Macrocycle macrocycle) =>
+            macrocycle.Mesocycles.Any(m => BlockPeriodization.BlockTypes.Contains(m.Type))
+                ? BlockPeriodization.Model
+                : BlockPeriodization.ClassicModel;
+
+        private static List<BlockPeriodization.Week> Weeks(DateTime start, DateTime end)
+        {
+            var weeks = new List<BlockPeriodization.Week>();
+            for (var current = NormalizeToMonday(start); current < end; current = current.AddDays(7))
+            {
+                var weekEnd = current.AddDays(6);
+                weeks.Add(new BlockPeriodization.Week(current, weekEnd > end ? end : weekEnd));
+            }
+            return weeks;
+        }
+
+        private static IEnumerable<(string Name, string Type, DateTime Start, DateTime End)> EventTuples(IEnumerable<MacrocycleEvent> events) =>
+            events.Select(e => (e.Name, e.Type, e.StartDate, e.EndDate));
+
+        /// <summary>Tipo automático de cada semana (clave: lunes de la semana) según el modelo.</summary>
+        private static Dictionary<DateTime, string> AutoTypes(DateTime start, DateTime end, List<MacrocycleEvent> events, string model)
+        {
+            var weeks = Weeks(start, end);
+            var result = new Dictionary<DateTime, string>();
+            if (model != BlockPeriodization.Model)
+            {
+                foreach (var w in weeks) result[w.Start.Date] = DetermineMicrocycleType(w.Start, w.End, events);
+                return result;
+            }
+            var plan = BlockPeriodization.Build(weeks, EventTuples(events));
+            for (var i = 0; i < weeks.Count; i++)
+                result[weeks[i].Start.Date] = EventOverrideType(weeks[i].Start, weeks[i].End, events) ?? plan.Weeks[i].MicroType;
+            return result;
+        }
+
+        /// <summary>Tipo que impone un evento en la semana (competencia, evaluación, descanso...), o null.</summary>
+        private static string? EventOverrideType(DateTime weekStart, DateTime weekEnd, List<MacrocycleEvent> events)
+        {
+            var weekEvents = events.Where(e => e.StartDate.Date <= weekEnd.Date && e.EndDate.Date >= weekStart.Date).ToList();
+            if (weekEvents.Any(e => e.Type == "competencia")) return "competitivo";
+            if (weekEvents.Any(e => e.Type == "evaluacion")) return "evaluacion";
+            if (weekEvents.Any(e => e.Type == "descanso")) return "recuperacion";
+            if (weekEvents.Any(e => e.Type == "campus")) return "choque";
+            if (weekEvents.Any(e => e.Type == "concentracion")) return "activacion";
+            return null;
+        }
+
+        /// <summary>Etapas y mesociclos según el modelo de planificación.</summary>
+        private static (List<MacrocyclePeriod> Periods, List<Mesocycle> Mesocycles) BuildStructure(
+            Guid macrocycleId, DateTime start, DateTime end, List<MacrocycleEvent> events, List<Microcycle> microcycles, string model)
+        {
+            if (model != BlockPeriodization.Model)
+            {
+                var classicPeriods = BuildPeriods(macrocycleId, start, end, events, microcycles);
+                return (classicPeriods, BuildMesocycles(macrocycleId, microcycles, classicPeriods));
+            }
+
+            var ordered = microcycles.OrderBy(m => m.StartDate).ToList();
+            var periods = new List<MacrocyclePeriod>();
+            var mesocycles = new List<Mesocycle>();
+            if (ordered.Count == 0) return (periods, mesocycles);
+
+            var plan = BlockPeriodization.Build(
+                ordered.Select(m => new BlockPeriodization.Week(m.StartDate, m.EndDate)).ToList(), EventTuples(events));
+
+            var stageIndex = 0;
+            foreach (var stage in plan.Stages)
+            {
+                var first = ordered[stage.FirstWeek];
+                var last = ordered[stage.LastWeek];
+                string name, type, code;
+                if (stage.IsRecovery)
+                {
+                    name = stage.Name;
+                    type = "transicion";
+                    code = "TR";
+                }
+                else
+                {
+                    stageIndex++;
+                    name = stage.Name == "Etapa de control"
+                        ? $"Etapa {stageIndex} · Control"
+                        : $"Etapa {stageIndex} · {stage.Name}";
+                    type = "etapa";
+                    code = $"B{stageIndex}";
+                }
+                periods.Add(new MacrocyclePeriod
+                {
+                    MacrocycleId = macrocycleId,
+                    Name = name,
+                    Type = type,
+                    StageCode = code,
+                    StartDate = first.StartDate,
+                    EndDate = last.EndDate,
+                    Weeks = stage.LastWeek - stage.FirstWeek + 1
+                });
+            }
+
+            // Un mesociclo por cada bloque continuo (misma etapa y mismo tipo de bloque).
+            var number = 1;
+            for (var i = 0; i < ordered.Count;)
+            {
+                var block = plan.Weeks[i];
+                var j = i;
+                while (j + 1 < ordered.Count && plan.Weeks[j + 1].Stage == block.Stage && plan.Weeks[j + 1].Block == block.Block) j++;
+                mesocycles.Add(new Mesocycle
+                {
+                    MacrocycleId = macrocycleId,
+                    Number = number,
+                    Name = $"Meso {number} – {BlockPeriodization.BlockLabel(block.Block)}",
+                    Type = block.Block,
+                    StartDate = ordered[i].StartDate,
+                    EndDate = ordered[j].EndDate,
+                    Weeks = j - i + 1,
+                    Objective = BlockPeriodization.Objective(block.Block)
+                });
+                number++;
+                i = j + 1;
+            }
+            return (periods, mesocycles);
+        }
+
+        public async Task<ResponseContract<MacrocycleResponseDto>> ChangePlanningModel(ChangePlanningModelDto dto)
+        {
+            try
+            {
+                var macrocycle = await _repository.GetByIdAsync(dto.MacrocycleId);
+                if (macrocycle == null)
+                    return ResponseContract<MacrocycleResponseDto>.Fail("Macrociclo no encontrado");
+
+                var model = NormalizeModel(dto.PlanningModel);
+                var oldEvents = SnapshotEvents(macrocycle);
+                await RecalculateStructure(dto.MacrocycleId, oldEvents, model);
+
+                var full = await _repository.GetByIdReadOnlyAsync(dto.MacrocycleId);
+                return ResponseContract<MacrocycleResponseDto>.Ok(MapToResponse(full!),
+                    model == BlockPeriodization.Model
+                        ? "Macrociclo replanificado por bloques (acumulación, transformación y realización)"
+                        : "Macrociclo replanificado con el modelo clásico");
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine(e);
+                return ResponseContract<MacrocycleResponseDto>.Fail($"Error al cambiar el modelo: {e.Message}");
+            }
+        }
+
+        public async Task<ResponseContract<List<MacrocycleOverviewDto>>> GetTeamOverview(Guid teamId)
+        {
+            try
+            {
+                return ResponseContract<List<MacrocycleOverviewDto>>.Ok(await _repository.GetTeamOverviewAsync(teamId));
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine(e);
+                return ResponseContract<List<MacrocycleOverviewDto>>.Fail($"Error: {e.Message}");
+            }
         }
 
         private static string DetermineMicrocycleType(DateTime weekStart, DateTime weekEnd, List<MacrocycleEvent> events)
@@ -961,7 +1143,7 @@ namespace BocciaCoaching.Services
                 "competitivo" => "Rendimiento máximo en competencia",
                 "recuperacion" => "Recuperación y regeneración",
                 "estabilizador" => "Estabilización y consolidación de logros",
-                _ => null
+                _ => BlockPeriodization.Objective(mesoType)
             };
         }
 
@@ -1113,12 +1295,13 @@ namespace BocciaCoaching.Services
 
         private static readonly HashSet<string> PeriodTypes = new(StringComparer.OrdinalIgnoreCase)
         {
-            "preparatorioGeneral", "preparatorioEspecial", "precompetitivo", "competitivo", "transicion"
+            "preparatorioGeneral", "preparatorioEspecial", "precompetitivo", "competitivo", "transicion", "etapa"
         };
 
         private static readonly HashSet<string> MesocycleTypes = new(StringComparer.OrdinalIgnoreCase)
         {
-            "introductorio", "desarrollador", "estabilizador", "competitivo", "recuperacion", "precompetitivo"
+            "introductorio", "desarrollador", "estabilizador", "competitivo", "recuperacion", "precompetitivo",
+            "acumulacion", "transformacion", "realizacion"
         };
 
         public async Task<ResponseContract<MacrocycleResponseDto>> UpdatePeriod(UpdateMacrocyclePeriodDto dto)
@@ -1148,7 +1331,7 @@ namespace BocciaCoaching.Services
                 macrocycle.UpdatedAt = DateTime.Now;
                 await _repository.SaveChangesAsync();
 
-                var full = await _repository.GetByIdAsync(period.MacrocycleId);
+                var full = await _repository.GetByIdReadOnlyAsync(period.MacrocycleId);
                 return ResponseContract<MacrocycleResponseDto>.Ok(MapToResponse(full!), "Etapa actualizada");
             }
             catch (Exception e)
@@ -1185,7 +1368,7 @@ namespace BocciaCoaching.Services
                 macrocycle.UpdatedAt = DateTime.Now;
                 await _repository.SaveChangesAsync();
 
-                var full = await _repository.GetByIdAsync(meso.MacrocycleId);
+                var full = await _repository.GetByIdReadOnlyAsync(meso.MacrocycleId);
                 return ResponseContract<MacrocycleResponseDto>.Ok(MapToResponse(full!), "Mesociclo actualizado");
             }
             catch (Exception e)

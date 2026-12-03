@@ -26,8 +26,7 @@ namespace BocciaCoaching.Repositories.Macrocycle
         public async Task<List<MacrocycleSummaryDto>> GetByAthleteAsync(Guid athleteId)
         {
             return await _context.Macrocycles
-                .Include(m => m.Coach)
-                .Include(m => m.Team)
+                .AsNoTracking()
                 .Where(m => m.AthleteId == athleteId)
                 .OrderByDescending(m => m.StartDate)
                 .Select(m => new MacrocycleSummaryDto
@@ -51,8 +50,7 @@ namespace BocciaCoaching.Repositories.Macrocycle
         public async Task<List<MacrocycleSummaryDto>> GetByTeamAsync(Guid teamId)
         {
             return await _context.Macrocycles
-                .Include(m => m.Coach)
-                .Include(m => m.Team)
+                .AsNoTracking()
                 .Where(m => m.TeamId == teamId)
                 .OrderByDescending(m => m.StartDate)
                 .Select(m => new MacrocycleSummaryDto
@@ -73,9 +71,30 @@ namespace BocciaCoaching.Repositories.Macrocycle
                 .ToListAsync();
         }
 
+        /// <summary>
+        /// Macrociclo completo (con seguimiento de cambios, para editar).
+        /// <para>
+        /// Se usa <c>AsSplitQuery</c>: con una sola consulta, los JOIN de eventos × etapas ×
+        /// mesociclos × semanas × días multiplicaban las filas (un macrociclo de un año podía devolver
+        /// decenas de miles de filas). Separado son 6 consultas pequeñas.
+        /// </para>
+        /// </summary>
         public async Task<MacrocycleEntity?> GetByIdAsync(Guid macrocycleId)
         {
-            return await _context.Macrocycles
+            return await FullQuery()
+                .FirstOrDefaultAsync(m => m.MacrocycleId == macrocycleId);
+        }
+
+        /// <summary>Igual que <see cref="GetByIdAsync"/> pero sin seguimiento (solo lectura, más rápido).</summary>
+        public async Task<MacrocycleEntity?> GetByIdReadOnlyAsync(Guid macrocycleId)
+        {
+            return await FullQuery()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(m => m.MacrocycleId == macrocycleId);
+        }
+
+        private IQueryable<MacrocycleEntity> FullQuery() =>
+            _context.Macrocycles
                 .Include(m => m.Events)
                 .Include(m => m.Periods)
                 .Include(m => m.Mesocycles)
@@ -83,9 +102,64 @@ namespace BocciaCoaching.Repositories.Macrocycle
                     .ThenInclude(mi => mi.MicrocycleType)
                 .Include(m => m.Microcycles)
                     .ThenInclude(mi => mi.Days)
-                .Include(m => m.Coach)
-                .Include(m => m.Team)
-                .FirstOrDefaultAsync(m => m.MacrocycleId == macrocycleId);
+                .AsSplitQuery();
+
+        /// <summary>
+        /// Resumen liviano de los macrociclos de un equipo para la lista: datos generales, eventos y
+        /// etapas, y solo los conteos de mesociclos y semanas (sin semanas ni días).
+        /// </summary>
+        public async Task<List<MacrocycleOverviewDto>> GetTeamOverviewAsync(Guid teamId)
+        {
+            return await _context.Macrocycles
+                .AsNoTracking()
+                .Where(m => m.TeamId == teamId)
+                .OrderByDescending(m => m.StartDate)
+                .Select(m => new MacrocycleOverviewDto
+                {
+                    MacrocycleId = m.MacrocycleId,
+                    Name = m.Name,
+                    AthleteId = m.AthleteId,
+                    AthleteName = m.AthleteName,
+                    StartDate = m.StartDate,
+                    EndDate = m.EndDate,
+                    Notes = m.Notes,
+                    CoachId = m.CoachId,
+                    TeamId = m.TeamId,
+                    CreatedAt = m.CreatedAt,
+                    UpdatedAt = m.UpdatedAt,
+                    MesocycleCount = m.Mesocycles.Count,
+                    WeekCount = m.Microcycles.Count,
+                    PlanningModel = m.Mesocycles.Any(x => x.Type == "acumulacion" || x.Type == "transformacion" || x.Type == "realizacion")
+                        ? "bloques"
+                        : "clasico",
+                    Events = m.Events
+                        .OrderBy(e => e.StartDate)
+                        .Select(e => new MacrocycleEventResponseDto
+                        {
+                            MacrocycleEventId = e.MacrocycleEventId,
+                            Name = e.Name,
+                            Type = e.Type,
+                            Level = e.Level,
+                            StartDate = e.StartDate,
+                            EndDate = e.EndDate,
+                            Location = e.Location,
+                            Notes = e.Notes
+                        }).ToList(),
+                    Periods = m.Periods
+                        .OrderBy(p => p.StartDate)
+                        .Select(p => new MacrocyclePeriodResponseDto
+                        {
+                            MacrocyclePeriodId = p.MacrocyclePeriodId,
+                            Name = p.Name,
+                            Type = p.Type,
+                            StageCode = p.StageCode,
+                            StartDate = p.StartDate,
+                            EndDate = p.EndDate,
+                            Weeks = p.Weeks
+                        }).ToList()
+                })
+                .AsSplitQuery()
+                .ToListAsync();
         }
 
         public async Task<bool> UpdateAsync(MacrocycleEntity macrocycle)
