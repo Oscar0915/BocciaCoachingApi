@@ -569,6 +569,8 @@ namespace BocciaCoaching.Services.Planning
                     };
 
                     var order = 1;
+                    // CreatedAt creciente: conserva el orden de los ejercicios al leerlos.
+                    var stamp = DateTime.Now;
                     foreach (var comp in day.Components)
                     {
                         var compSections = comp.Sections.Where(s => s.Throws > 0).ToList();
@@ -591,7 +593,7 @@ namespace BocciaCoaching.Services.Planning
                                 Status = "pendiente",
                                 IsOwnDiagonal = key == Propulsion || s.OwnDiagonal,
                                 Observation = key == Propulsion ? null : (s.OwnDiagonal ? "Diagonal propia" : "Con oponente a 3 m"),
-                                CreatedAt = DateTime.Now,
+                                CreatedAt = stamp = stamp.AddMilliseconds(10),
                             });
                         }
                         session.Parts.Add(part);
