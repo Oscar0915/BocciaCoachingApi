@@ -28,7 +28,10 @@ namespace BocciaCoaching.Services.Planning
     /// semana, el VPM del atleta y el momento del macrociclo (etapa, mesociclo, semana dentro del
     /// mesociclo, competencias y descansos de esa semana).
     /// </summary>
-    public sealed class MicroPlanService(ApplicationDbContext context, ILogger<MicroPlanService> logger) : IMicroPlanService
+    public sealed class MicroPlanService(
+        ApplicationDbContext context,
+        ITechnicalCatalogService catalog,
+        ILogger<MicroPlanService> logger) : IMicroPlanService
     {
         private const int MaxVpm = 5000;
         private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -40,7 +43,8 @@ namespace BocciaCoaching.Services.Planning
         public async Task<ResponseContract<List<MicroTemplateDto>>> GetTemplatesAsync(Guid coachId, CancellationToken ct = default)
         {
             var custom = await CustomTemplatesAsync(coachId, ct);
-            var list = TypeKeys.Select(k => custom.TryGetValue(k, out var c) ? c : Default(k)).ToList();
+            var names = await catalog.GetNamesAsync(ct);
+            var list = TypeKeys.Select(k => names.Apply(custom.TryGetValue(k, out var c) ? c : Default(k))).ToList();
             return ResponseContract<List<MicroTemplateDto>>.Ok(list, "Plantillas de microciclo");
         }
 
@@ -329,7 +333,8 @@ namespace BocciaCoaching.Services.Planning
                     // Si planifica otro entrenador del equipo, se usan sus plantillas.
                     foreach (var kv in await CustomTemplatesAsync(userId, ct)) custom[kv.Key] = kv.Value;
                 }
-                var template = custom.TryGetValue(typeKey, out var c) ? c : Default(typeKey);
+                // Nombres de componentes y ejercicios definidos por el administrador.
+                var template = (await catalog.GetNamesAsync(ct)).Apply(custom.TryGetValue(typeKey, out var c) ? c : Default(typeKey));
                 var (tilt, focus) = MesocycleFocus(meso?.Type);
 
                 // ── Notas de contexto ──
@@ -471,7 +476,7 @@ namespace BocciaCoaching.Services.Planning
                 return new MicroPlanComponentDto
                 {
                     Key = k,
-                    Name = ComponentNames[k],
+                    Name = string.IsNullOrWhiteSpace(def.Name) ? ComponentNames[k] : def.Name,
                     Percent = Math.Round(percents[i], 4),
                     Throws = componentThrows[i],
                     Sections = def.Sections.Select((s, j) => new MicroPlanSectionDto
@@ -524,6 +529,7 @@ namespace BocciaCoaching.Services.Planning
 
                 var result = new MicroPlanSaveResultDto();
                 var created = new List<TrainingSession>();
+                var names = await catalog.GetNamesAsync(ct);
 
                 foreach (var day in dto.Days)
                 {
@@ -579,7 +585,10 @@ namespace BocciaCoaching.Services.Planning
                         var part = new SessionPart
                         {
                             SessionPartId = Guid.NewGuid(),
-                            Name = ComponentNames.GetValueOrDefault(key, string.IsNullOrWhiteSpace(comp.Name) ? comp.Key : comp.Name),
+                            // Nombre vigente del catálogo técnico (lo define el administrador).
+                            Name = ComponentNames.ContainsKey(key)
+                                ? names.Component(key)
+                                : (string.IsNullOrWhiteSpace(comp.Name) ? comp.Key : comp.Name),
                             Order = order++,
                             CreatedAt = DateTime.Now,
                         };
@@ -588,7 +597,7 @@ namespace BocciaCoaching.Services.Planning
                             part.Sections.Add(new SessionSection
                             {
                                 SessionSectionId = Guid.NewGuid(),
-                                Name = string.IsNullOrWhiteSpace(s.Code) ? s.Name : $"{s.Code} · {s.Name}",
+                                Name = string.IsNullOrWhiteSpace(s.Code) ? s.Name : $"{s.Code} · {names.Section(key, s.Code, s.Name)}",
                                 NumberOfThrows = s.Throws,
                                 Status = "pendiente",
                                 IsOwnDiagonal = key == Propulsion || s.OwnDiagonal,

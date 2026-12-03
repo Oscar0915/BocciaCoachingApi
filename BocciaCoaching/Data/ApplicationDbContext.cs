@@ -92,6 +92,7 @@ namespace BocciaCoaching.Data
         public DbSet<CoachMesocycleDistribution> CoachMesocycleDistributions { get; set; }
         public DbSet<AthleteVpm> AthleteVpms { get; set; }
         public DbSet<CoachMicroTemplate> CoachMicroTemplates { get; set; }
+        public DbSet<TechnicalNameOverride> TechnicalNameOverrides { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
