@@ -48,65 +48,10 @@ namespace BocciaCoaching.Services
                 //Consultamos toda la evaluación
                 var listDetailsEvaluation= await _assessStrengthRepository.GetAllDetailsEvaluation(requestAddDetailToEvaluationForAthlete);
                 
-                //Calculamos la precisión
-                dataStrenthStatistic.EffectivenessPercentage = (double) listDetailsEvaluation.Sum(l => l.ScoreObtained)!/180;
-                
-                //Calculamos los lanzamientos efectivos
-                var hit = listDetailsEvaluation.Where(l =>
-                    l.ScoreObtained >= 3).ToList();
-                dataStrenthStatistic.EffectiveThrow = hit.Count;
-                dataStrenthStatistic.AccuracyPercentage = (double)  hit.Count / 36;
-                
-                //Calculamos los lanzamientos fallidos 
-                var misses = listDetailsEvaluation.Where(l =>
-                    l.ScoreObtained < 3).ToList();
-                dataStrenthStatistic.FailedThrow= misses.Count;
-                
-                //Calculamos los lanzamientos de 1.5 a 4.0 metros
-                var shortThrows = listDetailsEvaluation.Where(l => (
-                    l.TargetDistance >= (decimal?)1.5) && (l.TargetDistance <= 4) && (l.ScoreObtained >=3)).ToList();
-                dataStrenthStatistic.ShortThrow = shortThrows.Count;
-                
-                //Calculamos los lanzamientos de 4.5 a 7.0 metros
-                var mediumThrows = listDetailsEvaluation.Where(l => (
-                    l.TargetDistance >= (decimal?)4.5) && (l.TargetDistance <= 7) && (l.ScoreObtained >=3)).ToList();
-                dataStrenthStatistic.MediumThrow = mediumThrows.Count;
-                
-                //Calculamos los lanzamientos de 7.5 a 10.0 metros
-                var  longThrows= listDetailsEvaluation.Where(l => (
-                    l.TargetDistance >= (decimal?)7.5) && (l.TargetDistance <= 10) && (l.ScoreObtained >=3)).ToList();
-                dataStrenthStatistic.LongThrow = longThrows.Count;
-                
-                //Calculamos porcentaje de efectividad corto
-                dataStrenthStatistic.ShortEffectivenessPercentage = (double) dataStrenthStatistic.ShortThrow / 12;
-                //Calculamos porcentaje de efectividad medio
-                dataStrenthStatistic.MediumEffectivenessPercentage = (double)  dataStrenthStatistic.MediumThrow  / 12;
-                //Calculamos porcentaje de efectividad largo
-                dataStrenthStatistic.LongEffectivenessPercentage =   dataStrenthStatistic.LongThrow / 12;
-                
-                //Calculamos la precision de lanzamiento corto
-                var shortRangeAccuracy = listDetailsEvaluation.Where(l => (
-                    l.TargetDistance >= (decimal?)1.5) && (l.TargetDistance <= 4))
-                    .Select(l=>l.ScoreObtained).ToList().Sum();
-                dataStrenthStatistic.ShortThrowAccuracy= Convert.ToInt32(shortRangeAccuracy);
-                //Calculamos la precision de lanzamiento medio
-                var mediumRangeAccuracy = listDetailsEvaluation.Where(l => (
-                        l.TargetDistance >= (decimal?)4.5) && (l.TargetDistance <= 7))
-                    .Select(l=>l.ScoreObtained).ToList().Sum();
-                dataStrenthStatistic.MediumThrowAccuracy= Convert.ToInt32(mediumRangeAccuracy);
-                //Calculamos la precision de lanzamiento largo
-                var longRangeAccuracy = listDetailsEvaluation.Where(l => (
-                        l.TargetDistance >= (decimal?)7.5) && (l.TargetDistance <= 10))
-                    .Select(l=>l.ScoreObtained).ToList().Sum();
-                dataStrenthStatistic.LongThrowAccuracy= Convert.ToInt32(longRangeAccuracy);
-                
-                
-                //Calculamos el porcentaje de precisión corto
-                dataStrenthStatistic.ShortAccuracyPercentage = (double) shortRangeAccuracy! / 60;
-                //Calculamos el porcentaje de precisión medio
-                dataStrenthStatistic.MediumAccuracyPercentage = (double) mediumRangeAccuracy! / 60;
-                //Calculamos el porcentaje de precisión largo
-                dataStrenthStatistic.LongAccuracyPercentage = (double) longRangeAccuracy! / 60;
+                // Todos los porcentajes se guardan en escala 0-100 (antes se guardaban
+                // como fracción 0-1 y el front tenía que multiplicar por 100).
+                StrengthStatsCalculator.Fill(dataStrenthStatistic, listDetailsEvaluation
+                    .Select(l => (l.TargetDistance, l.ScoreObtained)).ToList());
 
                 dataStrenthStatistic.AthleteId = requestAddDetailToEvaluationForAthlete.AthleteId;
                 dataStrenthStatistic.AssessStrengthId = requestAddDetailToEvaluationForAthlete.AssessStrengthId;

@@ -172,8 +172,10 @@ namespace BocciaCoaching.Repositories.AssessDirection
                     await _context.EvaluationDetailDirections.AddAsync(newEntity);
                 }
 
-                // Si se completó el lanzamiento 24, marcar la evaluación como terminada
-                if (request.ThrowOrder == 24)
+                // Si se completó el último lanzamiento (36, igual que la app), marcar la
+                // evaluación como terminada. Antes se cerraba en el 24 y los 12 lanzamientos
+                // restantes quedaban en una evaluación ya terminada.
+                if (request.ThrowOrder == BocciaCoaching.Utils.StrengthStatsCalculator.TotalThrows)
                 {
                     var assess = await _context.AssessDirections
                         .FirstOrDefaultAsync(a => a.AssessDirectionId == request.AssessDirectionId);

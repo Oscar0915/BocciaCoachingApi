@@ -43,94 +43,40 @@ namespace BocciaCoaching.Services
 
             var dataDirectionStatistic = new DirectionStatistics();
 
-            // En control de dirección, son 24 lanzamientos:
-            // 8 lanzamientos a 3 metros, 8 a 6 metros, 8 a 9 metros
-            // 4 desde box derecho y 4 desde box izquierdo por cada distancia
-            if (request.ThrowOrder == 24)
+            // En control de dirección son 36 lanzamientos (igual que la prueba de fuerza):
+            // 12 en distancia corta (1.5-4 m), 12 en media (4.5-7 m) y 12 en larga (7.5-10 m),
+            // según assets/data/test.direction.json de la app. Antes se calculaba al lanzamiento
+            // 24 y con distancias exactas de 3, 6 y 9 m, que la prueba no usa.
+            if (request.ThrowOrder == StrengthStatsCalculator.TotalThrows)
             {
                 // Consultamos toda la evaluación del atleta
                 var listDetailsEvaluation = await _assessDirectionRepository.GetAllDetailsEvaluation(request);
 
-                // Puntaje máximo posible: 24 lanzamientos * 5 puntos max = 120
-                // Calculamos la precisión general (porcentaje del puntaje máximo)
-                dataDirectionStatistic.EffectivenessPercentage = (double)listDetailsEvaluation.Sum(l => l.ScoreObtained)! / 120;
-
-                // Calculamos los lanzamientos efectivos (score >= 3)
-                var hit = listDetailsEvaluation.Where(l => l.ScoreObtained >= 3).ToList();
-                dataDirectionStatistic.EffectiveThrow = hit.Count;
-                dataDirectionStatistic.AccuracyPercentage = (double)hit.Count / 24;
-
-                // Calculamos los lanzamientos fallidos
-                var misses = listDetailsEvaluation.Where(l => l.ScoreObtained < 3).ToList();
-                dataDirectionStatistic.FailedThrow = misses.Count;
-
-                // Lanzamientos efectivos a distancia corta (3 metros) - 8 lanzamientos
-                var shortThrows = listDetailsEvaluation
-                    .Where(l => l.TargetDistance == 3 && l.ScoreObtained >= 3).ToList();
-                dataDirectionStatistic.ShortThrow = shortThrows.Count;
-
-                // Lanzamientos efectivos a distancia media (6 metros) - 8 lanzamientos
-                var mediumThrows = listDetailsEvaluation
-                    .Where(l => l.TargetDistance == 6 && l.ScoreObtained >= 3).ToList();
-                dataDirectionStatistic.MediumThrow = mediumThrows.Count;
-
-                // Lanzamientos efectivos a distancia larga (9 metros) - 8 lanzamientos
-                var longThrows = listDetailsEvaluation
-                    .Where(l => l.TargetDistance == 9 && l.ScoreObtained >= 3).ToList();
-                dataDirectionStatistic.LongThrow = longThrows.Count;
-
-                // Porcentaje de efectividad por distancia (de 8 lanzamientos por distancia)
-                dataDirectionStatistic.ShortEffectivenessPercentage = (double)dataDirectionStatistic.ShortThrow / 8;
-                dataDirectionStatistic.MediumEffectivenessPercentage = (double)dataDirectionStatistic.MediumThrow / 8;
-                dataDirectionStatistic.LongEffectivenessPercentage = dataDirectionStatistic.LongThrow / 8;
-
-                // Precisión de lanzamiento por distancia (suma de puntajes obtenidos)
-                var shortRangeAccuracy = listDetailsEvaluation
-                    .Where(l => l.TargetDistance == 3)
-                    .Select(l => l.ScoreObtained).Sum();
-                dataDirectionStatistic.ShortThrowAccuracy = Convert.ToInt32(shortRangeAccuracy);
-
-                var mediumRangeAccuracy = listDetailsEvaluation
-                    .Where(l => l.TargetDistance == 6)
-                    .Select(l => l.ScoreObtained).Sum();
-                dataDirectionStatistic.MediumThrowAccuracy = Convert.ToInt32(mediumRangeAccuracy);
-
-                var longRangeAccuracy = listDetailsEvaluation
-                    .Where(l => l.TargetDistance == 9)
-                    .Select(l => l.ScoreObtained).Sum();
-                dataDirectionStatistic.LongThrowAccuracy = Convert.ToInt32(longRangeAccuracy);
-
-                // Porcentaje de precisión por distancia (puntaje max por distancia: 8 * 5 = 40)
-                dataDirectionStatistic.ShortAccuracyPercentage = (double)shortRangeAccuracy! / 40;
-                dataDirectionStatistic.MediumAccuracyPercentage = (double)mediumRangeAccuracy! / 40;
-                dataDirectionStatistic.LongAccuracyPercentage = (double)longRangeAccuracy! / 40;
+                // Porcentajes en escala 0-100.
+                StrengthStatsCalculator.Fill(dataDirectionStatistic, listDetailsEvaluation
+                    .Select(l => (l.TargetDistance, l.ScoreObtained)).ToList());
 
                 // ====== Estadísticas de desviación ======
-                // Total de desviaciones
+                var total = Math.Max(listDetailsEvaluation.Count, 1);
                 dataDirectionStatistic.TotalDeviatedRight = listDetailsEvaluation.Count(l => l.DeviatedRight);
                 dataDirectionStatistic.TotalDeviatedLeft = listDetailsEvaluation.Count(l => l.DeviatedLeft);
+                dataDirectionStatistic.DeviatedRightPercentage =
+                    StrengthStatsCalculator.Percent(dataDirectionStatistic.TotalDeviatedRight, total);
+                dataDirectionStatistic.DeviatedLeftPercentage =
+                    StrengthStatsCalculator.Percent(dataDirectionStatistic.TotalDeviatedLeft, total);
 
-                // Porcentaje de desviación general
-                dataDirectionStatistic.DeviatedRightPercentage = (double)dataDirectionStatistic.TotalDeviatedRight / 24;
-                dataDirectionStatistic.DeviatedLeftPercentage = (double)dataDirectionStatistic.TotalDeviatedLeft / 24;
-
-                // Desviaciones por distancia corta (3m)
                 dataDirectionStatistic.ShortDeviatedRight = listDetailsEvaluation
-                    .Count(l => l.TargetDistance == 3 && l.DeviatedRight);
+                    .Count(l => StrengthStatsCalculator.IsShort(l.TargetDistance) && l.DeviatedRight);
                 dataDirectionStatistic.ShortDeviatedLeft = listDetailsEvaluation
-                    .Count(l => l.TargetDistance == 3 && l.DeviatedLeft);
-
-                // Desviaciones por distancia media (6m)
+                    .Count(l => StrengthStatsCalculator.IsShort(l.TargetDistance) && l.DeviatedLeft);
                 dataDirectionStatistic.MediumDeviatedRight = listDetailsEvaluation
-                    .Count(l => l.TargetDistance == 6 && l.DeviatedRight);
+                    .Count(l => StrengthStatsCalculator.IsMedium(l.TargetDistance) && l.DeviatedRight);
                 dataDirectionStatistic.MediumDeviatedLeft = listDetailsEvaluation
-                    .Count(l => l.TargetDistance == 6 && l.DeviatedLeft);
-
-                // Desviaciones por distancia larga (9m)
+                    .Count(l => StrengthStatsCalculator.IsMedium(l.TargetDistance) && l.DeviatedLeft);
                 dataDirectionStatistic.LongDeviatedRight = listDetailsEvaluation
-                    .Count(l => l.TargetDistance == 9 && l.DeviatedRight);
+                    .Count(l => StrengthStatsCalculator.IsLong(l.TargetDistance) && l.DeviatedRight);
                 dataDirectionStatistic.LongDeviatedLeft = listDetailsEvaluation
-                    .Count(l => l.TargetDistance == 9 && l.DeviatedLeft);
+                    .Count(l => StrengthStatsCalculator.IsLong(l.TargetDistance) && l.DeviatedLeft);
 
                 dataDirectionStatistic.AthleteId = request.AthleteId;
                 dataDirectionStatistic.AssessDirectionId = request.AssessDirectionId;
