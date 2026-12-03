@@ -256,6 +256,10 @@ builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.ITicketService, Bo
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IBackOfficeDashboardService, BocciaCoaching.Services.BackOffice.BackOfficeDashboardService>();
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IAppIndicatorsService, BocciaCoaching.Services.BackOffice.AppIndicatorsService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Signature.IUserSignatureService, BocciaCoaching.Services.Signature.UserSignatureService>();
+// Pagos con Stripe (Checkout, portal, webhook) y finanzas del back office.
+builder.Services.AddScoped<BocciaCoaching.Services.Payments.IStripeGateway, BocciaCoaching.Services.Payments.StripeGateway>();
+builder.Services.AddScoped<BocciaCoaching.Services.Payments.IStripeWebhookProcessor, BocciaCoaching.Services.Payments.StripeWebhookProcessor>();
+builder.Services.AddScoped<BocciaCoaching.Services.Finance.IFinanceService, BocciaCoaching.Services.Finance.FinanceService>();
 // Tablas faltantes + recálculo de estadísticas de fuerza y dirección (idempotente, al iniciar).
 builder.Services.AddScoped<BocciaCoaching.Services.Maintenance.IStatisticsMaintenanceService, BocciaCoaching.Services.Maintenance.StatisticsMaintenanceService>();
 builder.Services.AddHostedService<BocciaCoaching.Services.Maintenance.StatisticsMaintenanceHostedService>();

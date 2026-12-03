@@ -29,5 +29,17 @@ namespace BocciaCoaching.Models.Configuration
         /// EN: Default currency
         /// </summary>
         public string Currency { get; set; } = "USD";
+
+        /// <summary>
+        /// ES: A dónde vuelve el usuario después de pagar en Stripe Checkout (se le agrega
+        /// <c>session_id</c>). Ej.: https://app.bocciacoaching.com/pago-exitoso
+        /// </summary>
+        public string SuccessUrl { get; set; } = string.Empty;
+
+        /// <summary>ES: A dónde vuelve el usuario si cancela el pago.</summary>
+        public string CancelUrl { get; set; } = string.Empty;
+
+        /// <summary>ES: A dónde vuelve el usuario al salir del portal de facturación (por defecto SuccessUrl).</summary>
+        public string PortalReturnUrl { get; set; } = string.Empty;
     }
 }
