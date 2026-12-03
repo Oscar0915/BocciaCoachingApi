@@ -163,6 +163,10 @@ namespace BocciaCoaching.Services.Planning
                 {
                     target = new TeamMacrocycleEvent { TeamMacrocycleId = entity.TeamMacrocycleId };
                     entity.Events.Add(target);
+                    // La clave ya viene asignada (Guid.NewGuid): sin Add explícito EF lo tomaría
+                    // como existente y haría un UPDATE que no afecta filas (error de concurrencia).
+                    if (context.Entry(entity).State != EntityState.Added)
+                        context.TeamMacrocycleEvents.Add(target);
                 }
                 keep.Add(target.TeamMacrocycleEventId);
                 target.Name = e.Name.Trim();
@@ -242,6 +246,37 @@ namespace BocciaCoaching.Services.Planning
                     var link = entity.Links.FirstOrDefault(l => l.AthleteId == athleteId);
                     var linkedExists = link != null && await context.Macrocycles.AnyAsync(m => m.MacrocycleId == link.MacrocycleId, ct);
 
+                    // Macrociclo del atleta creado desde este general pero sin vínculo (p. ej. una
+                    // generación anterior que se interrumpió): se reutiliza en vez de chocar por fechas.
+                    if (!linkedExists)
+                    {
+                        var weekStart = entity.StartDate.Date.AddDays(-(((int)entity.StartDate.DayOfWeek + 6) % 7));
+                        var orphanId = await context.Macrocycles.AsNoTracking()
+                            .Where(m => m.AthleteId == athleteId && m.TeamId == entity.TeamId && m.Name == entity.Name
+                                        && m.StartDate.Date == weekStart && m.EndDate.Date == entity.EndDate.Date)
+                            .Select(m => (Guid?)m.MacrocycleId)
+                            .FirstOrDefaultAsync(ct);
+                        if (orphanId is { } adopt)
+                        {
+                            if (link != null)
+                            {
+                                entity.Links.Remove(link);
+                                context.TeamMacrocycleLinks.Remove(link);
+                            }
+                            link = new TeamMacrocycleLink
+                            {
+                                TeamMacrocycleId = entity.TeamMacrocycleId,
+                                AthleteId = athleteId,
+                                MacrocycleId = adopt,
+                                SyncedAt = DateTime.UtcNow,
+                            };
+                            context.TeamMacrocycleLinks.Add(link);
+                            entity.Links.Add(link);
+                            await context.SaveChangesAsync(ct);
+                            linkedExists = true;
+                        }
+                    }
+
                     if (linkedExists)
                     {
                         var sync = await macrocycles.SyncTeamEventsAsync(link!.MacrocycleId, events.Select(ToMacroEvent).ToList());
@@ -255,6 +290,7 @@ namespace BocciaCoaching.Services.Planning
                         }
                         var (added, updated, removed, skipped) = sync.Data;
                         link.SyncedAt = DateTime.UtcNow;
+                        await context.SaveChangesAsync(ct);
                         if (added + updated + removed == 0)
                         {
                             item.Action = "sin_cambios";
@@ -301,14 +337,23 @@ namespace BocciaCoaching.Services.Planning
                         continue;
                     }
 
-                    if (link != null) context.TeamMacrocycleLinks.Remove(link);
-                    entity.Links.Add(new TeamMacrocycleLink
+                    if (link != null)
+                    {
+                        entity.Links.Remove(link);
+                        context.TeamMacrocycleLinks.Remove(link);
+                    }
+                    var newLink = new TeamMacrocycleLink
                     {
                         TeamMacrocycleId = entity.TeamMacrocycleId,
                         AthleteId = athleteId,
                         MacrocycleId = created.Data.MacrocycleId,
                         SyncedAt = DateTime.UtcNow,
-                    });
+                    };
+                    // Add explícito: con la clave ya asignada, agregarlo solo a la colección hacía
+                    // que EF intentara un UPDATE y fallara al crear el macrociclo del siguiente atleta.
+                    context.TeamMacrocycleLinks.Add(newLink);
+                    entity.Links.Add(newLink);
+                    await context.SaveChangesAsync(ct);
                     item.MacrocycleId = created.Data.MacrocycleId;
                     item.Action = "creado";
                     item.Message = $"Macrociclo creado con {events.Count} {(events.Count == 1 ? "evento" : "eventos")}.";
@@ -320,6 +365,12 @@ namespace BocciaCoaching.Services.Planning
                     item.Action = "omitido";
                     item.Message = "No se pudo generar su macrociclo.";
                     result.Skipped++;
+                    // Que un cambio pendiente que falló no arrastre a los demás atletas.
+                    foreach (var entry in context.ChangeTracker.Entries()
+                                 .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                                 .Where(x => x.Entity is not TeamMacrocycle)
+                                 .ToList())
+                        entry.State = EntityState.Detached;
                 }
             }
 
