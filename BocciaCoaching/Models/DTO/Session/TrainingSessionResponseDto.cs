@@ -60,6 +60,9 @@ namespace BocciaCoaching.Models.DTO.Session
         public string? Distance { get; set; }
         /// <summary>% con la mano derecha (0-100); el resto con la izquierda</summary>
         public int? RightHandPercent { get; set; }
+
+        /// <summary>ES: Distancia de trabajo en metros (0,5 a 12,5), además de corta/media/larga.</summary>
+        public double? Meters { get; set; }
         /// <summary>Aciertos de la tanda (los reporta el atleta).</summary>
         public int? Hits { get; set; }
         public DateTime CreatedAt { get; set; }

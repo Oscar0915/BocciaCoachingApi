@@ -121,6 +121,9 @@ public sealed class TrainingPlayerSectionDto
     /// <summary>ES: % con la mano derecha; el resto con la izquierda.</summary>
     public int? RightHandPercent { get; set; }
 
+    /// <summary>ES: Distancia de trabajo en metros (0,5 a 12,5), además de corta/media/larga.</summary>
+    public double? Meters { get; set; }
+
     /// <summary>ES: pendiente | terminada | no_realizada</summary>
     public string Status { get; set; } = "pendiente";
 

@@ -629,6 +629,7 @@ namespace BocciaCoaching.Services.Training
             BallColor = x.BallColor,
             Distance = x.Distance,
             RightHandPercent = x.RightHandPercent,
+            Meters = x.Meters,
             Status = Norm(x.Status) is Done or Skipped ? Norm(x.Status) : Pending,
         };
 

@@ -53,6 +53,9 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>% de los lanzamientos con la mano derecha (el resto con la izquierda). Null = sin definir.</summary>
         public int? RightHandPercent { get; set; }
 
+        /// <summary>ES: Distancia de trabajo en metros (0,5 a 12,5), además de corta/media/larga.</summary>
+        public double? Meters { get; set; }
+
         /// <summary>Aciertos de la tanda que reporta el atleta (null = sin dato).</summary>
         public int? Hits { get; set; }
 

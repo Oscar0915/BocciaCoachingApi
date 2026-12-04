@@ -732,7 +732,7 @@ namespace BocciaCoaching.Services.Planning
                 var setups = new Dictionary<MicroPlanSectionDto, SectionSetup.Values>();
                 foreach (var s in dto.Days.SelectMany(d => d.Components).SelectMany(c => c.Sections))
                 {
-                    var (values, error) = SectionSetup.Validate(s.Modality, s.Box, s.BallColor, s.Distance, s.RightHandPercent);
+                    var (values, error) = SectionSetup.Validate(s.Modality, s.Box, s.BallColor, s.Distance, s.RightHandPercent, s.Meters);
                     if (error != null)
                         return ResponseContract<MicroPlanSaveResultDto>.Invalid($"{s.Code} {s.Name}: {error}");
                     setups[s] = values;
@@ -823,12 +823,13 @@ namespace BocciaCoaching.Services.Planning
                                 NumberOfThrows = s.Throws,
                                 Status = "pendiente",
                                 IsOwnDiagonal = key == Propulsion || s.OwnDiagonal,
-                                Observation = key == Propulsion ? null : (s.OwnDiagonal ? "Diagonal propia" : "Con oponente a 3 m"),
+                                Observation = key == Propulsion ? null : (s.OwnDiagonal ? "Diagonal propia" : "Con oponente"),
                                 Modality = setups[s].Modality,
                                 Box = setups[s].Box,
                                 BallColor = setups[s].BallColor,
                                 Distance = setups[s].Distance,
                                 RightHandPercent = setups[s].RightHandPercent,
+                                Meters = setups[s].Meters,
                                 CreatedAt = stamp = stamp.AddMilliseconds(10),
                             });
                         }

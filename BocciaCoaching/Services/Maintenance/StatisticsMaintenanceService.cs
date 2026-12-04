@@ -298,6 +298,7 @@ namespace BocciaCoaching.Services.Maintenance
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
             await EnsureColumnAsync("SessionSection", "Hits", "int NULL", ct);
+            await EnsureColumnAsync("SessionSection", "Meters", "double NULL", ct);
             await EnsureColumnAsync("TrainingSession", "StartLatitude", "double NULL", ct);
             await EnsureColumnAsync("TrainingSession", "StartLongitude", "double NULL", ct);
             await EnsureColumnAsync("TrainingSession", "StartDistanceMeters", "double NULL", ct);

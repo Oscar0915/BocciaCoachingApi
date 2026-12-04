@@ -71,7 +71,7 @@ namespace BocciaCoaching.Services
                             foreach (var secDto in partDto.Sections)
                             {
                                 var (setup, setupError) = SectionSetup.Validate(
-                                    secDto.Modality, secDto.Box, secDto.BallColor, secDto.Distance, secDto.RightHandPercent);
+                                    secDto.Modality, secDto.Box, secDto.BallColor, secDto.Distance, secDto.RightHandPercent, secDto.Meters);
                                 if (setupError != null)
                                     return ResponseContract<TrainingSessionResponseDto>.Fail($"{secDto.Name}: {setupError}");
 
@@ -89,6 +89,7 @@ namespace BocciaCoaching.Services
                                     BallColor = setup.BallColor,
                                     Distance = setup.Distance,
                                     RightHandPercent = setup.RightHandPercent,
+                                    Meters = setup.Meters,
                                     CreatedAt = DateTime.Now
                                 });
                             }
@@ -307,7 +308,7 @@ namespace BocciaCoaching.Services
                     return ResponseContract<SessionSectionResponseDto>.Fail("Parte de sesión no encontrada");
 
                 var (setup, setupError) = SectionSetup.Validate(
-                    dto.Modality, dto.Box, dto.BallColor, dto.Distance, dto.RightHandPercent);
+                    dto.Modality, dto.Box, dto.BallColor, dto.Distance, dto.RightHandPercent, dto.Meters);
                 if (setupError != null)
                     return ResponseContract<SessionSectionResponseDto>.Fail(setupError);
 
@@ -326,6 +327,7 @@ namespace BocciaCoaching.Services
                     BallColor = setup.BallColor,
                     Distance = setup.Distance,
                     RightHandPercent = setup.RightHandPercent,
+                    Meters = setup.Meters,
                     CreatedAt = DateTime.Now
                 };
 
@@ -361,7 +363,8 @@ namespace BocciaCoaching.Services
                     dto.ReplaceSetup ? dto.Box : dto.Box ?? section.Box,
                     dto.ReplaceSetup ? dto.BallColor : dto.BallColor ?? section.BallColor,
                     dto.ReplaceSetup ? dto.Distance : dto.Distance ?? section.Distance,
-                    dto.ReplaceSetup ? dto.RightHandPercent : dto.RightHandPercent ?? section.RightHandPercent);
+                    dto.ReplaceSetup ? dto.RightHandPercent : dto.RightHandPercent ?? section.RightHandPercent,
+                    dto.ReplaceSetup ? dto.Meters : dto.Meters ?? section.Meters);
                 if (setupError != null)
                     return ResponseContract<SessionSectionResponseDto>.Fail(setupError);
                 section.Modality = setup.Modality;
@@ -369,6 +372,7 @@ namespace BocciaCoaching.Services
                 section.BallColor = setup.BallColor;
                 section.Distance = setup.Distance;
                 section.RightHandPercent = setup.RightHandPercent;
+                section.Meters = setup.Meters;
                 section.UpdatedAt = DateTime.Now;
 
                 var updated = await _repository.UpdateSectionAsync(section);
@@ -460,6 +464,7 @@ namespace BocciaCoaching.Services
                 BallColor = section.BallColor,
                 Distance = section.Distance,
                 RightHandPercent = section.RightHandPercent,
+                Meters = section.Meters,
                 Hits = section.Hits,
                 CreatedAt = section.CreatedAt,
                 UpdatedAt = section.UpdatedAt

@@ -35,14 +35,14 @@ namespace BocciaCoaching.Services.Planning
             };
         }
 
-        public sealed record Values(string? Modality, int? Box, string? BallColor, string? Distance, int? RightHandPercent);
+        public sealed record Values(string? Modality, int? Box, string? BallColor, string? Distance, int? RightHandPercent, double? Meters = null);
 
         /// <summary>
         /// ES: Normaliza el montaje. Devuelve un mensaje de error si algún valor no es válido.
         /// Los valores vacíos quedan en null (sin definir).
         /// </summary>
         public static (Values Values, string? Error) Validate(
-            string? modality, int? box, string? color, string? distance, int? rightHandPercent)
+            string? modality, int? box, string? color, string? distance, int? rightHandPercent, double? meters = null)
         {
             string? m = Normalize(modality);
             if (m.Length == 0) m = null;
@@ -73,7 +73,11 @@ namespace BocciaCoaching.Services.Planning
             if (hand != null && (hand < 0 || hand > 100))
                 return (Empty, "El porcentaje de la mano derecha debe estar entre 0 y 100.");
 
-            return (new Values(m, b, c, d, hand), null);
+            double? meters2 = meters is > 0 ? Math.Round(meters.Value, 1) : null;
+            if (meters2 is < 0.5 or > 12.5)
+                return (Empty, "La distancia en metros debe estar entre 0,5 y 12,5 m.");
+
+            return (new Values(m, b, c, d, hand, meters2), null);
         }
 
         private static readonly Values Empty = new(null, null, null, null, null);

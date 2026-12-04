@@ -23,3 +23,4 @@ ALTER TABLE `TrainingSession` ADD COLUMN `StartLatitude` double NULL,
                               ADD COLUMN `AthleteSatisfaction` int NULL,
                               ADD COLUMN `AthleteFeedback` text NULL,
                               ADD COLUMN `FeedbackAt` datetime(6) NULL;
+ALTER TABLE `SessionSection` ADD COLUMN `Meters` double NULL;

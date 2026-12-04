@@ -203,6 +203,9 @@ public sealed class MicroPlanSectionDto
     public string? Distance { get; set; }
     /// <summary>ES: % con la mano derecha (0-100); el resto con la izquierda.</summary>
     public int? RightHandPercent { get; set; }
+
+    /// <summary>ES: Distancia de trabajo en metros (0,5 a 12,5), además de corta/media/larga.</summary>
+    public double? Meters { get; set; }
 }
 
 public sealed class MicroPlanExistingDto
