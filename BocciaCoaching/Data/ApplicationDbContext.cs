@@ -101,6 +101,7 @@ namespace BocciaCoaching.Data
         public DbSet<Quiz> Quizzes { get; set; }
         public DbSet<QuizItem> QuizItems { get; set; }
         public DbSet<QuizAttempt> QuizAttempts { get; set; }
+        public DbSet<CoachActivity> CoachActivities { get; set; }
         public DbSet<CoachMicroTemplate> CoachMicroTemplates { get; set; }
         public DbSet<TechnicalNameOverride> TechnicalNameOverrides { get; set; }
 

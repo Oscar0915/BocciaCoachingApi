@@ -394,6 +394,26 @@ namespace BocciaCoaching.Services.Maintenance
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
             await EnsureColumnAsync("SessionPart", "QuizId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
+
+            // Agenda del entrenador: actividades propias.
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `CoachActivity` (
+                    `CoachActivityId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CoachId`   char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `TeamId`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `Title`     varchar(150) NOT NULL,
+                    `Type`      varchar(30) NOT NULL,
+                    `StartAt`   datetime(6) NOT NULL,
+                    `EndAt`     datetime(6) NOT NULL,
+                    `AllDay`    tinyint(1) NOT NULL DEFAULT 0,
+                    `Location`  varchar(200) NULL,
+                    `Notes`     varchar(2000) NULL,
+                    `CreatedAt` datetime(6) NOT NULL,
+                    `UpdatedAt` datetime(6) NULL,
+                    PRIMARY KEY (`CoachActivityId`),
+                    INDEX `IX_CoachActivity_Coach_Start` (`CoachId`, `StartAt`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             await EnsureColumnAsync("TrainingSession", "StartLatitude", "double NULL", ct);
             await EnsureColumnAsync("TrainingSession", "StartLongitude", "double NULL", ct);
             await EnsureColumnAsync("TrainingSession", "StartDistanceMeters", "double NULL", ct);
