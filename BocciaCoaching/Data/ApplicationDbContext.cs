@@ -97,6 +97,10 @@ namespace BocciaCoaching.Data
         public DbSet<TeamMacrocycleEvent> TeamMacrocycleEvents { get; set; }
         public DbSet<TeamMacrocycleLink> TeamMacrocycleLinks { get; set; }
         public DbSet<TeamTrainingSettings> TeamTrainingSettings { get; set; }
+        public DbSet<RuleQuestion> RuleQuestions { get; set; }
+        public DbSet<Quiz> Quizzes { get; set; }
+        public DbSet<QuizItem> QuizItems { get; set; }
+        public DbSet<QuizAttempt> QuizAttempts { get; set; }
         public DbSet<CoachMicroTemplate> CoachMicroTemplates { get; set; }
         public DbSet<TechnicalNameOverride> TechnicalNameOverrides { get; set; }
 

@@ -22,6 +22,9 @@ namespace BocciaCoaching.Models.Entities
 
         public DateTime CreatedAt { get; set; } = DateTime.Now;
 
+        /// <summary>ES: Bloque teórico: cuestionario del reglamento que el atleta responde en la sesión.</summary>
+        public Guid? QuizId { get; set; }
+
         /// <summary>Secciones de esta parte</summary>
         public ICollection<SessionSection> Sections { get; set; } = new List<SessionSection>();
     }

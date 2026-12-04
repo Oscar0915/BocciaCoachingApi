@@ -38,3 +38,6 @@ INSERT IGNORE INTO `NotificationType` (`NotificationTypeId`, `Name`, `Descriptio
 ('00000000-0000-0000-0000-0000000000B5', 'Retroalimentación', 'El atleta terminó su sesión y dejó su retroalimentación', 1, '2026-12-04'),
 ('00000000-0000-0000-0000-0000000000B6', 'Planificación', 'Macrociclos y microciclos asignados o actualizados', 1, '2026-12-04'),
 ('00000000-0000-0000-0000-0000000000B7', 'Equipo', 'Respuestas a invitaciones y cambios del equipo', 1, '2026-12-04');
+
+-- Entrenamiento teórico (las tablas completas las crea la API al arrancar)
+ALTER TABLE `SessionPart` ADD COLUMN `QuizId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL;

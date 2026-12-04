@@ -35,6 +35,9 @@ namespace BocciaCoaching.Models.DTO.Session
         public string Name { get; set; } = string.Empty;
         public int Order { get; set; }
         public DateTime CreatedAt { get; set; }
+
+        /// <summary>ES: Cuestionario del bloque teórico (null si es un bloque práctico).</summary>
+        public Guid? QuizId { get; set; }
         public List<SessionSectionResponseDto> Sections { get; set; } = new();
     }
 

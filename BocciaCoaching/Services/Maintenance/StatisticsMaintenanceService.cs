@@ -319,6 +319,81 @@ namespace BocciaCoaching.Services.Maintenance
                 "UPDATE `NotificationMessage` SET `ReadAt` = UTC_TIMESTAMP(6) WHERE `ReadAt` IS NULL AND `Status` = 0", ct);
             await EnsureIndexAsync("NotificationMessage", "IX_NotificationMessage_Receiver_Inbox",
                 "(`ReceiverId`, `HiddenAt`, `ReadAt`, `CreatedAt`)", ct);
+            // Entrenamiento teórico: preguntas propias, cuestionarios, preguntas del cuestionario,
+            // intentos del atleta y bloque teórico en la sesión.
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `RuleQuestion` (
+                    `RuleQuestionId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `OwnerId`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Type`        varchar(20) NOT NULL,
+                    `Topic`       varchar(80) NOT NULL,
+                    `Difficulty`  int NOT NULL DEFAULT 1,
+                    `RuleRef`     varchar(40) NULL,
+                    `Text`        text NOT NULL,
+                    `OptionsJson` text NOT NULL,
+                    `Explanation` text NULL,
+                    `CreatedAt`   datetime(6) NOT NULL,
+                    `UpdatedAt`   datetime(6) NULL,
+                    PRIMARY KEY (`RuleQuestionId`),
+                    INDEX `IX_RuleQuestion_Owner` (`OwnerId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `Quiz` (
+                    `QuizId`           char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CoachId`          char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `TeamId`           char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `Title`            varchar(150) NOT NULL,
+                    `Description`      varchar(1000) NULL,
+                    `PassPercent`      int NOT NULL DEFAULT 70,
+                    `ShuffleQuestions` tinyint(1) NOT NULL DEFAULT 0,
+                    `ShuffleOptions`   tinyint(1) NOT NULL DEFAULT 0,
+                    `IsArchived`       tinyint(1) NOT NULL DEFAULT 0,
+                    `CreatedAt`        datetime(6) NOT NULL,
+                    `UpdatedAt`        datetime(6) NULL,
+                    PRIMARY KEY (`QuizId`),
+                    INDEX `IX_Quiz_Coach` (`CoachId`, `IsArchived`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `QuizItem` (
+                    `QuizItemId`  char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `QuizId`      char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Order`       int NOT NULL,
+                    `Points`      double NOT NULL DEFAULT 1,
+                    `SourceId`    varchar(60) NULL,
+                    `Type`        varchar(20) NOT NULL,
+                    `Topic`       varchar(80) NULL,
+                    `RuleRef`     varchar(40) NULL,
+                    `Text`        text NOT NULL,
+                    `OptionsJson` text NOT NULL,
+                    `Explanation` text NULL,
+                    PRIMARY KEY (`QuizItemId`),
+                    INDEX `IX_QuizItem_Quiz` (`QuizId`, `Order`),
+                    CONSTRAINT `FK_QuizItem_Quiz` FOREIGN KEY (`QuizId`) REFERENCES `Quiz` (`QuizId`) ON DELETE CASCADE
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `QuizAttempt` (
+                    `QuizAttemptId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `QuizId`        char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AthleteId`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `SessionPartId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `StartedAt`     datetime(6) NOT NULL,
+                    `SubmittedAt`   datetime(6) NULL,
+                    `Score`         double NOT NULL DEFAULT 0,
+                    `MaxScore`      double NOT NULL DEFAULT 0,
+                    `Percent`       double NOT NULL DEFAULT 0,
+                    `Status`        varchar(20) NOT NULL,
+                    `AnswersJson`   text NOT NULL,
+                    `GradedById`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `GradedAt`      datetime(6) NULL,
+                    PRIMARY KEY (`QuizAttemptId`),
+                    INDEX `IX_QuizAttempt_Quiz` (`QuizId`, `SubmittedAt`),
+                    INDEX `IX_QuizAttempt_Athlete_Part` (`AthleteId`, `SessionPartId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await EnsureColumnAsync("SessionPart", "QuizId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
             await EnsureColumnAsync("TrainingSession", "StartLatitude", "double NULL", ct);
             await EnsureColumnAsync("TrainingSession", "StartLongitude", "double NULL", ct);
             await EnsureColumnAsync("TrainingSession", "StartDistanceMeters", "double NULL", ct);

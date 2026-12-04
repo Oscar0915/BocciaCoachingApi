@@ -105,6 +105,14 @@ public sealed class TrainingPlayerPartDto
 
 public sealed class TrainingPlayerSectionDto
 {
+    /// <summary>ES: Bloque teórico: cuestionario a responder (null en tandas prácticas).</summary>
+    public Guid? QuizPartId { get; set; }
+    public string? QuizTitle { get; set; }
+
+    /// <summary>ES: null = sin responder; submitted | pending_review | graded.</summary>
+    public string? QuizStatus { get; set; }
+    public double? QuizPercent { get; set; }
+
     public Guid SessionSectionId { get; set; }
     public string Name { get; set; } = string.Empty;
     public int Throws { get; set; }

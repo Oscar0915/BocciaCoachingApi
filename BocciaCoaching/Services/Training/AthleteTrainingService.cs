@@ -307,6 +307,12 @@ namespace BocciaCoaching.Services.Training
             }
             else
             {
+                // Bloque teórico: solo se marca hecho después de responder el cuestionario.
+                if (dto.Done == true && section.SessionPart.QuizId != null &&
+                    !await context.QuizAttempts.AnyAsync(a => a.AthleteId == athleteId &&
+                        a.SessionPartId == section.SessionPartId && a.SubmittedAt != null, ct))
+                    return ResponseContract<TrainingPlayerSectionDto>.Invalid("Primero responde el cuestionario teórico.");
+
                 if (dto.Done == true && dto.Hits is { } hits && (hits < 0 || hits > section.NumberOfThrows))
                     return ResponseContract<TrainingPlayerSectionDto>.Invalid($"Los aciertos deben estar entre 0 y {section.NumberOfThrows}.");
 
@@ -483,6 +489,19 @@ namespace BocciaCoaching.Services.Training
             return ResponseContract<TrainingPlayerDto>.Ok((await PlayerAsync(athleteId, sessionId, zone, ct))!, "Foto eliminada");
         }
 
+        private static TrainingPlayerSectionDto WithQuiz(
+            TrainingPlayerSectionDto dto, SessionPart part, Dictionary<Guid, string> titles, List<QuizAttempt> attempts)
+        {
+            if (part.QuizId is not { } quizId) return dto;
+            var attempt = attempts.Where(a => a.SessionPartId == part.SessionPartId).OrderByDescending(a => a.SubmittedAt).FirstOrDefault();
+            dto.QuizPartId = part.SessionPartId;
+            dto.QuizTitle = titles.GetValueOrDefault(quizId) ?? part.Name;
+            dto.QuizStatus = attempt?.Status;
+            dto.QuizPercent = attempt?.Percent;
+            dto.MinSeconds = 0;
+            return dto;
+        }
+
         private static int SinceLastMark(TrainingSession s)
         {
             if (!IsInProgress(s.Status) || s.StartTime is null) return 0;
@@ -569,6 +588,17 @@ namespace BocciaCoaching.Services.Training
             var rules = await RulesAsync(s.Microcycle!.Macrocycle!.TeamId, athleteId, ct);
             var date = s.Microcycle!.StartDate.Date.AddDays(DayOffset(s.DayOfWeek));
 
+            // Bloques teóricos: título del cuestionario y resultado del atleta.
+            var quizParts = s.Parts.Where(p => p.QuizId != null).ToList();
+            var quizIds = quizParts.Select(p => p.QuizId!.Value).ToList();
+            var partIds = quizParts.Select(p => (Guid?)p.SessionPartId).ToList();
+            var quizTitles = await context.Quizzes.AsNoTracking()
+                .Where(q => quizIds.Contains(q.QuizId))
+                .ToDictionaryAsync(q => q.QuizId, q => q.Title, ct);
+            var quizAttempts = await context.QuizAttempts.AsNoTracking()
+                .Where(a => a.AthleteId == athleteId && partIds.Contains(a.SessionPartId) && a.SubmittedAt != null)
+                .ToListAsync(ct);
+
             var elapsed = s.StartTime is null ? 0
                 : IsDone(s.Status) && s.EndTime.HasValue ? (int)(s.EndTime.Value - s.StartTime.Value).TotalSeconds
                 : (int)(DateTime.Now - s.StartTime.Value).TotalSeconds;
@@ -593,7 +623,7 @@ namespace BocciaCoaching.Services.Training
                     Sections = p.Sections
                         .OrderBy(x => x.CreatedAt)
                         .ThenBy(x => x.Name)
-                        .Select(x => Section(x, rules))
+                        .Select(x => WithQuiz(Section(x, rules), p, quizTitles, quizAttempts))
                         .ToList(),
                     DurationSeconds = p.Sections
                         .Where(x => x.StartTime != null && x.EndTime != null)

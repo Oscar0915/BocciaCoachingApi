@@ -447,6 +447,7 @@ namespace BocciaCoaching.Services
                     Name = p.Name,
                     Order = p.Order,
                     CreatedAt = p.CreatedAt,
+                    QuizId = p.QuizId,
                     Sections = p.Sections.Select(s => MapSectionToDto(s)).ToList()
                 }).ToList()
             };
