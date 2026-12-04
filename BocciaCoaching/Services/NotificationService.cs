@@ -245,7 +245,9 @@ namespace BocciaCoaching.Services
                     ReceiverId = messageDto.ReceiverId,
                     NotificationTypeId = messageDto.NotificationTypeId,
                     Status = messageDto.Status,
-                    ReferenceId = messageDto.ReferenceId
+                    ReferenceId = messageDto.ReferenceId,
+                    CreatedAt = DateTime.UtcNow,
+                    Kind = Notifications.NotificationKinds.FromType(messageDto.NotificationTypeId, messageDto.Message),
                 };
 
                 var result = await _repo.AddMessageAsync(message);

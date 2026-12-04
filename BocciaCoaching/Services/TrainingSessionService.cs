@@ -12,15 +12,18 @@ namespace BocciaCoaching.Services
     {
         private readonly ITrainingSessionRepository _repository;
         private readonly IFileStorageService _fileStorage;
+        private readonly Notifications.INotifier _notifier;
 
         private static readonly string[] ValidDays = { "lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo" };
         private static readonly string[] ValidStatuses = { "programada", "en_proceso", "terminada", "finalizada", "cancelada" };
         private static readonly string[] DefaultPartNames = { "Propulsion", "Saremas", "2x1", "Escenarios de juego" };
 
-        public TrainingSessionService(ITrainingSessionRepository repository, IFileStorageService fileStorage)
+        public TrainingSessionService(ITrainingSessionRepository repository, IFileStorageService fileStorage,
+            Notifications.INotifier notifier)
         {
             _repository = repository;
             _fileStorage = fileStorage;
+            _notifier = notifier;
         }
 
         public async Task<ResponseContract<TrainingSessionResponseDto>> CreateSession(CreateTrainingSessionDto dto)
@@ -177,6 +180,7 @@ namespace BocciaCoaching.Services
                 var session = await _repository.GetByIdAsync(dto.TrainingSessionId);
                 if (session == null)
                     return ResponseContract<TrainingSessionResponseDto>.Fail("Sesión no encontrada");
+                var cancelled = false;
 
                 // Update fields if provided
                 if (!string.IsNullOrEmpty(dto.Status))
@@ -184,6 +188,7 @@ namespace BocciaCoaching.Services
                     var statusLower = dto.Status.ToLower().Trim();
                     if (!ValidStatuses.Contains(statusLower))
                         return ResponseContract<TrainingSessionResponseDto>.Fail($"Estado inválido. Valores permitidos: {string.Join(", ", ValidStatuses)}");
+                    cancelled = statusLower == "cancelada" && (session.Status ?? "").Trim().ToLower() != "cancelada";
                     session.Status = statusLower;
                 }
 
@@ -210,6 +215,7 @@ namespace BocciaCoaching.Services
                 var updated = await _repository.UpdateAsync(session);
                 if (!updated)
                     return ResponseContract<TrainingSessionResponseDto>.Fail("Error al actualizar la sesión");
+                if (cancelled) await _notifier.SessionCancelledAsync(session.TrainingSessionId);
 
                 // Re-fetch to get updated data
                 var refreshed = await _repository.GetByIdAsync(dto.TrainingSessionId);

@@ -28,6 +28,7 @@ namespace BocciaCoaching.Services.Planning
     public sealed class TeamMacrocycleService(
         ApplicationDbContext context,
         IMacrocycleService macrocycles,
+        Notifications.INotifier notifier,
         ILogger<TeamMacrocycleService> logger) : ITeamMacrocycleService
     {
         private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -301,6 +302,7 @@ namespace BocciaCoaching.Services.Planning
                             item.Action = "actualizado";
                             item.Message = $"{added} nuevos, {updated} modificados y {removed} quitados.";
                             result.Updated++;
+                            await notifier.MacrocycleAssignedAsync(link.MacrocycleId, userId, updated: true, ct);
                         }
                         if (skipped.Count > 0) item.Message += " " + string.Join(" ", skipped);
                         continue;
@@ -358,6 +360,7 @@ namespace BocciaCoaching.Services.Planning
                     item.Action = "creado";
                     item.Message = $"Macrociclo creado con {events.Count} {(events.Count == 1 ? "evento" : "eventos")}.";
                     result.Created++;
+                    await notifier.MacrocycleAssignedAsync(created.Data.MacrocycleId, userId, updated: false, ct);
                 }
                 catch (Exception e)
                 {

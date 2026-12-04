@@ -27,6 +27,7 @@ namespace BocciaCoaching.Services.Training
         ApplicationDbContext context,
         TimeProvider timeProvider,
         IFileStorageService fileStorage,
+        Notifications.INotifier notifier,
         ILogger<AthleteTrainingService> logger) : IAthleteTrainingService
     {
         public const string Pending = "pendiente";
@@ -382,6 +383,8 @@ namespace BocciaCoaching.Services.Training
                     session.FeedbackAt = DateTime.Now;
                 }
                 await context.SaveChangesAsync(ct);
+                // Aviso al entrenador con el resumen y la retroalimentación del atleta.
+                if (!alreadyDone) await notifier.SessionFinishedAsync(session.TrainingSessionId, ct);
 
                 var sections = session.Parts.SelectMany(p => p.Sections).ToList();
                 var done = sections.Where(s => Norm(s.Status) == Done).ToList();

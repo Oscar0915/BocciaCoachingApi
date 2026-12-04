@@ -62,5 +62,22 @@ namespace BocciaCoaching.Models.Entities
         /// EN: Reference ID for invitations or related actions (e.g., TeamId for team invitation)
         /// </summary>
         public Guid? ReferenceId { get; set; }
+
+        /// <summary>ES: Título corto ("Nuevas sesiones de entrenamiento").</summary>
+        [MaxLength(150)]
+        public string? Title { get; set; }
+
+        /// <summary>ES: Categoría para la app: invitation, training, evaluation, feedback, planning, team, general.</summary>
+        [MaxLength(30)]
+        public string? Kind { get; set; }
+
+        /// <summary>ES: Fecha de creación (UTC).</summary>
+        public DateTime? CreatedAt { get; set; }
+
+        /// <summary>ES: Cuándo la leyó el destinatario (null = no leída).</summary>
+        public DateTime? ReadAt { get; set; }
+
+        /// <summary>ES: El destinatario la borró de su bandeja.</summary>
+        public DateTime? HiddenAt { get; set; }
     }
 }

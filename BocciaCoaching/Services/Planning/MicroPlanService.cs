@@ -35,6 +35,7 @@ namespace BocciaCoaching.Services.Planning
     public sealed class MicroPlanService(
         ApplicationDbContext context,
         ITechnicalCatalogService catalog,
+        Notifications.INotifier notifier,
         ILogger<MicroPlanService> logger) : IMicroPlanService
     {
         private const int MaxVpm = 5000;
@@ -843,6 +844,7 @@ namespace BocciaCoaching.Services.Planning
                 await context.SaveChangesAsync(ct);
                 result.Created = created.Count;
                 result.SessionIds = created.Select(s => s.TrainingSessionId).ToList();
+                await notifier.SessionsPlannedAsync(microcycleId, userId, result.Created, ct);
 
                 var message = result.Created == 0
                     ? "No se creó ninguna sesión."

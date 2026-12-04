@@ -267,6 +267,9 @@ builder.Services.AddScoped<BocciaCoaching.Services.Planning.IPlanningNamesServic
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.IMicroPlanService, BocciaCoaching.Services.Planning.MicroPlanService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Training.IAthleteTrainingService, BocciaCoaching.Services.Training.AthleteTrainingService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Training.ITrainingRulesService, BocciaCoaching.Services.Training.TrainingRulesService>();
+// Notificaciones: avisos automáticos (singleton: crea su propio scope) y bandeja del usuario.
+builder.Services.AddSingleton<BocciaCoaching.Services.Notifications.INotifier, BocciaCoaching.Services.Notifications.Notifier>();
+builder.Services.AddScoped<BocciaCoaching.Services.Notifications.IMyNotificationsService, BocciaCoaching.Services.Notifications.MyNotificationsService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.IMesocycleDistributionService, BocciaCoaching.Services.Planning.MesocycleDistributionService>();
 // Pagos con Stripe (Checkout, portal, webhook) y finanzas del back office.
 builder.Services.AddScoped<BocciaCoaching.Services.Payments.IStripeGateway, BocciaCoaching.Services.Payments.StripeGateway>();

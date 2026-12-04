@@ -299,6 +299,26 @@ namespace BocciaCoaching.Services.Maintenance
                 """, ct);
             await EnsureColumnAsync("SessionSection", "Hits", "int NULL", ct);
             await EnsureColumnAsync("SessionSection", "Meters", "double NULL", ct);
+
+            // Notificaciones: título, categoría, fechas de creación / lectura / borrado y tipos nuevos.
+            await EnsureColumnAsync("NotificationMessage", "Title", "varchar(150) NULL", ct);
+            await EnsureColumnAsync("NotificationMessage", "Kind", "varchar(30) NULL", ct);
+            await EnsureColumnAsync("NotificationMessage", "CreatedAt", "datetime(6) NULL", ct);
+            await EnsureColumnAsync("NotificationMessage", "ReadAt", "datetime(6) NULL", ct);
+            await EnsureColumnAsync("NotificationMessage", "HiddenAt", "datetime(6) NULL", ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                INSERT IGNORE INTO `NotificationType` (`NotificationTypeId`, `Name`, `Description`, `Status`, `CreatedAt`) VALUES
+                ('00000000-0000-0000-0000-0000000000B3', 'Entrenamiento', 'Sesiones programadas, canceladas o pendientes', 1, '2026-12-04'),
+                ('00000000-0000-0000-0000-0000000000B4', 'Evaluación', 'Evaluaciones asignadas o terminadas', 1, '2026-12-04'),
+                ('00000000-0000-0000-0000-0000000000B5', 'Retroalimentación', 'El atleta terminó su sesión y dejó su retroalimentación', 1, '2026-12-04'),
+                ('00000000-0000-0000-0000-0000000000B6', 'Planificación', 'Macrociclos y microciclos asignados o actualizados', 1, '2026-12-04'),
+                ('00000000-0000-0000-0000-0000000000B7', 'Equipo', 'Respuestas a invitaciones y cambios del equipo', 1, '2026-12-04');
+                """, ct);
+            // Las invitaciones ya respondidas (Status = 0) quedan como leídas.
+            await context.Database.ExecuteSqlRawAsync(
+                "UPDATE `NotificationMessage` SET `ReadAt` = UTC_TIMESTAMP(6) WHERE `ReadAt` IS NULL AND `Status` = 0", ct);
+            await EnsureIndexAsync("NotificationMessage", "IX_NotificationMessage_Receiver_Inbox",
+                "(`ReceiverId`, `HiddenAt`, `ReadAt`, `CreatedAt`)", ct);
             await EnsureColumnAsync("TrainingSession", "StartLatitude", "double NULL", ct);
             await EnsureColumnAsync("TrainingSession", "StartLongitude", "double NULL", ct);
             await EnsureColumnAsync("TrainingSession", "StartDistanceMeters", "double NULL", ct);
@@ -322,6 +342,20 @@ namespace BocciaCoaching.Services.Maintenance
             await context.Database.ExecuteSqlRawAsync($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition}", ct);
 #pragma warning restore EF1002
             logger.LogInformation("Columna {Table}.{Column} creada", table, column);
+        }
+
+        private async Task EnsureIndexAsync(string table, string index, string columns, CancellationToken ct)
+        {
+            var count = await context.Database
+                .SqlQueryRaw<int>(
+                    "SELECT COUNT(*) AS `Value` FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = {0} AND INDEX_NAME = {1}",
+                    table, index)
+                .SingleAsync(ct);
+            if (count > 0) return;
+#pragma warning disable EF1002
+            await context.Database.ExecuteSqlRawAsync($"CREATE INDEX `{index}` ON `{table}` {columns}", ct);
+#pragma warning restore EF1002
+            logger.LogInformation("Índice {Table}.{Index} creado", table, index);
         }
 
         private Task<int> BackfillAthletesAsync(CancellationToken ct) =>

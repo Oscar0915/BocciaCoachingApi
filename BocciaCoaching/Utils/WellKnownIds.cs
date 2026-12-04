@@ -14,6 +14,21 @@ namespace BocciaCoaching.Utils
 
         /// <summary>Tipo de notificación: invitación a equipo (antes NotificationTypeId = 2).</summary>
         public static readonly Guid NotificationTypeTeamInvitation = new("00000000-0000-0000-0000-0000000000B2");
+
+        /// <summary>Tipo de notificación: sesiones de entrenamiento (programadas, canceladas, terminadas).</summary>
+        public static readonly Guid NotificationTypeTraining = new("00000000-0000-0000-0000-0000000000B3");
+
+        /// <summary>Tipo de notificación: evaluaciones.</summary>
+        public static readonly Guid NotificationTypeEvaluation = new("00000000-0000-0000-0000-0000000000B4");
+
+        /// <summary>Tipo de notificación: retroalimentación del atleta al terminar una sesión.</summary>
+        public static readonly Guid NotificationTypeFeedback = new("00000000-0000-0000-0000-0000000000B5");
+
+        /// <summary>Tipo de notificación: planificación (macrociclos y microciclos).</summary>
+        public static readonly Guid NotificationTypePlanning = new("00000000-0000-0000-0000-0000000000B6");
+
+        /// <summary>Tipo de notificación: equipo (respuestas a invitaciones, cambios del equipo).</summary>
+        public static readonly Guid NotificationTypeTeam = new("00000000-0000-0000-0000-0000000000B7");
     }
 }
 
