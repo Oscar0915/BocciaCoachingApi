@@ -29,12 +29,16 @@ namespace BocciaCoaching.Controllers.V1
         /// <summary>Sesión con sus partes y ejercicios, lista para el modo entrenamiento.</summary>
         [HttpGet("sessions/{sessionId:guid}")]
         public async Task<ActionResult<ResponseContract<TrainingPlayerDto>>> Get(Guid sessionId, CancellationToken ct)
-            => FromResult(await service.GetSessionAsync(User.GetUserId(), sessionId, ct));
+            => FromResult(await service.GetSessionAsync(User.GetUserId(), sessionId, Zone, ct));
 
-        /// <summary>Inicia la sesión (o la retoma si ya estaba en curso) y arranca el cronómetro.</summary>
+        /// <summary>
+        /// Inicia la sesión (o la retoma si ya estaba en curso) y arranca el cronómetro. Solo la sesión
+        /// de hoy; si el equipo lo exige, el cuerpo debe traer la ubicación del atleta.
+        /// </summary>
         [HttpPost("sessions/{sessionId:guid}/start")]
-        public async Task<ActionResult<ResponseContract<TrainingPlayerDto>>> Start(Guid sessionId, CancellationToken ct)
-            => FromResult(await service.StartAsync(User.GetUserId(), sessionId, ct));
+        public async Task<ActionResult<ResponseContract<TrainingPlayerDto>>> Start(
+            Guid sessionId, [FromBody] StartTrainingDto? dto, CancellationToken ct)
+            => FromResult(await service.StartAsync(User.GetUserId(), sessionId, dto ?? new StartTrainingDto(), Zone, ct));
 
         /// <summary>Marca un ejercicio: <c>done</c> true (lo hizo), false (no lo hizo) o null (deshacer).</summary>
         [HttpPut("sections/{sectionId:guid}")]
@@ -42,9 +46,26 @@ namespace BocciaCoaching.Controllers.V1
             Guid sectionId, TrainingSectionResultDto dto, CancellationToken ct)
             => FromResult(await service.SetSectionAsync(User.GetUserId(), sectionId, dto, ct));
 
-        /// <summary>Termina la sesión: devuelve el resumen, la XP ganada y la racha actualizada.</summary>
+        /// <summary>
+        /// Termina la sesión con la retroalimentación del atleta (esfuerzo 1-10, cómo se sintió 1-5,
+        /// comentario). Devuelve el resumen, los aciertos, la XP ganada y la racha actualizada.
+        /// </summary>
         [HttpPost("sessions/{sessionId:guid}/finish")]
-        public async Task<ActionResult<ResponseContract<TrainingFinishResultDto>>> Finish(Guid sessionId, CancellationToken ct)
-            => FromResult(await service.FinishAsync(User.GetUserId(), sessionId, Zone, ct));
+        public async Task<ActionResult<ResponseContract<TrainingFinishResultDto>>> Finish(
+            Guid sessionId, [FromBody] FinishTrainingDto? dto, CancellationToken ct)
+            => FromResult(await service.FinishAsync(User.GetUserId(), sessionId, dto ?? new FinishTrainingDto(), Zone, ct));
+
+        /// <summary>Sube una foto de evidencia (máximo 4 por sesión).</summary>
+        [HttpPost("sessions/{sessionId:guid}/photos")]
+        [Consumes("multipart/form-data")]
+        [RequestSizeLimit(10 * 1024 * 1024)]
+        public async Task<ActionResult<ResponseContract<TrainingPlayerDto>>> UploadPhoto(
+            Guid sessionId, IFormFile file, CancellationToken ct)
+            => FromResult(await service.UploadPhotoAsync(User.GetUserId(), sessionId, file, Zone, ct));
+
+        /// <summary>Borra la foto de evidencia de la posición indicada (1-4).</summary>
+        [HttpDelete("sessions/{sessionId:guid}/photos/{slot:int}")]
+        public async Task<ActionResult<ResponseContract<TrainingPlayerDto>>> DeletePhoto(Guid sessionId, int slot, CancellationToken ct)
+            => FromResult(await service.DeletePhotoAsync(User.GetUserId(), sessionId, slot, Zone, ct));
     }
 }

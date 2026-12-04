@@ -71,6 +71,25 @@ public sealed class TrainingPlayerDto
     public int ElapsedSeconds { get; set; }
     public int TotalThrows { get; set; }
     public List<TrainingPlayerPartDto> Parts { get; set; } = new();
+
+    /// <summary>ES: La sesión es de hoy (solo se pueden iniciar las sesiones del día).</summary>
+    public bool IsToday { get; set; }
+
+    /// <summary>ES: Segundos desde la última tanda registrada (o el inicio): base del control de ritmo.</summary>
+    public int SinceLastMarkSeconds { get; set; }
+
+    /// <summary>ES: Reglas del equipo: ubicación, fotos obligatorias y ritmo según el VPM.</summary>
+    public TrainingRulesDto Rules { get; set; } = new();
+
+    /// <summary>ES: Fotos de evidencia (posición 1-4 y ruta).</summary>
+    public List<TrainingPhotoDto> Photos { get; set; } = new();
+    public TrainingFeedbackDto? Feedback { get; set; }
+}
+
+public sealed class TrainingPhotoDto
+{
+    public int Slot { get; set; }
+    public string Url { get; set; } = string.Empty;
 }
 
 public sealed class TrainingPlayerPartDto
@@ -79,6 +98,9 @@ public sealed class TrainingPlayerPartDto
     public string Name { get; set; } = string.Empty;
     public int Order { get; set; }
     public List<TrainingPlayerSectionDto> Sections { get; set; } = new();
+
+    /// <summary>ES: Segundos que tomó el bloque (suma de sus tandas registradas).</summary>
+    public int DurationSeconds { get; set; }
 }
 
 public sealed class TrainingPlayerSectionDto
@@ -101,12 +123,26 @@ public sealed class TrainingPlayerSectionDto
 
     /// <summary>ES: pendiente | terminada | no_realizada</summary>
     public string Status { get; set; } = "pendiente";
+
+    /// <summary>ES: Aciertos reportados por el atleta.</summary>
+    public int? Hits { get; set; }
+
+    /// <summary>ES: Tiempo de ejecución registrado automáticamente.</summary>
+    public DateTime? StartedAt { get; set; }
+    public DateTime? EndedAt { get; set; }
+    public int? DurationSeconds { get; set; }
+
+    /// <summary>ES: Tiempo mínimo (s) para la tanda según el tiempo por bola del atleta (0 = sin límite).</summary>
+    public int MinSeconds { get; set; }
 }
 
 public sealed class TrainingSectionResultDto
 {
     /// <summary>ES: true = la hizo, false = no la hizo, null = volver a pendiente (deshacer).</summary>
     public bool? Done { get; set; }
+
+    /// <summary>ES: Aciertos de la tanda (solo si la hizo).</summary>
+    public int? Hits { get; set; }
 }
 
 public sealed class TrainingFinishResultDto
@@ -118,4 +154,9 @@ public sealed class TrainingFinishResultDto
     public int ThrowsPlanned { get; set; }
     public int XpEarned { get; set; }
     public TrainingStreakDto Streak { get; set; } = new();
+
+    /// <summary>ES: Aciertos sobre los lanzamientos de las tandas con dato.</summary>
+    public int Hits { get; set; }
+    public int HitsThrows { get; set; }
+    public double? Effectiveness { get; set; }
 }

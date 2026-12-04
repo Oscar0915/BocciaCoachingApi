@@ -278,6 +278,33 @@ namespace BocciaCoaching.Services.Maintenance
             }
             foreach (var table in new[] { "EvaluationDetailStrength", "EvaluationDetailDirection", "SaremasThrow" })
                 await EnsureColumnAsync(table, "Hand", "varchar(10) NULL", ct);
+
+            // Sesión de entrenamiento: reglas del equipo (ubicación, fotos, ritmo), aciertos por tanda,
+            // ubicación al iniciar y retroalimentación del atleta.
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `TeamTrainingSettings` (
+                    `TeamId`            char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `RequireLocation`   tinyint(1) NOT NULL DEFAULT 0,
+                    `VenueName`         varchar(150) NULL,
+                    `VenueLatitude`     double NULL,
+                    `VenueLongitude`    double NULL,
+                    `VenueRadiusMeters` int NOT NULL DEFAULT 150,
+                    `RequirePhotos`     tinyint(1) NOT NULL DEFAULT 0,
+                    `MinPhotos`         int NOT NULL DEFAULT 1,
+                    `EnforcePace`       tinyint(1) NOT NULL DEFAULT 1,
+                    `UpdatedById`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `UpdatedAt`         datetime(6) NOT NULL,
+                    PRIMARY KEY (`TeamId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await EnsureColumnAsync("SessionSection", "Hits", "int NULL", ct);
+            await EnsureColumnAsync("TrainingSession", "StartLatitude", "double NULL", ct);
+            await EnsureColumnAsync("TrainingSession", "StartLongitude", "double NULL", ct);
+            await EnsureColumnAsync("TrainingSession", "StartDistanceMeters", "double NULL", ct);
+            await EnsureColumnAsync("TrainingSession", "AthleteRpe", "int NULL", ct);
+            await EnsureColumnAsync("TrainingSession", "AthleteSatisfaction", "int NULL", ct);
+            await EnsureColumnAsync("TrainingSession", "AthleteFeedback", "text NULL", ct);
+            await EnsureColumnAsync("TrainingSession", "FeedbackAt", "datetime(6) NULL", ct);
             return created;
         }
 

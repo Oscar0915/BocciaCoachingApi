@@ -39,6 +39,24 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>Ruta relativa de la evidencia fotográfica 4</summary>
         public string? PhotoEvidence4 { get; set; }
 
+        // ── Ubicación al iniciar (si el equipo la exige) ──
+        public double? StartLatitude { get; set; }
+        public double? StartLongitude { get; set; }
+
+        /// <summary>ES: Distancia (m) al escenario del equipo al iniciar.</summary>
+        public double? StartDistanceMeters { get; set; }
+
+        // ── Retroalimentación del atleta ──
+        /// <summary>ES: Esfuerzo percibido (RPE) 1-10.</summary>
+        public int? AthleteRpe { get; set; }
+
+        /// <summary>ES: Cómo se sintió: 1 (mal) a 5 (excelente).</summary>
+        public int? AthleteSatisfaction { get; set; }
+
+        [Column(TypeName = "text")]
+        public string? AthleteFeedback { get; set; }
+        public DateTime? FeedbackAt { get; set; }
+
         /// <summary>
         /// Porcentaje de lanzamientos de la sesión (ej: 25 = 25%).
         /// Si el 100% = TotalThrowsBase, entonces el máximo de lanzamientos = TotalThrowsBase * ThrowPercentage / 100

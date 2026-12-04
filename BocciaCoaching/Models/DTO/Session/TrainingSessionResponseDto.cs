@@ -13,6 +13,13 @@ namespace BocciaCoaching.Models.DTO.Session
         public string? PhotoEvidence2 { get; set; }
         public string? PhotoEvidence3 { get; set; }
         public string? PhotoEvidence4 { get; set; }
+
+        /// <summary>Retroalimentación del atleta al terminar.</summary>
+        public int? AthleteRpe { get; set; }
+        public int? AthleteSatisfaction { get; set; }
+        public string? AthleteFeedback { get; set; }
+        public DateTime? FeedbackAt { get; set; }
+        public double? StartDistanceMeters { get; set; }
         public double ThrowPercentage { get; set; }
         public int TotalThrowsBase { get; set; }
         public int MaxThrows { get; set; }
@@ -53,6 +60,8 @@ namespace BocciaCoaching.Models.DTO.Session
         public string? Distance { get; set; }
         /// <summary>% con la mano derecha (0-100); el resto con la izquierda</summary>
         public int? RightHandPercent { get; set; }
+        /// <summary>Aciertos de la tanda (los reporta el atleta).</summary>
+        public int? Hits { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
     }

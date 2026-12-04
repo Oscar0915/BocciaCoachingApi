@@ -1,6 +1,8 @@
 using BocciaCoaching.Data;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.DTO.Session;
+using BocciaCoaching.Models.Entities;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace BocciaCoaching.Services.Training
@@ -8,10 +10,12 @@ namespace BocciaCoaching.Services.Training
     public interface IAthleteTrainingService
     {
         Task<ResponseContract<TrainingStreakDto>> GetStreakAsync(Guid athleteId, TimeZoneInfo zone, CancellationToken ct = default);
-        Task<ResponseContract<TrainingPlayerDto>> GetSessionAsync(Guid athleteId, Guid sessionId, CancellationToken ct = default);
-        Task<ResponseContract<TrainingPlayerDto>> StartAsync(Guid athleteId, Guid sessionId, CancellationToken ct = default);
+        Task<ResponseContract<TrainingPlayerDto>> GetSessionAsync(Guid athleteId, Guid sessionId, TimeZoneInfo zone, CancellationToken ct = default);
+        Task<ResponseContract<TrainingPlayerDto>> StartAsync(Guid athleteId, Guid sessionId, StartTrainingDto dto, TimeZoneInfo zone, CancellationToken ct = default);
         Task<ResponseContract<TrainingPlayerSectionDto>> SetSectionAsync(Guid athleteId, Guid sectionId, TrainingSectionResultDto dto, CancellationToken ct = default);
-        Task<ResponseContract<TrainingFinishResultDto>> FinishAsync(Guid athleteId, Guid sessionId, TimeZoneInfo zone, CancellationToken ct = default);
+        Task<ResponseContract<TrainingFinishResultDto>> FinishAsync(Guid athleteId, Guid sessionId, FinishTrainingDto dto, TimeZoneInfo zone, CancellationToken ct = default);
+        Task<ResponseContract<TrainingPlayerDto>> UploadPhotoAsync(Guid athleteId, Guid sessionId, IFormFile file, TimeZoneInfo zone, CancellationToken ct = default);
+        Task<ResponseContract<TrainingPlayerDto>> DeletePhotoAsync(Guid athleteId, Guid sessionId, int slot, TimeZoneInfo zone, CancellationToken ct = default);
     }
 
     /// <summary>
@@ -22,6 +26,7 @@ namespace BocciaCoaching.Services.Training
     public sealed class AthleteTrainingService(
         ApplicationDbContext context,
         TimeProvider timeProvider,
+        IFileStorageService fileStorage,
         ILogger<AthleteTrainingService> logger) : IAthleteTrainingService
     {
         public const string Pending = "pendiente";
@@ -208,17 +213,19 @@ namespace BocciaCoaching.Services.Training
         // SESIÓN
         // ══════════════════════════════════════════════════════════════
 
-        public async Task<ResponseContract<TrainingPlayerDto>> GetSessionAsync(Guid athleteId, Guid sessionId, CancellationToken ct = default)
+        public async Task<ResponseContract<TrainingPlayerDto>> GetSessionAsync(Guid athleteId, Guid sessionId, TimeZoneInfo zone, CancellationToken ct = default)
         {
-            var player = await PlayerAsync(athleteId, sessionId, ct);
+            var player = await PlayerAsync(athleteId, sessionId, zone, ct);
             return player is null
                 ? ResponseContract<TrainingPlayerDto>.NotFound("La sesión no existe o no es tuya.")
                 : ResponseContract<TrainingPlayerDto>.Ok(player);
         }
 
-        public async Task<ResponseContract<TrainingPlayerDto>> StartAsync(Guid athleteId, Guid sessionId, CancellationToken ct = default)
+        public async Task<ResponseContract<TrainingPlayerDto>> StartAsync(
+            Guid athleteId, Guid sessionId, StartTrainingDto dto, TimeZoneInfo zone, CancellationToken ct = default)
         {
             var session = await context.TrainingSessions
+                .Include(s => s.Microcycle!).ThenInclude(m => m.Macrocycle)
                 .FirstOrDefaultAsync(s => s.TrainingSessionId == sessionId &&
                                           s.Microcycle!.Macrocycle!.AthleteId == athleteId, ct);
             if (session is null)
@@ -228,6 +235,36 @@ namespace BocciaCoaching.Services.Training
 
             if (Norm(session.Status) is "programada" or "")
             {
+                // Solo se pueden realizar las sesiones del día en curso.
+                var date = session.Microcycle!.StartDate.Date.AddDays(DayOffset(session.DayOfWeek));
+                var today = Today(zone);
+                if (date != today)
+                    return ResponseContract<TrainingPlayerDto>.Invalid(date > today
+                        ? $"Esta sesión es para el {date:dd/MM}. Solo puedes realizar la sesión de hoy."
+                        : "Esta sesión ya pasó. Solo puedes realizar la sesión de hoy.");
+
+                // Ubicación: el equipo puede exigir que el atleta esté en el escenario.
+                var rules = await TeamSettingsAsync(session.Microcycle.Macrocycle!.TeamId, ct);
+                if (rules is { RequireLocation: true, VenueLatitude: { } vLat, VenueLongitude: { } vLng })
+                {
+                    if (dto.Latitude is not { } lat || dto.Longitude is not { } lng)
+                        return ResponseContract<TrainingPlayerDto>.Invalid(
+                            "Tu entrenador exige que estés en el escenario: activa la ubicación para iniciar la sesión.");
+                    var distance = DistanceMeters(lat, lng, vLat, vLng);
+                    // Se tolera la imprecisión del GPS (hasta 100 m extra).
+                    var tolerance = rules.VenueRadiusMeters + Math.Min(100, Math.Max(0, dto.Accuracy ?? 0));
+                    if (distance > tolerance)
+                        return ResponseContract<TrainingPlayerDto>.Invalid(
+                            $"Estás a {FormatDistance(distance)} de {(string.IsNullOrWhiteSpace(rules.VenueName) ? "el escenario" : rules.VenueName)}. " +
+                            "Debes estar en el escenario para iniciar la sesión.");
+                    session.StartDistanceMeters = Math.Round(distance, 1);
+                }
+                if (dto.Latitude is { } la && dto.Longitude is { } lo)
+                {
+                    session.StartLatitude = la;
+                    session.StartLongitude = lo;
+                }
+
                 session.Status = "en_proceso";
                 session.StartTime = DateTime.Now;
                 session.UpdatedAt = DateTime.Now;
@@ -239,7 +276,7 @@ namespace BocciaCoaching.Services.Training
                 await context.SaveChangesAsync(ct);
             }
 
-            var player = await PlayerAsync(athleteId, sessionId, ct);
+            var player = await PlayerAsync(athleteId, sessionId, zone, ct);
             return ResponseContract<TrainingPlayerDto>.Ok(player!, IsInProgress(session.Status) ? "¡A entrenar!" : "Sesión");
         }
 
@@ -247,33 +284,66 @@ namespace BocciaCoaching.Services.Training
             Guid athleteId, Guid sectionId, TrainingSectionResultDto dto, CancellationToken ct = default)
         {
             var section = await context.SessionSections
-                .Include(x => x.SessionPart!).ThenInclude(p => p.TrainingSession)
+                .Include(x => x.SessionPart!).ThenInclude(p => p.TrainingSession!).ThenInclude(s => s.Microcycle!).ThenInclude(m => m.Macrocycle)
                 .FirstOrDefaultAsync(x => x.SessionSectionId == sectionId &&
                                           x.SessionPart!.TrainingSession!.Microcycle!.Macrocycle!.AthleteId == athleteId, ct);
             if (section is null)
                 return ResponseContract<TrainingPlayerSectionDto>.NotFound("El ejercicio no existe o no es tuyo.");
-            if (!IsInProgress(section.SessionPart?.TrainingSession?.Status))
+            var session = section.SessionPart!.TrainingSession!;
+            if (!IsInProgress(session.Status))
                 return ResponseContract<TrainingPlayerSectionDto>.Invalid("Inicia la sesión para registrar tus ejercicios.");
 
-            section.Status = dto.Done switch
+            var now = DateTime.Now;
+            var rules = await RulesAsync(session.Microcycle!.Macrocycle!.TeamId, athleteId, ct);
+
+            if (dto.Done is null)
             {
-                true => Done,
-                false => Skipped,
-                null => Pending,
-            };
-            section.EndTime = dto.Done is null ? null : DateTime.Now;
-            section.UpdatedAt = DateTime.Now;
+                // Deshacer: la tanda vuelve a pendiente sin tiempos ni aciertos.
+                section.Status = Pending;
+                section.StartTime = null;
+                section.EndTime = null;
+                section.Hits = null;
+            }
+            else
+            {
+                if (dto.Done == true && dto.Hits is { } hits && (hits < 0 || hits > section.NumberOfThrows))
+                    return ResponseContract<TrainingPlayerSectionDto>.Invalid($"Los aciertos deben estar entre 0 y {section.NumberOfThrows}.");
+
+                // Tiempo de ejecución automático: desde la última tanda registrada (o el inicio de la sesión).
+                var lastMark = await context.SessionSections.AsNoTracking()
+                    .Where(x => x.SessionPart!.TrainingSessionId == session.TrainingSessionId
+                                && x.SessionSectionId != section.SessionSectionId && x.EndTime != null)
+                    .MaxAsync(x => (DateTime?)x.EndTime, ct);
+                var since = new[] { session.StartTime ?? now, lastMark ?? DateTime.MinValue }.Max();
+                if (since > now) since = now;
+                var elapsed = (int)(now - since).TotalSeconds;
+
+                // Velocidad según el VPM: no se puede marcar como hecha antes del tiempo mínimo.
+                var min = MinSeconds(section.NumberOfThrows, rules);
+                if (dto.Done == true && min > 0 && elapsed < min)
+                    return ResponseContract<TrainingPlayerSectionDto>.Invalid(
+                        $"Vas muy rápido: esta tanda de {section.NumberOfThrows} lanzamientos toma al menos {FormatDuration(min)} " +
+                        $"según tu tiempo por bola. Faltan {FormatDuration(min - elapsed)}.");
+
+                section.Status = dto.Done == true ? Done : Skipped;
+                section.StartTime = since;
+                section.EndTime = now;
+                section.Hits = dto.Done == true ? dto.Hits : null;
+            }
+            section.UpdatedAt = now;
             await context.SaveChangesAsync(ct);
 
-            return ResponseContract<TrainingPlayerSectionDto>.Ok(Section(section), "Ejercicio registrado");
+            return ResponseContract<TrainingPlayerSectionDto>.Ok(Section(section, rules), "Ejercicio registrado");
         }
 
-        public async Task<ResponseContract<TrainingFinishResultDto>> FinishAsync(Guid athleteId, Guid sessionId, TimeZoneInfo zone, CancellationToken ct = default)
+        public async Task<ResponseContract<TrainingFinishResultDto>> FinishAsync(
+            Guid athleteId, Guid sessionId, FinishTrainingDto dto, TimeZoneInfo zone, CancellationToken ct = default)
         {
             try
             {
                 var session = await context.TrainingSessions
                     .Include(s => s.Parts).ThenInclude(p => p.Sections)
+                    .Include(s => s.Microcycle!).ThenInclude(m => m.Macrocycle)
                     .FirstOrDefaultAsync(s => s.TrainingSessionId == sessionId &&
                                               s.Microcycle!.Macrocycle!.AthleteId == athleteId, ct);
                 if (session is null)
@@ -283,13 +353,35 @@ namespace BocciaCoaching.Services.Training
                 if (!alreadyDone && !IsInProgress(session.Status))
                     return ResponseContract<TrainingFinishResultDto>.Invalid("La sesión no está en curso.");
 
+                if (dto.Rpe is < 1 or > 10)
+                    return ResponseContract<TrainingFinishResultDto>.Invalid("El esfuerzo percibido va de 1 a 10.");
+                if (dto.Satisfaction is < 1 or > 5)
+                    return ResponseContract<TrainingFinishResultDto>.Invalid("Cómo te sentiste va de 1 a 5.");
+                if ((dto.Comment ?? "").Length > 1000)
+                    return ResponseContract<TrainingFinishResultDto>.Invalid("El comentario no puede superar 1000 caracteres.");
+
                 if (!alreadyDone)
                 {
+                    // Fotos de evidencia obligatorias (si el equipo las exige).
+                    var settings = await TeamSettingsAsync(session.Microcycle!.Macrocycle!.TeamId, ct);
+                    var photos = PhotoSlots(session).Count;
+                    if (settings is { RequirePhotos: true } && photos < settings.MinPhotos)
+                        return ResponseContract<TrainingFinishResultDto>.Invalid(
+                            $"Tu entrenador pide {settings.MinPhotos} {(settings.MinPhotos == 1 ? "foto" : "fotos")} de evidencia para terminar la sesión " +
+                            $"(llevas {photos}).");
+
                     session.Status = "finalizada";
                     session.EndTime = DateTime.Now;
                     session.UpdatedAt = DateTime.Now;
-                    await context.SaveChangesAsync(ct);
                 }
+                if (dto.Rpe != null || dto.Satisfaction != null || !string.IsNullOrWhiteSpace(dto.Comment))
+                {
+                    session.AthleteRpe = dto.Rpe ?? session.AthleteRpe;
+                    session.AthleteSatisfaction = dto.Satisfaction ?? session.AthleteSatisfaction;
+                    session.AthleteFeedback = string.IsNullOrWhiteSpace(dto.Comment) ? session.AthleteFeedback : dto.Comment.Trim();
+                    session.FeedbackAt = DateTime.Now;
+                }
+                await context.SaveChangesAsync(ct);
 
                 var sections = session.Parts.SelectMany(p => p.Sections).ToList();
                 var done = sections.Where(s => Norm(s.Status) == Done).ToList();
@@ -304,7 +396,11 @@ namespace BocciaCoaching.Services.Training
                     ThrowsPlanned = sections.Sum(s => s.NumberOfThrows),
                     XpEarned = done.Count * XpPerSection + XpPerSession,
                     Streak = await BuildStreakAsync(athleteId, zone, ct),
+                    Hits = done.Where(s => s.Hits != null).Sum(s => s.Hits!.Value),
+                    HitsThrows = done.Where(s => s.Hits != null).Sum(s => s.NumberOfThrows),
                 };
+                if (result.HitsThrows > 0)
+                    result.Effectiveness = Math.Round(result.Hits * 100.0 / result.HitsThrows, 1);
                 return ResponseContract<TrainingFinishResultDto>.Ok(result, "¡Sesión terminada!");
             }
             catch (Exception e)
@@ -314,7 +410,150 @@ namespace BocciaCoaching.Services.Training
             }
         }
 
-        private async Task<TrainingPlayerDto?> PlayerAsync(Guid athleteId, Guid sessionId, CancellationToken ct)
+        // ══════════════════════════════════════════════════════════════
+        // FOTOS DE EVIDENCIA
+        // ══════════════════════════════════════════════════════════════
+
+        public async Task<ResponseContract<TrainingPlayerDto>> UploadPhotoAsync(
+            Guid athleteId, Guid sessionId, IFormFile file, TimeZoneInfo zone, CancellationToken ct = default)
+        {
+            var session = await context.TrainingSessions
+                .Include(s => s.Microcycle)
+                .FirstOrDefaultAsync(s => s.TrainingSessionId == sessionId &&
+                                          s.Microcycle!.Macrocycle!.AthleteId == athleteId, ct);
+            if (session is null) return ResponseContract<TrainingPlayerDto>.NotFound("La sesión no existe o no es tuya.");
+            if (!IsInProgress(session.Status) && !IsDone(session.Status))
+                return ResponseContract<TrainingPlayerDto>.Invalid("Inicia la sesión para subir fotos de evidencia.");
+            if (file is null || file.Length == 0) return ResponseContract<TrainingPlayerDto>.Invalid("La foto está vacía.");
+            if (file.Length > 8 * 1024 * 1024) return ResponseContract<TrainingPlayerDto>.Invalid("La foto no puede pesar más de 8 MB.");
+
+            var used = PhotoSlots(session).Select(p => p.Slot).ToHashSet();
+            var slot = Enumerable.Range(1, 4).FirstOrDefault(i => !used.Contains(i));
+            if (slot == 0) return ResponseContract<TrainingPlayerDto>.Invalid("Ya subiste las 4 fotos permitidas. Borra una para cambiarla.");
+
+            string path;
+            try
+            {
+                path = await fileStorage.SaveFileAsync(file, $"sessions/{sessionId}");
+            }
+            catch (ArgumentException e)
+            {
+                return ResponseContract<TrainingPlayerDto>.Invalid(e.Message);
+            }
+            switch (slot)
+            {
+                case 1: session.PhotoEvidence1 = path; break;
+                case 2: session.PhotoEvidence2 = path; break;
+                case 3: session.PhotoEvidence3 = path; break;
+                default: session.PhotoEvidence4 = path; break;
+            }
+            session.UpdatedAt = DateTime.Now;
+            await context.SaveChangesAsync(ct);
+            return ResponseContract<TrainingPlayerDto>.Ok((await PlayerAsync(athleteId, sessionId, zone, ct))!, "Foto subida");
+        }
+
+        public async Task<ResponseContract<TrainingPlayerDto>> DeletePhotoAsync(
+            Guid athleteId, Guid sessionId, int slot, TimeZoneInfo zone, CancellationToken ct = default)
+        {
+            var session = await context.TrainingSessions
+                .FirstOrDefaultAsync(s => s.TrainingSessionId == sessionId &&
+                                          s.Microcycle!.Macrocycle!.AthleteId == athleteId, ct);
+            if (session is null) return ResponseContract<TrainingPlayerDto>.NotFound("La sesión no existe o no es tuya.");
+            var path = slot switch
+            {
+                1 => session.PhotoEvidence1,
+                2 => session.PhotoEvidence2,
+                3 => session.PhotoEvidence3,
+                4 => session.PhotoEvidence4,
+                _ => null,
+            };
+            if (path is null) return ResponseContract<TrainingPlayerDto>.NotFound("No hay foto en esa posición.");
+            await fileStorage.DeleteFileAsync(path);
+            switch (slot)
+            {
+                case 1: session.PhotoEvidence1 = null; break;
+                case 2: session.PhotoEvidence2 = null; break;
+                case 3: session.PhotoEvidence3 = null; break;
+                default: session.PhotoEvidence4 = null; break;
+            }
+            await context.SaveChangesAsync(ct);
+            return ResponseContract<TrainingPlayerDto>.Ok((await PlayerAsync(athleteId, sessionId, zone, ct))!, "Foto eliminada");
+        }
+
+        private static int SinceLastMark(TrainingSession s)
+        {
+            if (!IsInProgress(s.Status) || s.StartTime is null) return 0;
+            var lastEnd = s.Parts.SelectMany(p => p.Sections).Max(x => x.EndTime);
+            var since = lastEnd is { } e && e > s.StartTime.Value ? e : s.StartTime.Value;
+            return Math.Max(0, (int)(DateTime.Now - since).TotalSeconds);
+        }
+
+        private static List<TrainingPhotoDto> PhotoSlots(TrainingSession s)
+        {
+            var list = new List<TrainingPhotoDto>();
+            void Add(int slot, string? url)
+            {
+                if (!string.IsNullOrWhiteSpace(url)) list.Add(new TrainingPhotoDto { Slot = slot, Url = url });
+            }
+            Add(1, s.PhotoEvidence1);
+            Add(2, s.PhotoEvidence2);
+            Add(3, s.PhotoEvidence3);
+            Add(4, s.PhotoEvidence4);
+            return list;
+        }
+
+        // ══════════════════════════════════════════════════════════════
+        // REGLAS, TIEMPOS Y UBICACIÓN
+        // ══════════════════════════════════════════════════════════════
+
+        private Task<TeamTrainingSettings?> TeamSettingsAsync(Guid teamId, CancellationToken ct) =>
+            context.TeamTrainingSettings.AsNoTracking().FirstOrDefaultAsync(s => s.TeamId == teamId, ct);
+
+        private async Task<TrainingRulesDto> RulesAsync(Guid teamId, Guid athleteId, CancellationToken ct)
+        {
+            var s = await TeamSettingsAsync(teamId, ct);
+            var spb = await context.AthleteVpms.AsNoTracking()
+                .Where(v => v.AthleteId == athleteId)
+                .Select(v => v.SecondsPerBall)
+                .FirstOrDefaultAsync(ct);
+            return new TrainingRulesDto
+            {
+                RequireLocation = s?.RequireLocation == true && s.VenueLatitude != null && s.VenueLongitude != null,
+                VenueName = s?.VenueName,
+                VenueRadiusMeters = s?.VenueRadiusMeters ?? 150,
+                RequirePhotos = s?.RequirePhotos == true,
+                MinPhotos = s?.RequirePhotos == true ? s.MinPhotos : 0,
+                EnforcePace = s?.EnforcePace ?? true,
+                SecondsPerBall = spb,
+            };
+        }
+
+        /// <summary>ES: Tiempo mínimo de una tanda: lanzamientos × segundos por bola (con 10 % de margen).</summary>
+        private static int MinSeconds(int throws, TrainingRulesDto rules) =>
+            rules.EnforcePace && rules.SecondsPerBall is > 0 && throws > 0
+                ? (int)Math.Floor(throws * rules.SecondsPerBall.Value * 0.9)
+                : 0;
+
+        private DateTime Today(TimeZoneInfo zone) => TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), zone).Date;
+
+        /// <summary>ES: Distancia en metros entre dos puntos (fórmula del haversine).</summary>
+        private static double DistanceMeters(double lat1, double lng1, double lat2, double lng2)
+        {
+            const double R = 6371000;
+            double Rad(double d) => d * Math.PI / 180;
+            var dLat = Rad(lat2 - lat1);
+            var dLng = Rad(lng2 - lng1);
+            var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
+                    Math.Cos(Rad(lat1)) * Math.Cos(Rad(lat2)) * Math.Sin(dLng / 2) * Math.Sin(dLng / 2);
+            return 2 * R * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
+        }
+
+        private static string FormatDistance(double m) => m >= 1000 ? $"{m / 1000:0.#} km" : $"{Math.Round(m)} m";
+
+        private static string FormatDuration(int seconds) =>
+            seconds >= 60 ? $"{seconds / 60} min {seconds % 60:00} s" : $"{seconds} s";
+
+        private async Task<TrainingPlayerDto?> PlayerAsync(Guid athleteId, Guid sessionId, TimeZoneInfo zone, CancellationToken ct)
         {
             var s = await context.TrainingSessions.AsNoTracking()
                 .Include(x => x.Parts).ThenInclude(p => p.Sections)
@@ -323,6 +562,9 @@ namespace BocciaCoaching.Services.Training
                 .FirstOrDefaultAsync(x => x.TrainingSessionId == sessionId &&
                                           x.Microcycle!.Macrocycle!.AthleteId == athleteId, ct);
             if (s is null) return null;
+
+            var rules = await RulesAsync(s.Microcycle!.Macrocycle!.TeamId, athleteId, ct);
+            var date = s.Microcycle!.StartDate.Date.AddDays(DayOffset(s.DayOfWeek));
 
             var elapsed = s.StartTime is null ? 0
                 : IsDone(s.Status) && s.EndTime.HasValue ? (int)(s.EndTime.Value - s.StartTime.Value).TotalSeconds
@@ -348,14 +590,35 @@ namespace BocciaCoaching.Services.Training
                     Sections = p.Sections
                         .OrderBy(x => x.CreatedAt)
                         .ThenBy(x => x.Name)
-                        .Select(Section)
+                        .Select(x => Section(x, rules))
                         .ToList(),
+                    DurationSeconds = p.Sections
+                        .Where(x => x.StartTime != null && x.EndTime != null)
+                        .Sum(x => Math.Max(0, (int)(x.EndTime!.Value - x.StartTime!.Value).TotalSeconds)),
                 }).ToList(),
+                IsToday = date == Today(zone),
+                SinceLastMarkSeconds = SinceLastMark(s),
+                Rules = rules,
+                Photos = PhotoSlots(s),
+                Feedback = s.FeedbackAt is null ? null : new TrainingFeedbackDto
+                {
+                    Rpe = s.AthleteRpe,
+                    Satisfaction = s.AthleteSatisfaction,
+                    Comment = s.AthleteFeedback,
+                    At = s.FeedbackAt,
+                },
             };
         }
 
-        private static TrainingPlayerSectionDto Section(Models.Entities.SessionSection x) => new()
+        private static TrainingPlayerSectionDto Section(SessionSection x, TrainingRulesDto rules) => new()
         {
+            Hits = x.Hits,
+            StartedAt = x.StartTime,
+            EndedAt = x.EndTime,
+            DurationSeconds = x.StartTime != null && x.EndTime != null
+                ? Math.Max(0, (int)(x.EndTime.Value - x.StartTime.Value).TotalSeconds)
+                : null,
+            MinSeconds = MinSeconds(x.NumberOfThrows, rules),
             SessionSectionId = x.SessionSectionId,
             Name = x.Name,
             Throws = x.NumberOfThrows,

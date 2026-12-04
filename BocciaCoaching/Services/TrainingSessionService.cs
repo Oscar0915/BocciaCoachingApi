@@ -421,6 +421,11 @@ namespace BocciaCoaching.Services
                 PhotoEvidence2 = session.PhotoEvidence2,
                 PhotoEvidence3 = session.PhotoEvidence3,
                 PhotoEvidence4 = session.PhotoEvidence4,
+                AthleteRpe = session.AthleteRpe,
+                AthleteSatisfaction = session.AthleteSatisfaction,
+                AthleteFeedback = session.AthleteFeedback,
+                FeedbackAt = session.FeedbackAt,
+                StartDistanceMeters = session.StartDistanceMeters,
                 ThrowPercentage = session.ThrowPercentage,
                 TotalThrowsBase = session.TotalThrowsBase,
                 MaxThrows = session.MaxThrows,
@@ -455,6 +460,7 @@ namespace BocciaCoaching.Services
                 BallColor = section.BallColor,
                 Distance = section.Distance,
                 RightHandPercent = section.RightHandPercent,
+                Hits = section.Hits,
                 CreatedAt = section.CreatedAt,
                 UpdatedAt = section.UpdatedAt
             };
