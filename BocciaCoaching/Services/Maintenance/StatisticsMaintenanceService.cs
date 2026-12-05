@@ -414,6 +414,24 @@ namespace BocciaCoaching.Services.Maintenance
                     INDEX `IX_CoachActivity_Coach_Start` (`CoachId`, `StartAt`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+            // SAREMAS+: pruebas diseñadas por el entrenador.
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `SaremasTemplate` (
+                    `SaremasTemplateId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CoachId`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Name`        varchar(120) NOT NULL,
+                    `Description` varchar(500) NULL,
+                    `PlanJson`    text NOT NULL,
+                    `IsArchived`  tinyint(1) NOT NULL DEFAULT 0,
+                    `CreatedAt`   datetime(6) NOT NULL,
+                    `UpdatedAt`   datetime(6) NULL,
+                    PRIMARY KEY (`SaremasTemplateId`),
+                    INDEX `IX_SaremasTemplate_Coach` (`CoachId`, `IsArchived`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await EnsureColumnAsync("SaremasEvaluation", "TemplateId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
+            await EnsureColumnAsync("SaremasEvaluation", "TemplateName", "varchar(120) NULL", ct);
+            await EnsureColumnAsync("SaremasEvaluation", "PlanJson", "text NULL", ct);
             await EnsureColumnAsync("TrainingSession", "StartLatitude", "double NULL", ct);
             await EnsureColumnAsync("TrainingSession", "StartLongitude", "double NULL", ct);
             await EnsureColumnAsync("TrainingSession", "StartDistanceMeters", "double NULL", ct);

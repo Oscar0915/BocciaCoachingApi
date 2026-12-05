@@ -44,6 +44,16 @@ namespace BocciaCoaching.Models.Entities
         [System.ComponentModel.DataAnnotations.MaxLength(10)]
         public string? Hand { get; set; }
 
+        /// <summary>ES: Prueba diseñada con la que se hizo (null = estándar o evaluación anterior).</summary>
+        public Guid? TemplateId { get; set; }
+
+        [System.ComponentModel.DataAnnotations.MaxLength(120)]
+        public string? TemplateName { get; set; }
+
+        /// <summary>ES: Copia del diseño (lanzamientos + rúbricas) al iniciar. null = 28 estándar.</summary>
+        [Column(TypeName = "text")]
+        public string? PlanJson { get; set; }
+
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
 

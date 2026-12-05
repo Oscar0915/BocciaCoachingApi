@@ -39,6 +39,9 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                     CoachId = dto.CoachId,
                     HandMode = dto.HandMode,
                     Hand = dto.Hand,
+                    TemplateId = dto.TemplateId,
+                    TemplateName = dto.ResolvedTemplateName,
+                    PlanJson = dto.ResolvedPlanJson,
                     EvaluationDate = DateTime.Now,
                     State = "Active",
                     CreatedAt = DateTime.Now
@@ -161,13 +164,13 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                     await _context.SaremasThrows.AddAsync(newThrow);
                 }
 
-                // Si es el tiro 28, marcar como completada automáticamente
-                if (dto.ThrowNumber == 28)
+                // Si es el último lanzamiento de la prueba, marcar como completada automáticamente
                 {
                     var evaluation = await _context.SaremasEvaluations
                         .FirstOrDefaultAsync(e => e.SaremasEvaluationId == dto.SaremasEvalId);
+                    var total = BocciaCoaching.Services.Saremas.SaremasPlans.Count(evaluation?.PlanJson);
                     if (evaluation != null && evaluation.State == "Active"
-                        && BocciaCoaching.Utils.EvaluationHands.IsLastThrow(dto.ThrowNumber, 28, evaluation.HandMode, dto.Hand))
+                        && BocciaCoaching.Utils.EvaluationHands.IsLastThrow(dto.ThrowNumber, total, evaluation.HandMode, dto.Hand))
                     {
                         evaluation.State = "Completed";
                         evaluation.UpdatedAt = DateTime.Now;
@@ -255,6 +258,10 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                     SaremasEvaluationId = evaluation.SaremasEvaluationId,
                     HandMode = evaluation.HandMode,
                     Hand = evaluation.Hand,
+                    TemplateId = evaluation.TemplateId,
+                    TemplateName = evaluation.TemplateName,
+                    Plan = BocciaCoaching.Services.Saremas.SaremasPlans.Parse(evaluation.PlanJson)
+                           ?? BocciaCoaching.Services.Saremas.SaremasPlans.Default(),
                     EvaluationDate = evaluation.EvaluationDate,
                     Description = evaluation.Description,
                     State = evaluation.State,
@@ -477,6 +484,13 @@ namespace BocciaCoaching.Repositories.AssessSaremas
 
                 if (!throws.Any()) return null;
 
+                var setup = await _context.SaremasEvaluations.AsNoTracking()
+                    .Where(e => e.SaremasEvaluationId == saremasEvalId)
+                    .Select(e => new { e.PlanJson, e.HandMode })
+                    .FirstOrDefaultAsync();
+                var planCount = BocciaCoaching.Services.Saremas.SaremasPlans.Count(setup?.PlanJson);
+                var maxPossible = planCount * 5 * BocciaCoaching.Utils.EvaluationHands.PerZone(setup?.HandMode);
+
                 var totalScore = throws.Sum(t => t.ScoreObtained);
                 var averageScore = throws.Average(t => (double)t.ScoreObtained);
 
@@ -504,9 +518,9 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                             Count = g.Count()
                         });
 
-                // Score by block (1-7=block1, 8-14=block2, 15-21=block3, 22-28=block4)
+                // Score by block of 7 (1-7=block1, 8-14=block2, …)
                 var scoreByBlock = new Dictionary<string, BlockStatsDto>();
-                for (int block = 1; block <= 4; block++)
+                for (int block = 1; block <= (planCount + 6) / 7; block++)
                 {
                     int startThrow = (block - 1) * 7 + 1;
                     int endThrow = block * 7;
@@ -561,7 +575,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                 {
                     EvaluationId = saremasEvalId,
                     TotalScore = totalScore,
-                    MaxPossibleScore = 140,
+                    MaxPossibleScore = maxPossible,
                     AverageScore = Math.Round(averageScore, 2),
                     ThrowsCompleted = throws.Count,
                     ScoreByDiagonal = scoreByDiagonal,

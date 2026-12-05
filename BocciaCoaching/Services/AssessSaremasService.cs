@@ -16,6 +16,7 @@ namespace BocciaCoaching.Services
         private readonly IValidationsAssessSaremas _validations;
         private readonly ITeamValidationRepository _teamValidation;
         private readonly INotificationService _notificationService;
+        private readonly BocciaCoaching.Services.Saremas.ISaremasTemplateService _templates;
 
         // Mapeo estático de los 28 tiros SAREMAS+
         private static readonly (string Diagonal, string Component)[] ThrowMap = new[]
@@ -38,12 +39,14 @@ namespace BocciaCoaching.Services
             IAssessSaremasRepository repository,
             IValidationsAssessSaremas validations,
             ITeamValidationRepository teamValidation,
-            INotificationService notificationService)
+            INotificationService notificationService,
+            BocciaCoaching.Services.Saremas.ISaremasTemplateService templates)
         {
             _repository = repository;
             _validations = validations;
             _teamValidation = teamValidation;
             _notificationService = notificationService;
+            _templates = templates;
         }
 
         public async Task<ResponseContract<ResponseAddSaremasDto>> CreateEvaluation(AddSaremasEvaluationDto dto)
@@ -59,6 +62,13 @@ namespace BocciaCoaching.Services
                 var isValidTeam = await _teamValidation.ValidateTeam(new Team { TeamId = dto.TeamId });
                 if (!isValidTeam)
                     return ResponseContract<ResponseAddSaremasDto>.Fail("El equipo no está activo");
+
+                // Diseño de la prueba: el enviado, el de la plantilla o el estándar de 28.
+                var (plan, templateName, planError) = await _templates.ResolveForEvaluationAsync(dto.CoachId, dto.TemplateId, dto.Plan);
+                if (planError != null)
+                    return ResponseContract<ResponseAddSaremasDto>.Fail(planError);
+                dto.ResolvedPlanJson = BocciaCoaching.Services.Saremas.SaremasPlans.Serialize(plan!);
+                dto.ResolvedTemplateName = templateName;
 
                 return await _repository.CreateEvaluationIfNoneActiveAsync(dto);
             }
@@ -82,9 +92,10 @@ namespace BocciaCoaching.Services
                 if (dto.ScoreObtained < 0 || dto.ScoreObtained > 5)
                     return ResponseContract<bool>.Fail("El puntaje debe estar entre 0 y 5");
 
-                // Validar número de tiro
-                if (dto.ThrowNumber < 1 || dto.ThrowNumber > 28)
-                    return ResponseContract<bool>.Fail("El número de tiro debe estar entre 1 y 28");
+                // Validar número de tiro según el diseño de la prueba
+                var planCount = await _validations.GetPlanCountAsync(dto.SaremasEvalId);
+                if (dto.ThrowNumber < 1 || dto.ThrowNumber > planCount)
+                    return ResponseContract<bool>.Fail($"El número de tiro debe estar entre 1 y {planCount}");
 
                 // Validar observaciones obligatorias si puntaje <= 2
                 if (dto.ScoreObtained <= 2 && string.IsNullOrWhiteSpace(dto.Observations))
@@ -104,11 +115,11 @@ namespace BocciaCoaching.Services
                 if (!result)
                     return ResponseContract<bool>.Fail("Error al registrar el lanzamiento");
 
-                // Si se completaron los 28 tiros (56 con ambas manos), calcular estadísticas
-                if (EvaluationHands.IsLastThrow(dto.ThrowNumber, 28, handMode, throwHand))
+                // Si se completó la prueba (el doble con ambas manos), calcular estadísticas
+                if (EvaluationHands.IsLastThrow(dto.ThrowNumber, planCount, handMode, throwHand))
                 {
                     var allThrows = await _repository.GetAllThrowsForAthleteAsync(dto.SaremasEvalId, dto.AthleteId);
-                    if (allThrows.Count >= 28 * EvaluationHands.PerZone(handMode))
+                    if (allThrows.Count >= planCount * EvaluationHands.PerZone(handMode))
                     {
                         var totalScore = allThrows.Sum(t => t.ScoreObtained);
                         var averageScore = allThrows.Average(t => (double)t.ScoreObtained);

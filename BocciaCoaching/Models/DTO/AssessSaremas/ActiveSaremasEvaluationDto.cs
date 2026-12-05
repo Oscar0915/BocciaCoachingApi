@@ -9,6 +9,12 @@ namespace BocciaCoaching.Models.DTO.AssessSaremas
         /// <summary>ES: derecha | izquierda (con una mano).</summary>
         public string? Hand { get; set; }
 
+        public Guid? TemplateId { get; set; }
+        public string? TemplateName { get; set; }
+
+        /// <summary>ES: Diseño de la prueba (lanzamientos y rúbricas propias).</summary>
+        public SaremasPlanDto Plan { get; set; } = new();
+
         public DateTime EvaluationDate { get; set; }
         public string? Description { get; set; }
         public string? State { get; set; }

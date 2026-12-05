@@ -32,6 +32,15 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                 .FirstOrDefaultAsync();
             return (row?.HandMode, row?.Hand);
         }
+
+        public async Task<int> GetPlanCountAsync(Guid saremasEvalId)
+        {
+            var json = await _context.SaremasEvaluations.AsNoTracking()
+                .Where(e => e.SaremasEvaluationId == saremasEvalId)
+                .Select(e => e.PlanJson)
+                .FirstOrDefaultAsync();
+            return BocciaCoaching.Services.Saremas.SaremasPlans.Count(json);
+        }
     }
 }
 
