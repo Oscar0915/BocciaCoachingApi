@@ -65,6 +65,7 @@ builder.Services.AddCors(options =>
         {
             policy.SetIsOriginAllowed(origin =>
                       origin.Equals("https://bocciacoaching.com", StringComparison.OrdinalIgnoreCase) ||
+                      origin.Equals("https://back-office-ipe8.onrender.com", StringComparison.OrdinalIgnoreCase) ||
                       origin.Equals("https://app-bocciacoaching.onrender.com", StringComparison.OrdinalIgnoreCase) ||
                       (Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
                        uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)))
