@@ -39,7 +39,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                 .Where(e => e.SaremasEvaluationId == saremasEvalId)
                 .Select(e => e.PlanJson)
                 .FirstOrDefaultAsync();
-            return BocciaCoaching.Services.Saremas.SaremasPlans.Count(json);
+            return BocciaCoaching.Services.SaremasDesign.SaremasPlans.Count(json);
         }
     }
 }

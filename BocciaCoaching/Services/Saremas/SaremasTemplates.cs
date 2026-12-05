@@ -78,7 +78,7 @@ namespace BocciaCoaching.Models.DTO.AssessSaremas
     }
 }
 
-namespace BocciaCoaching.Services.Saremas
+namespace BocciaCoaching.Services.SaremasDesign
 {
     /// <summary>ES: Diseño de pruebas SAREMAS+: prueba estándar, lectura y validación.</summary>
     public static class SaremasPlans

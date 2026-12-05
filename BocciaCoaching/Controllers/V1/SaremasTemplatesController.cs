@@ -2,7 +2,7 @@ using BocciaCoaching.Infrastructure.Api;
 using BocciaCoaching.Infrastructure.Auth;
 using BocciaCoaching.Models.DTO.AssessSaremas;
 using BocciaCoaching.Models.DTO.General;
-using BocciaCoaching.Services.Saremas;
+using BocciaCoaching.Services.SaremasDesign;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 

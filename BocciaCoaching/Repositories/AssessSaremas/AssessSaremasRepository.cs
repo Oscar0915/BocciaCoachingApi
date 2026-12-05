@@ -168,7 +168,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                 {
                     var evaluation = await _context.SaremasEvaluations
                         .FirstOrDefaultAsync(e => e.SaremasEvaluationId == dto.SaremasEvalId);
-                    var total = BocciaCoaching.Services.Saremas.SaremasPlans.Count(evaluation?.PlanJson);
+                    var total = BocciaCoaching.Services.SaremasDesign.SaremasPlans.Count(evaluation?.PlanJson);
                     if (evaluation != null && evaluation.State == "Active"
                         && BocciaCoaching.Utils.EvaluationHands.IsLastThrow(dto.ThrowNumber, total, evaluation.HandMode, dto.Hand))
                     {
@@ -260,8 +260,8 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                     Hand = evaluation.Hand,
                     TemplateId = evaluation.TemplateId,
                     TemplateName = evaluation.TemplateName,
-                    Plan = BocciaCoaching.Services.Saremas.SaremasPlans.Parse(evaluation.PlanJson)
-                           ?? BocciaCoaching.Services.Saremas.SaremasPlans.Default(),
+                    Plan = BocciaCoaching.Services.SaremasDesign.SaremasPlans.Parse(evaluation.PlanJson)
+                           ?? BocciaCoaching.Services.SaremasDesign.SaremasPlans.Default(),
                     EvaluationDate = evaluation.EvaluationDate,
                     Description = evaluation.Description,
                     State = evaluation.State,
@@ -488,7 +488,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                     .Where(e => e.SaremasEvaluationId == saremasEvalId)
                     .Select(e => new { e.PlanJson, e.HandMode })
                     .FirstOrDefaultAsync();
-                var planCount = BocciaCoaching.Services.Saremas.SaremasPlans.Count(setup?.PlanJson);
+                var planCount = BocciaCoaching.Services.SaremasDesign.SaremasPlans.Count(setup?.PlanJson);
                 var maxPossible = planCount * 5 * BocciaCoaching.Utils.EvaluationHands.PerZone(setup?.HandMode);
 
                 var totalScore = throws.Sum(t => t.ScoreObtained);

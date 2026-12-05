@@ -16,7 +16,7 @@ namespace BocciaCoaching.Services
         private readonly IValidationsAssessSaremas _validations;
         private readonly ITeamValidationRepository _teamValidation;
         private readonly INotificationService _notificationService;
-        private readonly BocciaCoaching.Services.Saremas.ISaremasTemplateService _templates;
+        private readonly BocciaCoaching.Services.SaremasDesign.ISaremasTemplateService _templates;
 
         // Mapeo estático de los 28 tiros SAREMAS+
         private static readonly (string Diagonal, string Component)[] ThrowMap = new[]
@@ -40,7 +40,7 @@ namespace BocciaCoaching.Services
             IValidationsAssessSaremas validations,
             ITeamValidationRepository teamValidation,
             INotificationService notificationService,
-            BocciaCoaching.Services.Saremas.ISaremasTemplateService templates)
+            BocciaCoaching.Services.SaremasDesign.ISaremasTemplateService templates)
         {
             _repository = repository;
             _validations = validations;
@@ -67,7 +67,7 @@ namespace BocciaCoaching.Services
                 var (plan, templateName, planError) = await _templates.ResolveForEvaluationAsync(dto.CoachId, dto.TemplateId, dto.Plan);
                 if (planError != null)
                     return ResponseContract<ResponseAddSaremasDto>.Fail(planError);
-                dto.ResolvedPlanJson = BocciaCoaching.Services.Saremas.SaremasPlans.Serialize(plan!);
+                dto.ResolvedPlanJson = BocciaCoaching.Services.SaremasDesign.SaremasPlans.Serialize(plan!);
                 dto.ResolvedTemplateName = templateName;
 
                 return await _repository.CreateEvaluationIfNoneActiveAsync(dto);
