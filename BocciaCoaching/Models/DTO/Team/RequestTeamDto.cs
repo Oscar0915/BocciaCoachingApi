@@ -18,7 +18,7 @@
         public string? CountryCode { get; set; }
         /// <summary>ES: Departamento/estado ISO 3166-2 (p. ej. CO-COR).</summary>
         public string? SubdivisionCode { get; set; }
-        /// <summary>ES: Municipio DIVIPOLA (p. ej. 23001).</summary>
+        /// <summary>ES: Municipio: DIVIPOLA (23001, Colombia) o IBGE (3550308, Brasil).</summary>
         public string? MunicipalityCode { get; set; }
         /// <summary>ES: Ciudad escrita a mano (países sin municipios en el catálogo).</summary>
         public string? City { get; set; }

@@ -482,7 +482,9 @@ namespace BocciaCoaching.Services.Maintenance
             {
                 await EnsureColumnAsync(table, "CountryCode", "varchar(2) NULL", ct);
                 await EnsureColumnAsync(table, "SubdivisionCode", "varchar(10) NULL", ct);
-                await EnsureColumnAsync(table, "MunicipalityCode", "varchar(5) NULL", ct);
+                await EnsureColumnAsync(table, "MunicipalityCode", "varchar(10) NULL", ct);
+                // Antes era varchar(5) (solo DIVIPOLA); los códigos IBGE de Brasil tienen 7 dígitos.
+                await WidenColumnAsync(table, "MunicipalityCode", 10, "varchar(10) NULL", ct);
                 await EnsureColumnAsync(table, "City", "varchar(100) NULL", ct);
                 await EnsureIndexAsync(table, $"IX_{table}_Geo", "(`CountryCode`, `SubdivisionCode`)", ct);
             }
@@ -504,6 +506,21 @@ namespace BocciaCoaching.Services.Maintenance
             await context.Database.ExecuteSqlRawAsync($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition}", ct);
 #pragma warning restore EF1002
             logger.LogInformation("Columna {Table}.{Column} creada", table, column);
+        }
+
+        /// <summary>ES: Amplía una columna de texto si hoy es más corta que <paramref name="length"/>.</summary>
+        private async Task WidenColumnAsync(string table, string column, int length, string definition, CancellationToken ct)
+        {
+            var current = await context.Database
+                .SqlQueryRaw<long>(
+                    "SELECT CAST(COALESCE(MAX(CHARACTER_MAXIMUM_LENGTH), 0) AS SIGNED) AS `Value` FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = {0} AND COLUMN_NAME = {1}",
+                    table, column)
+                .SingleAsync(ct);
+            if (current == 0 || current >= length) return;
+#pragma warning disable EF1002
+            await context.Database.ExecuteSqlRawAsync($"ALTER TABLE `{table}` MODIFY COLUMN `{column}` {definition}", ct);
+#pragma warning restore EF1002
+            logger.LogInformation("Columna {Table}.{Column} ampliada a {Length}", table, column, length);
         }
 
         private async Task EnsureIndexAsync(string table, string index, string columns, CancellationToken ct)

@@ -34,7 +34,7 @@ namespace BocciaCoaching.Models.DTO.Macrocycle
         public DateTime StartDate { get; set; }
         public DateTime EndDate { get; set; }
         public string? Location { get; set; }
-        /// <summary>ES: Ciudad o región del catálogo geográfico (municipio DIVIPOLA, ISO 3166-2 o país).</summary>
+        /// <summary>ES: Ciudad o región del catálogo geográfico (municipio (DIVIPOLA/IBGE), ISO 3166-2 o país).</summary>
         public string? PlaceCode { get; set; }
         public string? Notes { get; set; }
 

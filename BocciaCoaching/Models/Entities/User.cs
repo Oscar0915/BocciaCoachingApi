@@ -55,8 +55,8 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Departamento/estado ISO 3166-2 (p. ej. CO-COR).</summary>
         [MaxLength(10)]
         public string? SubdivisionCode { get; set; }
-        /// <summary>ES: Municipio DIVIPOLA del DANE (p. ej. 23001; solo Colombia).</summary>
-        [MaxLength(5)]
+        /// <summary>ES: Municipio: DIVIPOLA en Colombia (23001) o IBGE en Brasil (3550308).</summary>
+        [MaxLength(10)]
         public string? MunicipalityCode { get; set; }
         /// <summary>ES: Ciudad escrita a mano cuando el país no tiene municipios en el catálogo.</summary>
         [MaxLength(100)]

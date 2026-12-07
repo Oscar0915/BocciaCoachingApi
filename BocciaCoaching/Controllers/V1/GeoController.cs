@@ -8,7 +8,7 @@ namespace BocciaCoaching.Controllers.V1
 {
     /// <summary>
     /// ES: División política: países (ISO 3166-1), departamentos/estados (ISO 3166-2) y municipios
-    /// de Colombia (DIVIPOLA del DANE). Es pública porque el registro también la usa.
+    /// de Colombia (DIVIPOLA del DANE) y de Brasil (IBGE). Es pública porque el registro también la usa.
     /// </summary>
     [Route("api/v1/geo")]
     [Tags("División política")]
@@ -41,7 +41,7 @@ namespace BocciaCoaching.Controllers.V1
             return FromResult(ResponseContract<IReadOnlyList<GeoSubdivision>>.Ok(geo.SubdivisionsOf(countryCode)));
         }
 
-        /// <summary>Municipios de un departamento (DIVIPOLA; hoy solo Colombia).</summary>
+        /// <summary>Municipios de un departamento (DIVIPOLA en Colombia, IBGE en Brasil).</summary>
         [HttpGet("subdivisions/{subdivisionCode}/municipalities")]
         public ActionResult<ResponseContract<IReadOnlyList<GeoMunicipality>>> Municipalities(string subdivisionCode)
         {

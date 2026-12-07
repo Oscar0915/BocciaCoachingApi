@@ -20,7 +20,7 @@ namespace BocciaCoaching.Services.Geo
         public string Flag { get; set; } = string.Empty;
         /// <summary>ES: Cómo se llama el primer nivel en ese país (Departamento, Estado, Provincia...).</summary>
         public string? SubdivisionLabel { get; set; }
-        /// <summary>ES: Tiene municipios en el catálogo (hoy solo Colombia, DIVIPOLA).</summary>
+        /// <summary>ES: Tiene municipios en el catálogo (Colombia: DIVIPOLA; Brasil: IBGE).</summary>
         public bool HasMunicipalities { get; set; }
     }
 
@@ -33,9 +33,11 @@ namespace BocciaCoaching.Services.Geo
         public string Type { get; set; } = string.Empty;
         /// <summary>ES: Código DANE de 2 dígitos (solo Colombia).</summary>
         public string? Dane { get; set; }
+        /// <summary>ES: Código IBGE de la UF, 2 dígitos (solo Brasil).</summary>
+        public string? Ibge { get; set; }
     }
 
-    /// <summary>ES: Municipio según DIVIPOLA del DANE (código de 5 dígitos, p. ej. 23001).</summary>
+    /// <summary>ES: Municipio: DIVIPOLA del DANE en Colombia (5 dígitos, 23001) o IBGE en Brasil (7 dígitos, 3550308).</summary>
     public sealed class GeoMunicipality
     {
         public string Code { get; set; } = string.Empty;
@@ -90,7 +92,7 @@ namespace BocciaCoaching.Services.Geo
         GeoCountry? MatchCountry(string? text);
         /// <summary>ES: Busca un departamento/estado de un país por código o nombre.</summary>
         GeoSubdivision? MatchSubdivision(string? countryCode, string? text);
-        /// <summary>ES: Busca un municipio por código DIVIPOLA o nombre (dentro de un departamento o país).</summary>
+        /// <summary>ES: Busca un municipio por código (DIVIPOLA/IBGE) o nombre (dentro de un departamento o país).</summary>
         GeoMunicipality? MatchMunicipality(string? countryCode, string? subdivisionCode, string? text);
 
         /// <summary>
@@ -104,7 +106,7 @@ namespace BocciaCoaching.Services.Geo
 
         /// <summary>
         /// ES: Lugar a partir de un único código de cualquier nivel: país ("CO"), departamento
-        /// ("CO-COR") o municipio DIVIPOLA ("23001"). Null si no existe.
+        /// ("CO-COR") o municipio ("23001" DIVIPOLA, "3550308" IBGE). Null si no existe.
         /// </summary>
         GeoPlace? Place(string? code);
 
@@ -123,6 +125,7 @@ namespace BocciaCoaching.Services.Geo
     /// <item>Países: ISO 3166-1 (249), con nombre en español.</item>
     /// <item>Primer nivel: ISO 3166-2 (departamentos, estados, provincias...).</item>
     /// <item>Municipios de Colombia: DIVIPOLA del DANE (1.122, incluye áreas no municipalizadas).</item>
+    /// <item>Municipios de Brasil: IBGE (5.571, incluye Brasília y Fernando de Noronha).</item>
     /// </list>
     /// </summary>
     public sealed class GeoCatalog : IGeoCatalog
@@ -250,7 +253,7 @@ namespace BocciaCoaching.Services.Geo
             IEnumerable<GeoSubdivision> pool = countryCode != null ? SubdivisionsOf(countryCode) : _file.Subdivisions;
             var list = pool as IList<GeoSubdivision> ?? pool.ToList();
             // Código corto ("COR") o DANE ("23").
-            var byShort = list.Where(s => Normalize(s.Code.Split('-').Last()) == n || s.Dane == n).ToList();
+            var byShort = list.Where(s => Normalize(s.Code.Split('-').Last()) == n || s.Dane == n || s.Ibge == n).ToList();
             if (byShort.Count == 1) return byShort[0];
             var byName = list.Where(s => StripPrefixes(Normalize(s.Name)) == n).ToList();
             return byName.Count == 1 ? byName[0] : null;
@@ -285,7 +288,7 @@ namespace BocciaCoaching.Services.Geo
             if (municipalityCode != null)
             {
                 mun = Municipality(municipalityCode);
-                if (mun == null) return (null, "El municipio no existe en el catálogo (DIVIPOLA).");
+                if (mun == null) return (null, "El municipio no existe en el catálogo (DIVIPOLA / IBGE).");
                 if (subdivisionCode != null && !mun.Subdivision.Equals(subdivisionCode, StringComparison.OrdinalIgnoreCase))
                     return (null, "El municipio no pertenece al departamento elegido.");
                 subdivisionCode = mun.Subdivision;

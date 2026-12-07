@@ -93,8 +93,8 @@ namespace BocciaCoaching.Models.DTO.Admin
         /// <summary>ES: Departamento/estado ISO 3166-2.</summary>
         [MaxLength(10)]
         public string? SubdivisionCode { get; set; }
-        /// <summary>ES: Municipio DIVIPOLA.</summary>
-        [MaxLength(5)]
+        /// <summary>ES: Municipio (DIVIPOLA en Colombia, IBGE en Brasil).</summary>
+        [MaxLength(10)]
         public string? MunicipalityCode { get; set; }
         [MaxLength(100)]
         public string? City { get; set; }
@@ -130,8 +130,8 @@ namespace BocciaCoaching.Models.DTO.Admin
         /// <summary>ES: Departamento/estado ISO 3166-2.</summary>
         [MaxLength(10)]
         public string? SubdivisionCode { get; set; }
-        /// <summary>ES: Municipio DIVIPOLA.</summary>
-        [MaxLength(5)]
+        /// <summary>ES: Municipio (DIVIPOLA en Colombia, IBGE en Brasil).</summary>
+        [MaxLength(10)]
         public string? MunicipalityCode { get; set; }
         [MaxLength(100)]
         public string? City { get; set; }
