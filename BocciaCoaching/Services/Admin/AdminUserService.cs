@@ -63,6 +63,10 @@ namespace BocciaCoaching.Services.Admin
             if (await repository.EmailInUseAsync(dto.Email, null, cancellationToken))
                 return ResponseContract<AdminCreatedUserDto>.Conflict("Ya existe un usuario con ese email.");
 
+            var (place, geoError) = BocciaCoaching.Services.Geo.GeoCatalog.Current!.Normalize(
+                dto.CountryCode, dto.SubdivisionCode, dto.MunicipalityCode, dto.City, dto.Country);
+            if (geoError != null) return ResponseContract<AdminCreatedUserDto>.Invalid(geoError);
+
             var temporaryPassword = PasswordPolicy.GenerateTemporary();
             var user = new User
             {
@@ -71,7 +75,11 @@ namespace BocciaCoaching.Services.Admin
                 LastName = dto.LastName?.Trim(),
                 Email = dto.Email.Trim(),
                 Dni = dto.Dni?.Trim(),
-                Country = dto.Country?.Trim(),
+                Country = place.CountryName ?? dto.Country?.Trim(),
+                CountryCode = place.CountryCode,
+                SubdivisionCode = place.SubdivisionCode,
+                MunicipalityCode = place.MunicipalityCode,
+                City = place.City,
                 Password = BCrypt.Net.BCrypt.HashPassword(temporaryPassword),
                 MustChangePassword = true,
                 Status = true,
@@ -100,8 +108,16 @@ namespace BocciaCoaching.Services.Admin
             user.LastName = dto.LastName?.Trim();
             user.Email = dto.Email.Trim();
             user.Dni = dto.Dni?.Trim();
+            var (place, geoError) = BocciaCoaching.Services.Geo.GeoCatalog.Current!.Normalize(
+                dto.CountryCode, dto.SubdivisionCode, dto.MunicipalityCode, dto.City, dto.Country);
+            if (geoError != null) return ResponseContract<AdminUserDetailDto>.Invalid(geoError);
+
             user.Address = dto.Address?.Trim();
-            user.Country = dto.Country?.Trim();
+            user.Country = place.CountryName ?? dto.Country?.Trim();
+            user.CountryCode = place.CountryCode;
+            user.SubdivisionCode = place.SubdivisionCode;
+            user.MunicipalityCode = place.MunicipalityCode;
+            user.City = place.City;
             user.Category = dto.Category?.Trim();
             user.UpdatedAt = DateTime.UtcNow;
             await repository.SaveChangesAsync(cancellationToken);

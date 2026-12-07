@@ -28,4 +28,9 @@
     <Folder Include="Models\DTO\Audit\" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- División política: ISO 3166-1/2 + DIVIPOLA del DANE (ver Services/Geo/GeoCatalog.cs). -->
+    <EmbeddedResource Include="Data\Geo\geo-catalog.json" />
+  </ItemGroup>
+
 </Project>

@@ -17,6 +17,12 @@ namespace BocciaCoaching.Models.DTO.Admin
 
         /// <summary>ES: Filtra por plan asignado (suscripción activa).</summary>
         public Guid? PlanId { get; set; }
+
+        /// <summary>ES: Filtra por país (ISO 3166-1 alfa-2).</summary>
+        public string? CountryCode { get; set; }
+
+        /// <summary>ES: Filtra por departamento/estado (ISO 3166-2).</summary>
+        public string? SubdivisionCode { get; set; }
     }
 
     public class AdminUserListItemDto
@@ -37,12 +43,19 @@ namespace BocciaCoaching.Models.DTO.Admin
 
         /// <summary>ES: Plan de la suscripción activa. Null = usa el plan por defecto.</summary>
         public string? PlanName { get; set; }
+
+        /// <summary>ES: Ubicación para mostrar ("Montería, Córdoba, Colombia").</summary>
+        public string? Location { get; set; }
+        public string? CountryCode { get; set; }
     }
 
     public class AdminUserDetailDto : AdminUserListItemDto
     {
         public string? Address { get; set; }
         public string? Country { get; set; }
+        public string? SubdivisionCode { get; set; }
+        public string? MunicipalityCode { get; set; }
+        public string? City { get; set; }
         public string? Category { get; set; }
         public string? Image { get; set; }
         public DateTime? Seniority { get; set; }
@@ -74,6 +87,18 @@ namespace BocciaCoaching.Models.DTO.Admin
         [MaxLength(100)]
         public string? Country { get; set; }
 
+        /// <summary>ES: País ISO 3166-1 alfa-2.</summary>
+        [MaxLength(2)]
+        public string? CountryCode { get; set; }
+        /// <summary>ES: Departamento/estado ISO 3166-2.</summary>
+        [MaxLength(10)]
+        public string? SubdivisionCode { get; set; }
+        /// <summary>ES: Municipio DIVIPOLA.</summary>
+        [MaxLength(5)]
+        public string? MunicipalityCode { get; set; }
+        [MaxLength(100)]
+        public string? City { get; set; }
+
         /// <summary>Uno o más de: Admin, Coach, Athlete, Support.</summary>
         [Required, MinLength(1, ErrorMessage = "Asigna al menos un rol")]
         public List<string> Roles { get; set; } = new();
@@ -98,6 +123,18 @@ namespace BocciaCoaching.Models.DTO.Admin
 
         [MaxLength(100)]
         public string? Country { get; set; }
+
+        /// <summary>ES: País ISO 3166-1 alfa-2.</summary>
+        [MaxLength(2)]
+        public string? CountryCode { get; set; }
+        /// <summary>ES: Departamento/estado ISO 3166-2.</summary>
+        [MaxLength(10)]
+        public string? SubdivisionCode { get; set; }
+        /// <summary>ES: Municipio DIVIPOLA.</summary>
+        [MaxLength(5)]
+        public string? MunicipalityCode { get; set; }
+        [MaxLength(100)]
+        public string? City { get; set; }
 
         [MaxLength(50)]
         public string? Category { get; set; }

@@ -47,6 +47,18 @@ namespace BocciaCoaching.Repositories.Admin
             if (query.Active is { } active)
                 users = active ? users.Where(u => u.DisabledAt == null) : users.Where(u => u.DisabledAt != null);
 
+            if (!string.IsNullOrWhiteSpace(query.CountryCode))
+            {
+                var cc = query.CountryCode.Trim().ToUpperInvariant();
+                users = users.Where(u => u.CountryCode == cc);
+            }
+
+            if (!string.IsNullOrWhiteSpace(query.SubdivisionCode))
+            {
+                var sc = query.SubdivisionCode.Trim().ToUpperInvariant();
+                users = users.Where(u => u.SubdivisionCode == sc);
+            }
+
             if (query.PlanId is { } planId)
                 users = users.Where(u => context.Subscriptions.Any(s =>
                     s.UserId == u.UserId && s.Status == "active" && s.SubscriptionTypeId == planId));
@@ -61,6 +73,7 @@ namespace BocciaCoaching.Repositories.Admin
                 {
                     u.UserId, u.FirstName, u.LastName, u.Email, u.Dni, u.DisabledAt,
                     u.MustChangePassword, u.LastLoginAt, u.CreatedAt,
+                    u.Country, u.CountryCode, u.SubdivisionCode, u.MunicipalityCode, u.City,
                     RoleIds = u.UserRoles!.Select(ur => ur.RolId).ToList(),
                     PlanName = context.Subscriptions
                         .Where(s => s.UserId == u.UserId && s.Status == "active")
@@ -87,7 +100,9 @@ namespace BocciaCoaching.Repositories.Admin
                     MustChangePassword = u.MustChangePassword,
                     LastLoginAt = u.LastLoginAt,
                     CreatedAt = u.CreatedAt,
-                    PlanName = u.PlanName
+                    PlanName = u.PlanName,
+                    CountryCode = u.CountryCode,
+                    Location = LocationText(u.Country, u.CountryCode, u.SubdivisionCode, u.MunicipalityCode, u.City)
                 }).ToList()
             };
         }
@@ -101,6 +116,7 @@ namespace BocciaCoaching.Repositories.Admin
                 .Select(x => new
                 {
                     x.UserId, x.FirstName, x.LastName, x.Email, x.Dni, x.Address, x.Country, x.Category, x.Image,
+                    x.CountryCode, x.SubdivisionCode, x.MunicipalityCode, x.City,
                     x.Seniority, x.Status, x.DisabledAt, x.DisabledReason, x.MustChangePassword, x.LastLoginAt,
                     x.CreatedAt, x.UpdatedAt,
                     RoleIds = x.UserRoles!.Select(ur => ur.RolId).ToList(),
@@ -121,6 +137,11 @@ namespace BocciaCoaching.Repositories.Admin
                 Dni = u.Dni,
                 Address = u.Address,
                 Country = u.Country,
+                CountryCode = u.CountryCode,
+                SubdivisionCode = u.SubdivisionCode,
+                MunicipalityCode = u.MunicipalityCode,
+                City = u.City,
+                Location = LocationText(u.Country, u.CountryCode, u.SubdivisionCode, u.MunicipalityCode, u.City),
                 Category = u.Category,
                 Image = u.Image,
                 Seniority = u.Seniority,
@@ -176,6 +197,15 @@ namespace BocciaCoaching.Repositories.Admin
 
         public Task SaveChangesAsync(CancellationToken cancellationToken = default)
             => context.SaveChangesAsync(cancellationToken);
+
+        /// <summary>ES: "Montería, Córdoba, Colombia" con el catálogo; si no hay códigos, el país en texto.</summary>
+        private static string? LocationText(string? country, string? countryCode, string? subdivisionCode, string? municipalityCode, string? city)
+        {
+            var geo = BocciaCoaching.Services.Geo.GeoCatalog.Current;
+            if (geo == null || string.IsNullOrWhiteSpace(countryCode)) return country;
+            var (place, _) = geo.Resolve(countryCode, subdivisionCode, municipalityCode, city);
+            return place?.Display ?? country;
+        }
 
         private static List<string> RoleNames(IEnumerable<Guid> roleIds)
             => roleIds.Select(AuthRoles.FromRoleId).OfType<string>().Distinct().OrderBy(r => r).ToList();

@@ -143,6 +143,7 @@ namespace BocciaCoaching.Repositories.Macrocycle
                             StartDate = e.StartDate,
                             EndDate = e.EndDate,
                             Location = e.Location,
+                            PlaceCode = e.PlaceCode,
                             Notes = e.Notes
                         }).ToList(),
                     Periods = m.Periods

@@ -45,6 +45,8 @@ public sealed class TeamMacrocycleEventDto
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
     public string? Location { get; set; }
+    /// <summary>ES: Ciudad o región del catálogo geográfico (municipio DIVIPOLA, ISO 3166-2 o país).</summary>
+    public string? PlaceCode { get; set; }
     public string? Notes { get; set; }
 
     /// <summary>ES: Atletas que van. Vacío = todos los del macrociclo general.</summary>

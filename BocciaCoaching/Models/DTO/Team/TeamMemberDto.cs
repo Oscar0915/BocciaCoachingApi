@@ -12,6 +12,14 @@ namespace BocciaCoaching.Models.DTO.Team
         public string? Email { get; set; }
         public string? Address { get; set; }
         public string? Country { get; set; }
+        /// <summary>ES: País ISO 3166-1 alfa-2 (p. ej. CO).</summary>
+        public string? CountryCode { get; set; }
+        /// <summary>ES: Departamento/estado ISO 3166-2 (p. ej. CO-COR).</summary>
+        public string? SubdivisionCode { get; set; }
+        /// <summary>ES: Municipio DIVIPOLA (p. ej. 23001).</summary>
+        public string? MunicipalityCode { get; set; }
+        /// <summary>ES: Ciudad escrita a mano (países sin municipios en el catálogo).</summary>
+        public string? City { get; set; }
         public string? Image { get; set; }
         public string? Category { get; set; }
         public DateTime? Seniority { get; set; }

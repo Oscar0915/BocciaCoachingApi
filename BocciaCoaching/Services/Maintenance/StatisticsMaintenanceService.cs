@@ -49,6 +49,7 @@ namespace BocciaCoaching.Services.Maintenance
             result.DirectionDeviationsFilled = await FillDirectionDeviationsAsync(ct);
             await RecalculateStrengthAsync(result, ct);
             await RecalculateDirectionAsync(result, ct);
+            await BackfillGeoAsync(ct);
 
             logger.LogInformation(
                 "Mantenimiento de estadísticas: tabla AthletesToEvaluated creada={Created}, atletas registrados={Athletes}, " +
@@ -462,6 +463,17 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("TrainingSession", "AthleteSatisfaction", "int NULL", ct);
             await EnsureColumnAsync("TrainingSession", "AthleteFeedback", "text NULL", ct);
             await EnsureColumnAsync("TrainingSession", "FeedbackAt", "datetime(6) NULL", ct);
+            // División política (ISO 3166-1/2 + DIVIPOLA).
+            foreach (var table in new[] { "User", "Team" })
+            {
+                await EnsureColumnAsync(table, "CountryCode", "varchar(2) NULL", ct);
+                await EnsureColumnAsync(table, "SubdivisionCode", "varchar(10) NULL", ct);
+                await EnsureColumnAsync(table, "MunicipalityCode", "varchar(5) NULL", ct);
+                await EnsureColumnAsync(table, "City", "varchar(100) NULL", ct);
+                await EnsureIndexAsync(table, $"IX_{table}_Geo", "(`CountryCode`, `SubdivisionCode`)", ct);
+            }
+            foreach (var table in new[] { "MacrocycleEvent", "TeamMacrocycleEvent", "AthleteAchievement" })
+                await EnsureColumnAsync(table, "PlaceCode", "varchar(10) NULL", ct);
             return created;
         }
 
@@ -492,6 +504,50 @@ namespace BocciaCoaching.Services.Maintenance
             await context.Database.ExecuteSqlRawAsync($"CREATE INDEX `{index}` ON `{table}` {columns}", ct);
 #pragma warning restore EF1002
             logger.LogInformation("Índice {Table}.{Index} creado", table, index);
+        }
+
+        // ── División política ─────────────────────────────────────────────
+
+        /// <summary>
+        /// ES: Asigna códigos del catálogo a usuarios y equipos que solo tienen el país/región en
+        /// texto ("Colombia" → CO, "Córdoba" → CO-COR). Lo que no se reconoce queda como texto.
+        /// Solo toca filas sin CountryCode, así que es idempotente.
+        /// </summary>
+        private async Task BackfillGeoAsync(CancellationToken ct)
+        {
+            var geo = BocciaCoaching.Services.Geo.GeoCatalog.Current;
+            if (geo == null) return;
+
+            var users = await context.Users
+                .Where(u => u.CountryCode == null && u.Country != null && u.Country != "")
+                .ToListAsync(ct);
+            foreach (var u in users)
+            {
+                var (place, _) = geo.Normalize(null, null, null, null, countryText: u.Country);
+                if (place.CountryCode == null) continue;
+                u.CountryCode = place.CountryCode;
+                u.Country = place.CountryName;
+            }
+
+            var teams = await context.Teams
+                .Where(t => t.CountryCode == null && ((t.Country != null && t.Country != "") || (t.Region != null && t.Region != "")))
+                .ToListAsync(ct);
+            foreach (var t in teams)
+            {
+                // Equipos sin país pero con una región de Colombia ("Córdoba").
+                var noCountry = string.IsNullOrWhiteSpace(t.Country);
+                var (place, _) = geo.Normalize(null, null, null, null, noCountry ? "CO" : t.Country, t.Region);
+                if (place.CountryCode == null || (noCountry && place.SubdivisionCode == null)) continue;
+                t.CountryCode = place.CountryCode;
+                t.SubdivisionCode = place.SubdivisionCode;
+                t.Country = place.CountryName;
+                if (place.SubdivisionName != null) t.Region = place.SubdivisionName;
+            }
+
+            var changed = await context.SaveChangesAsync(ct);
+            if (changed > 0)
+                logger.LogInformation("División política: {Users} usuarios y {Teams} equipos revisados, {Changed} actualizados",
+                    users.Count, teams.Count, changed);
         }
 
         private Task<int> BackfillAthletesAsync(CancellationToken ct) =>

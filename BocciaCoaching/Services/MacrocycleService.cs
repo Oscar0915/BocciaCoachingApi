@@ -99,7 +99,8 @@ namespace BocciaCoaching.Services
                         Level = evtDto.Level,
                         StartDate = evtDto.StartDate,
                         EndDate = evtDto.EndDate,
-                        Location = evtDto.Location,
+                        Location = string.IsNullOrWhiteSpace(evtDto.Location) ? BocciaCoaching.Services.Geo.GeoCatalog.DisplayOf(evtDto.PlaceCode) : evtDto.Location,
+                        PlaceCode = BocciaCoaching.Services.Geo.GeoCatalog.CleanCode(evtDto.PlaceCode),
                         Notes = evtDto.Notes,
                         TeamEventId = evtDto.TeamEventId
                     });
@@ -321,7 +322,8 @@ namespace BocciaCoaching.Services
                     Level = dto.Level,
                     StartDate = dto.StartDate,
                     EndDate = dto.EndDate,
-                    Location = dto.Location,
+                    Location = string.IsNullOrWhiteSpace(dto.Location) ? BocciaCoaching.Services.Geo.GeoCatalog.DisplayOf(dto.PlaceCode) : dto.Location,
+                    PlaceCode = BocciaCoaching.Services.Geo.GeoCatalog.CleanCode(dto.PlaceCode),
                     Notes = dto.Notes
                 };
 
@@ -361,7 +363,8 @@ namespace BocciaCoaching.Services
                 evt.Level = dto.Level;
                 evt.StartDate = dto.StartDate;
                 evt.EndDate = dto.EndDate;
-                evt.Location = dto.Location;
+                evt.Location = string.IsNullOrWhiteSpace(dto.Location) ? BocciaCoaching.Services.Geo.GeoCatalog.DisplayOf(dto.PlaceCode) : dto.Location;
+                evt.PlaceCode = BocciaCoaching.Services.Geo.GeoCatalog.CleanCode(dto.PlaceCode);
                 evt.Notes = dto.Notes;
 
                 await _repository.UpdateEventAsync(evt);
@@ -537,6 +540,7 @@ namespace BocciaCoaching.Services
                         StartDate = e.StartDate.AddDays(daysDiff),
                         EndDate = e.EndDate.AddDays(daysDiff),
                         Location = e.Location,
+                        PlaceCode = e.PlaceCode,
                         Notes = e.Notes
                     }).ToList()
                 };
@@ -713,7 +717,7 @@ namespace BocciaCoaching.Services
                     wanted.Remove(existing.TeamEventId.Value);
                     if (existing.Name == src.Name.Trim() && existing.Type == src.Type && existing.Level == src.Level
                         && existing.StartDate == src.StartDate && existing.EndDate == src.EndDate
-                        && existing.Location == src.Location && existing.Notes == src.Notes)
+                        && existing.Location == src.Location && existing.PlaceCode == src.PlaceCode && existing.Notes == src.Notes)
                         continue;
                     existing.Name = src.Name.Trim();
                     existing.Type = src.Type;
@@ -721,6 +725,7 @@ namespace BocciaCoaching.Services
                     existing.StartDate = src.StartDate;
                     existing.EndDate = src.EndDate;
                     existing.Location = src.Location;
+                    existing.PlaceCode = src.PlaceCode;
                     existing.Notes = src.Notes;
                     await _repository.UpdateEventAsync(existing);
                     updated++;
@@ -738,6 +743,7 @@ namespace BocciaCoaching.Services
                         StartDate = src.StartDate,
                         EndDate = src.EndDate,
                         Location = src.Location,
+                        PlaceCode = src.PlaceCode,
                         Notes = src.Notes,
                         TeamEventId = src.TeamEventId,
                     });
@@ -1487,6 +1493,7 @@ namespace BocciaCoaching.Services
                     StartDate = e.StartDate,
                     EndDate = e.EndDate,
                     Location = e.Location,
+                    PlaceCode = e.PlaceCode,
                     Notes = e.Notes,
                     TeamEventId = e.TeamEventId
                 }).ToList(),

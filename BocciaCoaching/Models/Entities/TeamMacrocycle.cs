@@ -65,6 +65,9 @@ namespace BocciaCoaching.Models.Entities
 
         [MaxLength(200)]
         public string? Location { get; set; }
+        /// <summary>ES: Ciudad o región del catálogo geográfico: municipio DIVIPOLA, ISO 3166-2 o país.</summary>
+        [MaxLength(10)]
+        public string? PlaceCode { get; set; }
 
         [MaxLength(1000)]
         public string? Notes { get; set; }

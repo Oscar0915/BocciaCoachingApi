@@ -1,0 +1,428 @@
+using System.Globalization;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace BocciaCoaching.Services.Geo
+{
+    // ── Modelos del catálogo ─────────────────────────────────────────────
+
+    /// <summary>ES: País según ISO 3166-1 (alfa-2 como código).</summary>
+    public sealed class GeoCountry
+    {
+        public string Code { get; set; } = string.Empty;
+        public string Alpha3 { get; set; } = string.Empty;
+        public string Numeric { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string NameEn { get; set; } = string.Empty;
+        public string Flag { get; set; } = string.Empty;
+        /// <summary>ES: Cómo se llama el primer nivel en ese país (Departamento, Estado, Provincia...).</summary>
+        public string? SubdivisionLabel { get; set; }
+        /// <summary>ES: Tiene municipios en el catálogo (hoy solo Colombia, DIVIPOLA).</summary>
+        public bool HasMunicipalities { get; set; }
+    }
+
+    /// <summary>ES: Primer nivel de la división política según ISO 3166-2 (p. ej. CO-COR).</summary>
+    public sealed class GeoSubdivision
+    {
+        public string Code { get; set; } = string.Empty;
+        public string Country { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string Type { get; set; } = string.Empty;
+        /// <summary>ES: Código DANE de 2 dígitos (solo Colombia).</summary>
+        public string? Dane { get; set; }
+    }
+
+    /// <summary>ES: Municipio según DIVIPOLA del DANE (código de 5 dígitos, p. ej. 23001).</summary>
+    public sealed class GeoMunicipality
+    {
+        public string Code { get; set; } = string.Empty;
+        public string Subdivision { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string Type { get; set; } = string.Empty;
+    }
+
+    public sealed class GeoCatalogFile
+    {
+        public string Version { get; set; } = string.Empty;
+        public Dictionary<string, string> Sources { get; set; } = new();
+        public List<GeoCountry> Countries { get; set; } = new();
+        public List<GeoSubdivision> Subdivisions { get; set; } = new();
+        public List<GeoMunicipality> Municipalities { get; set; } = new();
+    }
+
+    /// <summary>ES: Ubicación validada con sus nombres para mostrar.</summary>
+    public sealed class GeoPlace
+    {
+        public string? CountryCode { get; set; }
+        public string? CountryName { get; set; }
+        public string? SubdivisionCode { get; set; }
+        public string? SubdivisionName { get; set; }
+        public string? MunicipalityCode { get; set; }
+        public string? MunicipalityName { get; set; }
+        /// <summary>ES: Ciudad escrita a mano (países sin municipios en el catálogo).</summary>
+        public string? City { get; set; }
+
+        [JsonIgnore]
+        public bool IsEmpty => CountryCode == null;
+
+        /// <summary>ES: "Montería, Córdoba, Colombia".</summary>
+        public string Display => string.Join(", ",
+            new[] { MunicipalityName ?? City, SubdivisionName, CountryName }.Where(s => !string.IsNullOrWhiteSpace(s)));
+    }
+
+    public interface IGeoCatalog
+    {
+        string Version { get; }
+        IReadOnlyDictionary<string, string> Sources { get; }
+        IReadOnlyList<GeoCountry> Countries { get; }
+        IReadOnlyList<GeoSubdivision> SubdivisionsOf(string countryCode);
+        IReadOnlyList<GeoMunicipality> MunicipalitiesOf(string subdivisionCode);
+        GeoCountry? Country(string? code);
+        GeoSubdivision? Subdivision(string? code);
+        GeoMunicipality? Municipality(string? code);
+        int SubdivisionCount { get; }
+        int MunicipalityCount { get; }
+
+        /// <summary>ES: Busca un país por código (alfa-2/alfa-3) o nombre en español o inglés.</summary>
+        GeoCountry? MatchCountry(string? text);
+        /// <summary>ES: Busca un departamento/estado de un país por código o nombre.</summary>
+        GeoSubdivision? MatchSubdivision(string? countryCode, string? text);
+        /// <summary>ES: Busca un municipio por código DIVIPOLA o nombre (dentro de un departamento o país).</summary>
+        GeoMunicipality? MatchMunicipality(string? countryCode, string? subdivisionCode, string? text);
+
+        /// <summary>
+        /// ES: Valida los códigos y completa los niveles superiores (con el municipio se deduce el
+        /// departamento y el país). Devuelve un error si los niveles no corresponden entre sí.
+        /// </summary>
+        (GeoPlace? Place, string? Error) Resolve(string? countryCode, string? subdivisionCode, string? municipalityCode, string? city);
+
+        /// <summary>ES: Coincidencias de municipios y departamentos para autocompletar.</summary>
+        IReadOnlyList<GeoPlace> Search(string? query, string? countryCode, int limit = 20);
+
+        /// <summary>
+        /// ES: Lugar a partir de un único código de cualquier nivel: país ("CO"), departamento
+        /// ("CO-COR") o municipio DIVIPOLA ("23001"). Null si no existe.
+        /// </summary>
+        GeoPlace? Place(string? code);
+
+        /// <summary>
+        /// ES: Normaliza la ubicación de un registro. Con códigos los valida; sin códigos intenta
+        /// reconocer los textos de país y región (datos viejos o apps sin actualizar).
+        /// </summary>
+        (GeoPlace Place, string? Error) Normalize(string? countryCode, string? subdivisionCode, string? municipalityCode,
+            string? city, string? countryText = null, string? regionText = null);
+    }
+
+    /// <summary>
+    /// ES: Catálogo de división política en memoria, cargado del recurso embebido
+    /// <c>Data/Geo/geo-catalog.json</c>:
+    /// <list type="bullet">
+    /// <item>Países: ISO 3166-1 (249), con nombre en español.</item>
+    /// <item>Primer nivel: ISO 3166-2 (departamentos, estados, provincias...).</item>
+    /// <item>Municipios de Colombia: DIVIPOLA del DANE (1.122, incluye áreas no municipalizadas).</item>
+    /// </list>
+    /// </summary>
+    public sealed class GeoCatalog : IGeoCatalog
+    {
+        private readonly GeoCatalogFile _file;
+        private readonly Dictionary<string, GeoCountry> _countries;
+        private readonly Dictionary<string, GeoSubdivision> _subdivisions;
+        private readonly Dictionary<string, GeoMunicipality> _municipalities;
+        private readonly Dictionary<string, List<GeoSubdivision>> _subsByCountry;
+        private readonly Dictionary<string, List<GeoMunicipality>> _munsBySub;
+        private readonly Dictionary<string, GeoCountry> _countryIndex = new();
+
+        // Formas comunes de escribir algunos países y departamentos.
+        private static readonly Dictionary<string, string> CountryAliases = new()
+        {
+            ["eeuu"] = "US", ["ee uu"] = "US", ["usa"] = "US", ["estados unidos de america"] = "US",
+            ["united states of america"] = "US", ["inglaterra"] = "GB", ["uk"] = "GB",
+            ["republica dominicana"] = "DO", ["corea"] = "KR", ["holanda"] = "NL",
+        };
+
+        private static readonly Dictionary<string, string> SubdivisionAliases = new()
+        {
+            ["bogota"] = "CO-DC", ["bogota dc"] = "CO-DC", ["bogota d c"] = "CO-DC", ["santa fe de bogota"] = "CO-DC",
+            ["distrito capital"] = "CO-DC", ["san andres"] = "CO-SAP", ["san andres y providencia"] = "CO-SAP",
+            ["valle"] = "CO-VAC", ["guajira"] = "CO-LAG", ["norte santander"] = "CO-NSA",
+        };
+
+        private static IGeoCatalog? _current;
+
+        /// <summary>
+        /// ES: Instancia cargada (la registra el contenedor al arrancar). Si se usa antes (pruebas,
+        /// herramientas), se crea una con el mismo recurso embebido.
+        /// </summary>
+        public static IGeoCatalog Current => _current ??= new GeoCatalog(NullLogger<GeoCatalog>.Instance);
+
+        /// <summary>ES: Código de lugar válido en mayúsculas, o null si no existe en el catálogo.</summary>
+        public static string? CleanCode(string? code) => Current.Place(code) is { } p
+            ? p.MunicipalityCode ?? p.SubdivisionCode ?? p.CountryCode
+            : null;
+
+        /// <summary>ES: "Montería, Córdoba, Colombia" para un código de lugar, o null.</summary>
+        public static string? DisplayOf(string? code) => Current.Place(code)?.Display;
+
+        public GeoCatalog(ILogger<GeoCatalog> logger)
+        {
+            _file = Load();
+            _countries = _file.Countries.ToDictionary(c => c.Code, StringComparer.OrdinalIgnoreCase);
+            _subdivisions = _file.Subdivisions.ToDictionary(s => s.Code, StringComparer.OrdinalIgnoreCase);
+            _municipalities = _file.Municipalities.ToDictionary(m => m.Code, StringComparer.OrdinalIgnoreCase);
+            _subsByCountry = _file.Subdivisions.GroupBy(s => s.Country, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.OrderBy(s => s.Name, StringComparer.CurrentCulture).ToList(), StringComparer.OrdinalIgnoreCase);
+            _munsBySub = _file.Municipalities.GroupBy(m => m.Subdivision, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.OrderBy(m => m.Name, StringComparer.CurrentCulture).ToList(), StringComparer.OrdinalIgnoreCase);
+
+            foreach (var c in _file.Countries)
+            {
+                foreach (var key in new[] { c.Code, c.Alpha3, c.Name, c.NameEn })
+                {
+                    var n = Normalize(key);
+                    if (n.Length > 0) _countryIndex.TryAdd(n, c);
+                }
+            }
+            foreach (var (alias, code) in CountryAliases)
+                if (_countries.TryGetValue(code, out var c)) _countryIndex.TryAdd(alias, c);
+
+            _current = this;
+            logger.LogInformation("Catálogo geográfico {Version}: {C} países, {S} subdivisiones, {M} municipios",
+                _file.Version, _file.Countries.Count, _file.Subdivisions.Count, _file.Municipalities.Count);
+        }
+
+        private static GeoCatalogFile Load()
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            var name = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith("geo-catalog.json", StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException("No se encontró el recurso geo-catalog.json.");
+            using var stream = asm.GetManifestResourceStream(name)!;
+            return JsonSerializer.Deserialize<GeoCatalogFile>(stream, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                ?? new GeoCatalogFile();
+        }
+
+        public string Version => _file.Version;
+        public IReadOnlyDictionary<string, string> Sources => _file.Sources;
+        public IReadOnlyList<GeoCountry> Countries => _file.Countries;
+        public int SubdivisionCount => _file.Subdivisions.Count;
+        public int MunicipalityCount => _file.Municipalities.Count;
+
+        public IReadOnlyList<GeoSubdivision> SubdivisionsOf(string countryCode) =>
+            _subsByCountry.TryGetValue(countryCode ?? string.Empty, out var l) ? l : Array.Empty<GeoSubdivision>();
+
+        public IReadOnlyList<GeoMunicipality> MunicipalitiesOf(string subdivisionCode) =>
+            _munsBySub.TryGetValue(subdivisionCode ?? string.Empty, out var l) ? l : Array.Empty<GeoMunicipality>();
+
+        public GeoCountry? Country(string? code) =>
+            string.IsNullOrWhiteSpace(code) ? null : _countries.GetValueOrDefault(code.Trim());
+
+        public GeoSubdivision? Subdivision(string? code) =>
+            string.IsNullOrWhiteSpace(code) ? null : _subdivisions.GetValueOrDefault(code.Trim());
+
+        public GeoMunicipality? Municipality(string? code) =>
+            string.IsNullOrWhiteSpace(code) ? null : _municipalities.GetValueOrDefault(code.Trim());
+
+        public GeoCountry? MatchCountry(string? text)
+        {
+            var n = Normalize(text);
+            if (n.Length == 0) return null;
+            return _countryIndex.GetValueOrDefault(n);
+        }
+
+        public GeoSubdivision? MatchSubdivision(string? countryCode, string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            var direct = Subdivision(text);
+            if (direct != null && (countryCode == null || direct.Country.Equals(countryCode, StringComparison.OrdinalIgnoreCase)))
+                return direct;
+
+            var n = StripPrefixes(Normalize(text));
+            if (n.Length == 0) return null;
+            if (SubdivisionAliases.TryGetValue(n, out var aliasCode))
+            {
+                var alias = Subdivision(aliasCode);
+                if (alias != null && (countryCode == null || alias.Country.Equals(countryCode, StringComparison.OrdinalIgnoreCase)))
+                    return alias;
+            }
+
+            IEnumerable<GeoSubdivision> pool = countryCode != null ? SubdivisionsOf(countryCode) : _file.Subdivisions;
+            var list = pool as IList<GeoSubdivision> ?? pool.ToList();
+            // Código corto ("COR") o DANE ("23").
+            var byShort = list.Where(s => Normalize(s.Code.Split('-').Last()) == n || s.Dane == n).ToList();
+            if (byShort.Count == 1) return byShort[0];
+            var byName = list.Where(s => StripPrefixes(Normalize(s.Name)) == n).ToList();
+            return byName.Count == 1 ? byName[0] : null;
+        }
+
+        public GeoMunicipality? MatchMunicipality(string? countryCode, string? subdivisionCode, string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            var direct = Municipality(text);
+            if (direct != null) return direct;
+            var n = Normalize(text);
+            if (n.Length == 0) return null;
+
+            IEnumerable<GeoMunicipality> pool = subdivisionCode != null
+                ? MunicipalitiesOf(subdivisionCode)
+                : _file.Municipalities.Where(m => countryCode == null ||
+                                                  (Subdivision(m.Subdivision)?.Country.Equals(countryCode, StringComparison.OrdinalIgnoreCase) ?? false));
+            var matches = pool.Where(m => Normalize(m.Name) == n).Take(2).ToList();
+            return matches.Count == 1 ? matches[0] : null;
+        }
+
+        public (GeoPlace? Place, string? Error) Resolve(string? countryCode, string? subdivisionCode, string? municipalityCode, string? city)
+        {
+            countryCode = Blank(countryCode)?.ToUpperInvariant();
+            subdivisionCode = Blank(subdivisionCode)?.ToUpperInvariant();
+            municipalityCode = Blank(municipalityCode);
+            city = Blank(city);
+            if (city is { Length: > 100 }) city = city[..100];
+
+            GeoMunicipality? mun = null;
+            GeoSubdivision? sub = null;
+            if (municipalityCode != null)
+            {
+                mun = Municipality(municipalityCode);
+                if (mun == null) return (null, "El municipio no existe en el catálogo (DIVIPOLA).");
+                if (subdivisionCode != null && !mun.Subdivision.Equals(subdivisionCode, StringComparison.OrdinalIgnoreCase))
+                    return (null, "El municipio no pertenece al departamento elegido.");
+                subdivisionCode = mun.Subdivision;
+            }
+            if (subdivisionCode != null)
+            {
+                sub = Subdivision(subdivisionCode);
+                if (sub == null) return (null, "El departamento o estado no existe en el catálogo (ISO 3166-2).");
+                if (countryCode != null && !sub.Country.Equals(countryCode, StringComparison.OrdinalIgnoreCase))
+                    return (null, "El departamento o estado no pertenece al país elegido.");
+                countryCode = sub.Country;
+            }
+            if (countryCode == null)
+                return city == null ? (new GeoPlace(), null) : (null, "Elige el país de la ubicación.");
+
+            var country = Country(countryCode);
+            if (country == null) return (null, "El país no existe en el catálogo (ISO 3166-1).");
+
+            return (new GeoPlace
+            {
+                CountryCode = country.Code,
+                CountryName = country.Name,
+                SubdivisionCode = sub?.Code,
+                SubdivisionName = sub?.Name,
+                MunicipalityCode = mun?.Code,
+                MunicipalityName = mun?.Name,
+                // Con municipio del catálogo la ciudad es el municipio.
+                City = mun == null ? city : null,
+            }, null);
+        }
+
+        public IReadOnlyList<GeoPlace> Search(string? query, string? countryCode, int limit = 20)
+        {
+            var n = Normalize(query);
+            if (n.Length < 2) return Array.Empty<GeoPlace>();
+            limit = Math.Clamp(limit, 1, 50);
+            var result = new List<GeoPlace>();
+
+            var subs = (countryCode != null ? SubdivisionsOf(countryCode) : _file.Subdivisions)
+                .Where(s => Normalize(s.Name).Contains(n))
+                .OrderBy(s => Normalize(s.Name).StartsWith(n) ? 0 : 1).ThenBy(s => s.Name)
+                .Take(limit);
+            foreach (var s in subs)
+                result.Add(new GeoPlace
+                {
+                    CountryCode = s.Country, CountryName = Country(s.Country)?.Name,
+                    SubdivisionCode = s.Code, SubdivisionName = s.Name,
+                });
+
+            var muns = _file.Municipalities
+                .Where(m => Normalize(m.Name).Contains(n) &&
+                            (countryCode == null || (Subdivision(m.Subdivision)?.Country.Equals(countryCode, StringComparison.OrdinalIgnoreCase) ?? false)))
+                .OrderBy(m => Normalize(m.Name).StartsWith(n) ? 0 : 1).ThenBy(m => m.Name)
+                .Take(limit);
+            foreach (var m in muns)
+            {
+                var s = Subdivision(m.Subdivision)!;
+                result.Add(new GeoPlace
+                {
+                    CountryCode = s.Country, CountryName = Country(s.Country)?.Name,
+                    SubdivisionCode = s.Code, SubdivisionName = s.Name,
+                    MunicipalityCode = m.Code, MunicipalityName = m.Name,
+                });
+            }
+            return result
+                .OrderBy(p => Normalize(p.MunicipalityName ?? p.SubdivisionName ?? string.Empty).StartsWith(n) ? 0 : 1)
+                .Take(limit)
+                .ToList();
+        }
+
+        public GeoPlace? Place(string? code)
+        {
+            if (string.IsNullOrWhiteSpace(code)) return null;
+            code = code.Trim();
+            if (Municipality(code) != null) return Resolve(null, null, code, null).Place;
+            if (Subdivision(code) != null) return Resolve(null, code, null, null).Place;
+            if (Country(code) != null) return Resolve(code, null, null, null).Place;
+            return null;
+        }
+
+        public (GeoPlace Place, string? Error) Normalize(string? countryCode, string? subdivisionCode, string? municipalityCode,
+            string? city, string? countryText = null, string? regionText = null)
+        {
+            var hasCodes = !string.IsNullOrWhiteSpace(countryCode) || !string.IsNullOrWhiteSpace(subdivisionCode) ||
+                           !string.IsNullOrWhiteSpace(municipalityCode);
+            if (hasCodes)
+            {
+                var (p, e) = Resolve(countryCode, subdivisionCode, municipalityCode, city);
+                return p == null ? (new GeoPlace(), e) : (p, null);
+            }
+
+            // Compatibilidad: texto libre de país y región.
+            var c = MatchCountry(countryText);
+            if (c == null) return (new GeoPlace { City = Blank(city) }, null);
+            var s = MatchSubdivision(c.Code, regionText);
+            var m = MatchMunicipality(c.Code, s?.Code, city);
+            var (place, _) = Resolve(c.Code, s?.Code ?? m?.Subdivision, m?.Code, city);
+            return (place ?? new GeoPlace { City = Blank(city) }, null);
+        }
+
+        // ── Utilidades ────────────────────────────────────────────────────
+
+        private static string? Blank(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+
+        private static readonly string[] Prefixes =
+            ["departamento del ", "departamento de ", "departamento ", "depto de ", "depto ", "estado de ", "provincia de ", "archipielago de "];
+
+        private static string StripPrefixes(string n)
+        {
+            foreach (var p in Prefixes)
+                if (n.StartsWith(p)) return n[p.Length..];
+            return n;
+        }
+
+        /// <summary>ES: Minúsculas, sin tildes ni signos y con espacios simples.</summary>
+        public static string Normalize(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+            var d = text.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
+            var sb = new StringBuilder(d.Length);
+            var space = false;
+            foreach (var ch in d)
+            {
+                var cat = CharUnicodeInfo.GetUnicodeCategory(ch);
+                if (cat == UnicodeCategory.NonSpacingMark) continue;
+                if (char.IsLetterOrDigit(ch))
+                {
+                    sb.Append(ch);
+                    space = false;
+                }
+                else if (!space && sb.Length > 0)
+                {
+                    sb.Append(' ');
+                    space = true;
+                }
+            }
+            return sb.ToString().Trim();
+        }
+    }
+}

@@ -171,6 +171,12 @@ namespace BocciaCoaching.Models.DTO.Admin
 
         /// <summary>evaluations (por defecto), pending, athletes, name o recent.</summary>
         public string? Sort { get; set; }
+
+        /// <summary>ES: Filtra por país (ISO 3166-1 alfa-2).</summary>
+        public string? CountryCode { get; set; }
+
+        /// <summary>ES: Filtra por departamento/estado (ISO 3166-2).</summary>
+        public string? SubdivisionCode { get; set; }
     }
 
     public class AdminTeamActivityDto
@@ -178,6 +184,10 @@ namespace BocciaCoaching.Models.DTO.Admin
         public Guid TeamId { get; set; }
         public string? TeamName { get; set; }
         public string? Country { get; set; }
+        /// <summary>ES: Departamento/estado (nombre).</summary>
+        public string? Region { get; set; }
+        public string? CountryCode { get; set; }
+        public string? SubdivisionCode { get; set; }
         public bool Active { get; set; }
         public string? CoachName { get; set; }
         public string? CoachEmail { get; set; }

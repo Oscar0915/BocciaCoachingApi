@@ -525,12 +525,25 @@ namespace BocciaCoaching.Services.BackOffice
                                          (t.Coach.LastName != null && t.Coach.LastName.Contains(term)) ||
                                          (t.Coach.Email != null && t.Coach.Email.Contains(term)))));
             }
+            if (!string.IsNullOrWhiteSpace(query.CountryCode))
+            {
+                var cc = query.CountryCode.Trim().ToUpperInvariant();
+                teams = teams.Where(t => t.CountryCode == cc);
+            }
+            if (!string.IsNullOrWhiteSpace(query.SubdivisionCode))
+            {
+                var sc = query.SubdivisionCode.Trim().ToUpperInvariant();
+                teams = teams.Where(t => t.SubdivisionCode == sc);
+            }
 
             var projected = teams.Select(t => new AdminTeamActivityDto
             {
                 TeamId = t.TeamId,
                 TeamName = t.NameTeam,
                 Country = t.Country,
+                Region = t.Region,
+                CountryCode = t.CountryCode,
+                SubdivisionCode = t.SubdivisionCode,
                 Active = t.Status != false,
                 CoachName = t.Coach != null ? (t.Coach.FirstName + " " + t.Coach.LastName) : null,
                 CoachEmail = t.Coach != null ? t.Coach.Email : null,

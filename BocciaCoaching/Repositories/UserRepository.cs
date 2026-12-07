@@ -28,11 +28,16 @@ namespace BocciaCoaching.Repositories
 
                 string passwordHash = BCrypt.Net.BCrypt.HashPassword(userDto.Password);
 
+                // País del catálogo ISO 3166-1 (por código o reconociendo el texto de Region).
+                var (place, _) = BocciaCoaching.Services.Geo.GeoCatalog.Current!.Normalize(
+                    userDto.CountryCode, null, null, null, countryText: userDto.Region);
+
                 var user = new User
                 {
                     Email = userDto.Email,
                     Password = passwordHash,
-                    Country = string.IsNullOrWhiteSpace(userDto.Region) ? DefaultRegion : userDto.Region,
+                    Country = place.CountryName ?? (string.IsNullOrWhiteSpace(userDto.Region) ? DefaultRegion : userDto.Region),
+                    CountryCode = place.CountryCode,
                     FirstName = string.IsNullOrWhiteSpace(userDto.Name) ? DefaultName : userDto.Name,
                     Dni = new Guid().ToString(),
                 };
@@ -114,6 +119,10 @@ namespace BocciaCoaching.Repositories
                     Password = u.Password ?? string.Empty,
                     Address = u.Address,
                     Country = u.Country,
+                    CountryCode = u.CountryCode,
+                    SubdivisionCode = u.SubdivisionCode,
+                    MunicipalityCode = u.MunicipalityCode,
+                    City = u.City,
                     Image = u.Image,
                     Category = u.Category,
                     Seniority = u.Seniority,
@@ -190,6 +199,12 @@ namespace BocciaCoaching.Repositories
                 Email = user.Email,
                 Address = user.Address,
                 Country = user.Country,
+                CountryCode = user.CountryCode,
+                SubdivisionCode = user.SubdivisionCode,
+                MunicipalityCode = user.MunicipalityCode,
+                City = user.City,
+                SubdivisionName = BocciaCoaching.Services.Geo.GeoCatalog.Current?.Subdivision(user.SubdivisionCode)?.Name,
+                MunicipalityName = BocciaCoaching.Services.Geo.GeoCatalog.Current?.Municipality(user.MunicipalityCode)?.Name,
                 Image = user.Image,
                 Category = user.Category,
                 Seniority = user.Seniority,
@@ -454,8 +469,34 @@ namespace BocciaCoaching.Repositories
                 if (!string.IsNullOrWhiteSpace(updateUserInfoDto.Address))
                     user.Address = updateUserInfoDto.Address;
                 
-                if (!string.IsNullOrWhiteSpace(updateUserInfoDto.Country))
-                    user.Country = updateUserInfoDto.Country;
+                // Ubicación: con cualquier código se reemplazan los cuatro campos (se puede quitar
+                // el departamento o el municipio); sin códigos se acepta el país en texto (apps viejas).
+                var hasGeo = updateUserInfoDto.CountryCode != null || updateUserInfoDto.SubdivisionCode != null ||
+                             updateUserInfoDto.MunicipalityCode != null;
+                if (hasGeo)
+                {
+                    var (place, geoError) = BocciaCoaching.Services.Geo.GeoCatalog.Current!.Normalize(
+                        updateUserInfoDto.CountryCode, updateUserInfoDto.SubdivisionCode,
+                        updateUserInfoDto.MunicipalityCode, updateUserInfoDto.City);
+                    if (geoError != null) return ResponseContract<bool>.Fail(geoError);
+                    user.CountryCode = place.CountryCode;
+                    user.SubdivisionCode = place.SubdivisionCode;
+                    user.MunicipalityCode = place.MunicipalityCode;
+                    user.City = place.City;
+                    if (place.CountryName != null) user.Country = place.CountryName;
+                }
+                else if (!string.IsNullOrWhiteSpace(updateUserInfoDto.Country))
+                {
+                    var (place, _) = BocciaCoaching.Services.Geo.GeoCatalog.Current!.Normalize(
+                        null, null, null, null, countryText: updateUserInfoDto.Country);
+                    user.Country = place.CountryName ?? updateUserInfoDto.Country;
+                    if (place.CountryCode != user.CountryCode)
+                    {
+                        user.CountryCode = place.CountryCode;
+                        user.SubdivisionCode = null;
+                        user.MunicipalityCode = null;
+                    }
+                }
                 
                 if (!string.IsNullOrWhiteSpace(updateUserInfoDto.Image))
                     user.Image = updateUserInfoDto.Image;

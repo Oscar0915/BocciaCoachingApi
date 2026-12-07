@@ -87,6 +87,18 @@ namespace BocciaCoaching.Models.Entities
         /// EN: 
         /// </summary>
         public string? Region { get; set; }
+        /// <summary>ES: País ISO 3166-1 alfa-2 (p. ej. CO).</summary>
+        [MaxLength(2)]
+        public string? CountryCode { get; set; }
+        /// <summary>ES: Departamento/estado ISO 3166-2 (p. ej. CO-COR).</summary>
+        [MaxLength(10)]
+        public string? SubdivisionCode { get; set; }
+        /// <summary>ES: Municipio DIVIPOLA del DANE (p. ej. 23001; solo Colombia).</summary>
+        [MaxLength(5)]
+        public string? MunicipalityCode { get; set; }
+        /// <summary>ES: Ciudad escrita a mano cuando el país no tiene municipios en el catálogo.</summary>
+        [MaxLength(100)]
+        public string? City { get; set; }
         /// <summary>
         /// ES:
         /// EN: 

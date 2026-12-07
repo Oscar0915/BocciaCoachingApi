@@ -275,6 +275,8 @@ builder.Services.AddScoped<BocciaCoaching.Services.Theory.ITheoryService, Boccia
 builder.Services.AddScoped<BocciaCoaching.Services.Agenda.ICoachAgendaService, BocciaCoaching.Services.Agenda.CoachAgendaService>();
 builder.Services.AddScoped<BocciaCoaching.Services.SaremasDesign.ISaremasTemplateService, BocciaCoaching.Services.SaremasDesign.SaremasTemplateService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Achievements.IAchievementService, BocciaCoaching.Services.Achievements.AchievementService>();
+// División política (ISO 3166-1/2 + DIVIPOLA). Singleton: el catálogo se carga una vez en memoria.
+builder.Services.AddSingleton<BocciaCoaching.Services.Geo.IGeoCatalog, BocciaCoaching.Services.Geo.GeoCatalog>();
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.IMesocycleDistributionService, BocciaCoaching.Services.Planning.MesocycleDistributionService>();
 // Pagos con Stripe (Checkout, portal, webhook) y finanzas del back office.
 builder.Services.AddScoped<BocciaCoaching.Services.Payments.IStripeGateway, BocciaCoaching.Services.Payments.StripeGateway>();
@@ -318,6 +320,9 @@ builder.Services.AddSwaggerGen(c =>
 
 
 var app = builder.Build();
+
+// Carga el catálogo geográfico al arrancar (lo usan también servicios por GeoCatalog.Current).
+app.Services.GetRequiredService<BocciaCoaching.Services.Geo.IGeoCatalog>();
 
 // IP real del cliente detrás del proxy (necesaria para el rate limiting por IP).
 app.UseForwardedHeaders();

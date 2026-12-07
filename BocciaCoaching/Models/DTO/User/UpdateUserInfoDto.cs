@@ -26,6 +26,15 @@ namespace BocciaCoaching.Models.DTO.User
         [StringLength(100, ErrorMessage = "El país no puede tener más de 100 caracteres")]
         public string? Country { get; set; }
 
+        /// <summary>ES: País ISO 3166-1 alfa-2 (p. ej. CO).</summary>
+        public string? CountryCode { get; set; }
+        /// <summary>ES: Departamento/estado ISO 3166-2 (p. ej. CO-COR).</summary>
+        public string? SubdivisionCode { get; set; }
+        /// <summary>ES: Municipio DIVIPOLA (p. ej. 23001).</summary>
+        public string? MunicipalityCode { get; set; }
+        /// <summary>ES: Ciudad escrita a mano (países sin municipios en el catálogo).</summary>
+        public string? City { get; set; }
+
         [StringLength(500, ErrorMessage = "La URL de la imagen no puede tener más de 500 caracteres")]
         public string? Image { get; set; }
 

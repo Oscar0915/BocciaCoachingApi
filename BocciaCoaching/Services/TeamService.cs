@@ -23,6 +23,9 @@ namespace BocciaCoaching.Services
             if (!await teamRepository.UserExistsAsync(requestTeamDto.CoachId, cancellationToken))
                 return ResponseContract<Guid>.NotFound("El entrenador indicado no existe.");
 
+            if (NormalizeLocation(requestTeamDto) is { } geoError)
+                return ResponseContract<Guid>.Invalid(geoError);
+
             var teamId = await teamRepository.AddTeamAsync(requestTeamDto, cancellationToken);
             return ResponseContract<Guid>.Created(teamId, "Equipo creado exitosamente");
         }
@@ -67,10 +70,32 @@ namespace BocciaCoaching.Services
             if (!string.IsNullOrWhiteSpace(requestUpdateTeamDto.Image) && !IsBase64(requestUpdateTeamDto.Image))
                 return ResponseContract<bool>.Invalid("El formato de imagen no es válido.");
 
+            if (NormalizeLocation(requestUpdateTeamDto) is { } geoError)
+                return ResponseContract<bool>.Invalid(geoError);
+
             var updated = await teamRepository.UpdateTeamAsync(requestUpdateTeamDto, cancellationToken);
             return updated
                 ? ResponseContract<bool>.Ok(true, "Equipo actualizado correctamente")
                 : ResponseContract<bool>.NotFound("El equipo no existe.");
+        }
+
+        /// <summary>
+        /// ES: Valida la ubicación con el catálogo geográfico (ISO 3166 + DIVIPOLA) y deja en el DTO
+        /// los códigos y los nombres (Country = país, Region = departamento/estado). Sin códigos
+        /// reconoce los textos que envían las versiones anteriores de la app.
+        /// </summary>
+        private static string? NormalizeLocation(ITeamLocationDto dto)
+        {
+            var (place, error) = BocciaCoaching.Services.Geo.GeoCatalog.Current!.Normalize(
+                dto.CountryCode, dto.SubdivisionCode, dto.MunicipalityCode, dto.City, dto.Country, dto.Region);
+            if (error != null) return error;
+            dto.CountryCode = place.CountryCode;
+            dto.SubdivisionCode = place.SubdivisionCode;
+            dto.MunicipalityCode = place.MunicipalityCode;
+            dto.City = place.City;
+            if (place.CountryName != null) dto.Country = place.CountryName;
+            if (place.SubdivisionName != null) dto.Region = place.SubdivisionName;
+            return null;
         }
 
         public Task<ResponseContract<List<StrengthTestSummaryDto>>> GetRecentStatisticsAsync(Guid coachId, Guid teamId)

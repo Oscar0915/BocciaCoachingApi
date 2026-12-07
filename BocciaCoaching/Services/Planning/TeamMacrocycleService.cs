@@ -175,7 +175,10 @@ namespace BocciaCoaching.Services.Planning
                 target.Level = string.IsNullOrWhiteSpace(e.Level) ? null : e.Level.Trim().ToLowerInvariant();
                 target.StartDate = e.StartDate.Date;
                 target.EndDate = e.EndDate.Date;
-                target.Location = string.IsNullOrWhiteSpace(e.Location) ? null : e.Location.Trim();
+                target.PlaceCode = BocciaCoaching.Services.Geo.GeoCatalog.CleanCode(e.PlaceCode);
+                target.Location = string.IsNullOrWhiteSpace(e.Location)
+                    ? BocciaCoaching.Services.Geo.GeoCatalog.DisplayOf(target.PlaceCode)
+                    : e.Location.Trim();
                 target.Notes = string.IsNullOrWhiteSpace(e.Notes) ? null : e.Notes.Trim();
                 // Solo atletas del macrociclo general; si van todos, se guarda vacío.
                 var ids = e.AthleteIds.Distinct().Where(athletes.Contains).ToList();
@@ -327,6 +330,7 @@ namespace BocciaCoaching.Services.Planning
                             StartDate = e.StartDate,
                             EndDate = e.EndDate,
                             Location = e.Location,
+                            PlaceCode = e.PlaceCode,
                             Notes = e.Notes,
                             TeamEventId = e.TeamMacrocycleEventId,
                         }).ToList(),
@@ -393,6 +397,7 @@ namespace BocciaCoaching.Services.Planning
             StartDate = e.StartDate,
             EndDate = e.EndDate,
             Location = e.Location,
+            PlaceCode = e.PlaceCode,
             Notes = e.Notes,
             TeamEventId = e.TeamMacrocycleEventId,
         };
@@ -425,6 +430,7 @@ namespace BocciaCoaching.Services.Planning
                 StartDate = e.StartDate,
                 EndDate = e.EndDate,
                 Location = e.Location,
+                PlaceCode = e.PlaceCode,
                 Notes = e.Notes,
                 AthleteIds = Ids(e.AthleteIdsJson),
             }).ToList();

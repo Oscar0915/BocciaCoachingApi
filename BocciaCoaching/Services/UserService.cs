@@ -91,6 +91,7 @@ namespace BocciaCoaching.Services
                 Email = verification.Data.Email,
                 Name = request.Name.Trim(),
                 Region = request.Region,
+                CountryCode = request.CountryCode,
                 Rol = request.Rol,
                 // El esquema exige un hash; esta clave aleatoria no se entrega al cliente.
                 Password = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))

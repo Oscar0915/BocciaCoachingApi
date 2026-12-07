@@ -29,6 +29,10 @@ namespace BocciaCoaching.Repositories.Teams
             Teams = t.Teams,
             Country = t.Country,
             Region = t.Region,
+            CountryCode = t.CountryCode,
+            SubdivisionCode = t.SubdivisionCode,
+            MunicipalityCode = t.MunicipalityCode,
+            City = t.City,
             CreatedAt = t.CreatedAt,
             UpdatedAt = t.UpdatedAt,
             MemberCount = context.TeamsUsers.Count(tu => tu.TeamId == t.TeamId && tu.Status)
@@ -50,6 +54,10 @@ namespace BocciaCoaching.Repositories.Teams
                 Teams = requestTeamDto.Teams,
                 Country = requestTeamDto.Country,
                 Region = requestTeamDto.Region,
+                CountryCode = requestTeamDto.CountryCode,
+                SubdivisionCode = requestTeamDto.SubdivisionCode,
+                MunicipalityCode = requestTeamDto.MunicipalityCode,
+                City = requestTeamDto.City,
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -112,6 +120,10 @@ namespace BocciaCoaching.Repositories.Teams
                     Email = tu.User.Email,
                     Address = tu.User.Address,
                     Country = tu.User.Country,
+                    CountryCode = tu.User.CountryCode,
+                    SubdivisionCode = tu.User.SubdivisionCode,
+                    MunicipalityCode = tu.User.MunicipalityCode,
+                    City = tu.User.City,
                     Image = tu.User.Image,
                     Category = tu.User.Category,
                     Seniority = tu.User.Seniority,
@@ -149,6 +161,10 @@ namespace BocciaCoaching.Repositories.Teams
             team.Bc4 = dto.Bc4;
             team.Country = dto.Country;
             team.Region = dto.Region;
+            team.CountryCode = dto.CountryCode;
+            team.SubdivisionCode = dto.SubdivisionCode;
+            team.MunicipalityCode = dto.MunicipalityCode;
+            team.City = dto.City;
             team.UpdatedAt = DateTime.UtcNow;
 
             // La entidad ya está rastreada: EF solo actualiza las columnas que cambiaron

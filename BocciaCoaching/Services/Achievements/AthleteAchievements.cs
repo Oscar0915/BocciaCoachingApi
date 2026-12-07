@@ -37,6 +37,10 @@ namespace BocciaCoaching.Models.Entities
         [MaxLength(150)]
         public string? Location { get; set; }
 
+        /// <summary>ES: Ciudad o región del catálogo geográfico (municipio DIVIPOLA, ISO 3166-2 o país).</summary>
+        [MaxLength(10)]
+        public string? PlaceCode { get; set; }
+
         /// <summary>ES: Clasificación en la que compitió (BC1, BC2…).</summary>
         [MaxLength(20)]
         public string? Category { get; set; }
@@ -77,6 +81,10 @@ namespace BocciaCoaching.Models.DTO.Achievements
         public DateTime EventDate { get; set; }
         public string Level { get; set; } = "local";
         public string? Location { get; set; }
+        /// <summary>ES: Código del lugar (municipio, departamento o país).</summary>
+        public string? PlaceCode { get; set; }
+        /// <summary>ES: "Montería, Córdoba, Colombia" (solo lectura).</summary>
+        public string? PlaceName { get; set; }
         public string? Category { get; set; }
         public string? Modality { get; set; }
         public string Medal { get; set; } = "participacion";
@@ -228,7 +236,8 @@ namespace BocciaCoaching.Services.Achievements
             a.Tournament = tournament;
             a.EventDate = dto.EventDate.Date;
             a.Level = level;
-            a.Location = Clean(dto.Location, 150);
+            a.PlaceCode = BocciaCoaching.Services.Geo.GeoCatalog.CleanCode(dto.PlaceCode);
+            a.Location = Clean(dto.Location, 150) ?? Clean(BocciaCoaching.Services.Geo.GeoCatalog.DisplayOf(a.PlaceCode), 150);
             a.Category = Clean(dto.Category, 20)?.ToUpperInvariant();
             a.Modality = modality;
             a.Medal = medal;
@@ -386,6 +395,8 @@ namespace BocciaCoaching.Services.Achievements
             EventDate = a.EventDate,
             Level = a.Level,
             Location = a.Location,
+            PlaceCode = a.PlaceCode,
+            PlaceName = BocciaCoaching.Services.Geo.GeoCatalog.DisplayOf(a.PlaceCode),
             Category = a.Category,
             Modality = a.Modality,
             Medal = a.Medal,
