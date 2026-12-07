@@ -57,14 +57,9 @@ public class FirebaseAuthenticationService : IFirebaseAuthenticationService
     {
         lock (FirebaseAppLock)
         {
-            try
-            {
-                return FirebaseApp.GetInstance(FirebaseAppName);
-            }
-            catch (ArgumentException)
-            {
-                return FirebaseApp.Create(new AppOptions { Credential = ResolveCredential(configuration) }, FirebaseAppName);
-            }
+            // GetInstance devuelve null (no lanza) si la app aún no existe.
+            return FirebaseApp.GetInstance(FirebaseAppName)
+                   ?? FirebaseApp.Create(new AppOptions { Credential = ResolveCredential(configuration) }, FirebaseAppName);
         }
     }
 
