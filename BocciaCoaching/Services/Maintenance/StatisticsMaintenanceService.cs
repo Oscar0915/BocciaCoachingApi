@@ -429,6 +429,29 @@ namespace BocciaCoaching.Services.Maintenance
                     INDEX `IX_SaremasTemplate_Coach` (`CoachId`, `IsArchived`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+            // Logros del atleta (medallas y torneos).
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `AthleteAchievement` (
+                    `AthleteAchievementId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AthleteId`  char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Tournament` varchar(200) NOT NULL,
+                    `EventDate`  datetime(6) NOT NULL,
+                    `Level`      varchar(20) NOT NULL,
+                    `Location`   varchar(150) NULL,
+                    `Category`   varchar(20) NULL,
+                    `Modality`   varchar(20) NULL,
+                    `Medal`      varchar(20) NOT NULL,
+                    `Position`   int NULL,
+                    `CoachId`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `CoachName`  varchar(150) NULL,
+                    `Notes`      varchar(1000) NULL,
+                    `CreatedAt`  datetime(6) NOT NULL,
+                    `UpdatedAt`  datetime(6) NULL,
+                    PRIMARY KEY (`AthleteAchievementId`),
+                    INDEX `IX_AthleteAchievement_Athlete_Date` (`AthleteId`, `EventDate`),
+                    INDEX `IX_AthleteAchievement_Coach` (`CoachId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             await EnsureColumnAsync("SaremasEvaluation", "TemplateId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
             await EnsureColumnAsync("SaremasEvaluation", "TemplateName", "varchar(120) NULL", ct);
             await EnsureColumnAsync("SaremasEvaluation", "PlanJson", "text NULL", ct);

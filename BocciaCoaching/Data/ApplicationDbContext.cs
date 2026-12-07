@@ -103,6 +103,7 @@ namespace BocciaCoaching.Data
         public DbSet<QuizAttempt> QuizAttempts { get; set; }
         public DbSet<CoachActivity> CoachActivities { get; set; }
         public DbSet<SaremasTemplate> SaremasTemplates { get; set; }
+        public DbSet<AthleteAchievement> AthleteAchievements { get; set; }
         public DbSet<CoachMicroTemplate> CoachMicroTemplates { get; set; }
         public DbSet<TechnicalNameOverride> TechnicalNameOverrides { get; set; }
 

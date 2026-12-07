@@ -31,6 +31,7 @@ Cada plan de suscripción decide qué funcionalidades de la app quedan habilitad
 | Deportista | `athlete.statistics` | Mis estadísticas | |
 | Deportista | `athlete.wellness.history` | Mi bienestar | |
 | Deportista | `athlete.body_map` | Mapa corporal | |
+| Deportista | `athlete.achievements` | Mis logros (medallas y torneos) | |
 
 Para agregar una funcionalidad nueva:
 

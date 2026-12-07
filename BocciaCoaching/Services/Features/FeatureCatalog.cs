@@ -33,7 +33,7 @@ namespace BocciaCoaching.Services.Features
     public static class FeatureCatalog
     {
         /// <summary>ES: Revisión del catálogo. Súbela cada vez que agregues funcionalidades.</summary>
-        public const int Revision = 2;
+        public const int Revision = 3;
 
         public const string GroupMain = "Principal";
         public const string GroupEvaluations = "Evaluaciones";
@@ -91,6 +91,10 @@ namespace BocciaCoaching.Services.Features
                 "Historial y tendencia de bienestar."),
             new("athlete.body_map", AuthRoles.Athlete, GroupAnalysis, "Mapa corporal",
                 "Mapa corporal interactivo de músculos."),
+
+            // Revisión 3 (diciembre 2026)
+            new("athlete.achievements", AuthRoles.Athlete, GroupMain, "Mis logros",
+                "Medallas y torneos (local, regional, nacional, internacional) con el entrenador a cargo.", Since: 3),
         ];
 
         private static readonly Dictionary<string, FeatureDefinition> ByKey =

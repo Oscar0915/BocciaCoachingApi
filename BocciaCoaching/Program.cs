@@ -274,6 +274,7 @@ builder.Services.AddScoped<BocciaCoaching.Services.Notifications.IMyNotification
 builder.Services.AddScoped<BocciaCoaching.Services.Theory.ITheoryService, BocciaCoaching.Services.Theory.TheoryService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Agenda.ICoachAgendaService, BocciaCoaching.Services.Agenda.CoachAgendaService>();
 builder.Services.AddScoped<BocciaCoaching.Services.SaremasDesign.ISaremasTemplateService, BocciaCoaching.Services.SaremasDesign.SaremasTemplateService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Achievements.IAchievementService, BocciaCoaching.Services.Achievements.AchievementService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.IMesocycleDistributionService, BocciaCoaching.Services.Planning.MesocycleDistributionService>();
 // Pagos con Stripe (Checkout, portal, webhook) y finanzas del back office.
 builder.Services.AddScoped<BocciaCoaching.Services.Payments.IStripeGateway, BocciaCoaching.Services.Payments.StripeGateway>();

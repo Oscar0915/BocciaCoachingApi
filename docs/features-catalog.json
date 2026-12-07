@@ -152,6 +152,13 @@
               "name": "Mi calendario",
               "description": "Calendario de sesiones de entrenamiento asignadas.",
               "isCore": false
+            },
+            {
+              "key": "athlete.achievements",
+              "name": "Mis logros",
+              "description": "Medallas y torneos (local, regional, nacional, internacional) con el entrenador a cargo.",
+              "isCore": false,
+              "since": 3
             }
           ]
         },
@@ -248,5 +255,5 @@
       ]
     }
   },
-  "catalogRevision": 2
+  "catalogRevision": 3
 }
