@@ -46,23 +46,29 @@ public class FirebaseAuthenticationService : IFirebaseAuthenticationService
         return new FirebaseIdentity(email.Trim(), emailVerified, signInProvider);
     }
 
-    private FirebaseAuth GetFirebaseAuth()
+    private FirebaseAuth GetFirebaseAuth() => FirebaseAuth.GetAuth(GetOrCreateApp(_configuration));
+
+    /// <summary>
+    /// ES: App de Firebase Admin compartida (inicio de sesión con Google y notificaciones push).
+    /// Se crea la primera vez con las credenciales de <c>Firebase:CredentialsJson</c>,
+    /// <c>Firebase:CredentialsPath</c> o las credenciales por defecto del entorno.
+    /// </summary>
+    public static FirebaseApp GetOrCreateApp(IConfiguration configuration)
     {
         lock (FirebaseAppLock)
         {
             try
             {
-                return FirebaseAuth.GetAuth(FirebaseApp.GetInstance(FirebaseAppName));
+                return FirebaseApp.GetInstance(FirebaseAppName);
             }
             catch (ArgumentException)
             {
-                var app = FirebaseApp.Create(new AppOptions { Credential = ResolveCredential() }, FirebaseAppName);
-                return FirebaseAuth.GetAuth(app);
+                return FirebaseApp.Create(new AppOptions { Credential = ResolveCredential(configuration) }, FirebaseAppName);
             }
         }
     }
 
-    private GoogleCredential ResolveCredential()
+    private static GoogleCredential ResolveCredential(IConfiguration _configuration)
     {
         // Prioridad 1: JSON de credenciales embebido en una variable de entorno
         // (usado en despliegues como Render, donde no se puede subir el archivo al repo).

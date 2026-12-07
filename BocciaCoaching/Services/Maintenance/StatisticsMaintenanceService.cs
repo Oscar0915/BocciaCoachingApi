@@ -463,6 +463,20 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("TrainingSession", "AthleteSatisfaction", "int NULL", ct);
             await EnsureColumnAsync("TrainingSession", "AthleteFeedback", "text NULL", ct);
             await EnsureColumnAsync("TrainingSession", "FeedbackAt", "datetime(6) NULL", ct);
+            // Tokens de notificaciones push (Firebase Cloud Messaging).
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `UserPushToken` (
+                    `UserPushTokenId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `UserId`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Token`      varchar(512) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    `Platform`   varchar(10) NOT NULL,
+                    `CreatedAt`  datetime(6) NOT NULL,
+                    `LastSeenAt` datetime(6) NOT NULL,
+                    PRIMARY KEY (`UserPushTokenId`),
+                    UNIQUE INDEX `UX_UserPushToken_Token` (`Token`),
+                    INDEX `IX_UserPushToken_User` (`UserId`, `LastSeenAt`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             // División política (ISO 3166-1/2 + DIVIPOLA).
             foreach (var table in new[] { "User", "Team" })
             {

@@ -96,8 +96,16 @@ var mySqlServerVersion = string.IsNullOrWhiteSpace(configuredServerVersion)
     ? ServerVersion.AutoDetect(connectionString)
     : ServerVersion.Parse(configuredServerVersion);
 
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseMySql(connectionString, mySqlServerVersion));
+// Notificaciones push: cada notificación nueva de la bandeja se envía también por Firebase
+// Cloud Messaging (el interceptor la encola al guardar y PushDispatcher la envía en segundo plano).
+builder.Services.AddSingleton<BocciaCoaching.Services.Push.PushQueue>();
+builder.Services.AddSingleton<BocciaCoaching.Services.Push.PushNotificationInterceptor>();
+builder.Services.AddHostedService<BocciaCoaching.Services.Push.PushDispatcher>();
+builder.Services.AddScoped<BocciaCoaching.Services.Push.IPushTokenService, BocciaCoaching.Services.Push.PushTokenService>();
+
+builder.Services.AddDbContext<ApplicationDbContext>((sp, options) =>
+    options.UseMySql(connectionString, mySqlServerVersion)
+        .AddInterceptors(sp.GetRequiredService<BocciaCoaching.Services.Push.PushNotificationInterceptor>()));
 
 // Configurar EmailSettings
 builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("EmailSettings"));
