@@ -19,6 +19,15 @@ namespace BocciaCoaching.Services
         {
             if (string.IsNullOrWhiteSpace(requestTeamDto.NameTeam))
                 return ResponseContract<Guid>.Invalid("El nombre del equipo es obligatorio.");
+            requestTeamDto.NameTeam = requestTeamDto.NameTeam.Trim();
+            if (requestTeamDto.NameTeam.Length is < 3 or > 100)
+                return ResponseContract<Guid>.Invalid("El nombre del equipo debe tener entre 3 y 100 caracteres.");
+            if (requestTeamDto.Description is { Length: > 500 })
+                return ResponseContract<Guid>.Invalid("La descripción no puede superar 500 caracteres.");
+
+            var (image, imageError) = NormalizeImage(requestTeamDto.Image);
+            if (imageError != null) return ResponseContract<Guid>.Invalid(imageError);
+            requestTeamDto.Image = image;
 
             if (!await teamRepository.UserExistsAsync(requestTeamDto.CoachId, cancellationToken))
                 return ResponseContract<Guid>.NotFound("El entrenador indicado no existe.");
@@ -67,8 +76,15 @@ namespace BocciaCoaching.Services
 
         public async Task<ResponseContract<bool>> UpdateTeamAsync(RequestUpdateTeamDto requestUpdateTeamDto, CancellationToken cancellationToken = default)
         {
-            if (!string.IsNullOrWhiteSpace(requestUpdateTeamDto.Image) && !IsBase64(requestUpdateTeamDto.Image))
-                return ResponseContract<bool>.Invalid("El formato de imagen no es válido.");
+            var (image, imageError) = NormalizeImage(requestUpdateTeamDto.Image);
+            if (imageError != null) return ResponseContract<bool>.Invalid(imageError);
+            requestUpdateTeamDto.Image = image;
+
+            if (requestUpdateTeamDto.NameTeam != null &&
+                requestUpdateTeamDto.NameTeam.Trim().Length is < 3 or > 100)
+                return ResponseContract<bool>.Invalid("El nombre del equipo debe tener entre 3 y 100 caracteres.");
+            if (requestUpdateTeamDto.Description is { Length: > 500 })
+                return ResponseContract<bool>.Invalid("La descripción no puede superar 500 caracteres.");
 
             if (NormalizeLocation(requestUpdateTeamDto) is { } geoError)
                 return ResponseContract<bool>.Invalid(geoError);
@@ -104,6 +120,40 @@ namespace BocciaCoaching.Services
         /// <summary>
         /// ES: Valida base64 sin asignar un buffer del tamaño de la cadena (las imágenes pueden pesar MB).
         /// </summary>
-        private static bool IsBase64(string value) => Base64.IsValid(value);
+        /// <summary>ES: Tamaño máximo de la foto del equipo (igual que la foto de perfil).</summary>
+        private const int MaxImageBytes = 2 * 1024 * 1024;
+
+        /// <summary>
+        /// ES: Foto del equipo como la de perfil: acepta data URL o base64 de PNG/JPG/WebP (se
+        /// comprueba la firma real) de hasta 2 MB y la guarda como base64 sin prefijo. Las URL
+        /// http(s) de versiones anteriores se conservan tal cual.
+        /// </summary>
+        private static (string? Image, string? Error) NormalizeImage(string? image)
+        {
+            if (string.IsNullOrWhiteSpace(image)) return (null, null);
+            var raw = image.Trim();
+            if (raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                return (raw.Length <= 1000 ? raw : null, raw.Length <= 1000 ? null : "La URL de la imagen es demasiado larga.");
+
+            var comma = raw.IndexOf(',');
+            if (raw.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && comma > 0)
+                raw = raw[(comma + 1)..];
+
+            byte[] bytes;
+            try
+            {
+                bytes = Convert.FromBase64String(raw);
+            }
+            catch (FormatException)
+            {
+                return (null, "La imagen no tiene un formato válido.");
+            }
+            if (bytes.Length == 0) return (null, "La imagen está vacía.");
+            if (bytes.Length > MaxImageBytes) return (null, "La imagen supera el máximo de 2 MB.");
+            if (BocciaCoaching.Services.BackOffice.TicketAttachmentParser.Sniff(bytes) is null)
+                return (null, "La foto debe ser PNG, JPG o WebP.");
+            return (Convert.ToBase64String(bytes), null);
+        }
     }
 }

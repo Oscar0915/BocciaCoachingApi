@@ -152,8 +152,17 @@ namespace BocciaCoaching.Repositories.Teams
             if (team is null)
                 return false;
 
-            if (!string.IsNullOrWhiteSpace(dto.Image))
+            if (dto.RemoveImage == true)
+                team.Image = null;
+            else if (!string.IsNullOrWhiteSpace(dto.Image))
                 team.Image = dto.Image;
+
+            if (!string.IsNullOrWhiteSpace(dto.NameTeam))
+                team.NameTeam = dto.NameTeam.Trim();
+            if (dto.Description != null)
+                team.Description = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description.Trim();
+            if (dto.Pairs.HasValue) team.Pairs = dto.Pairs;
+            if (dto.Teams.HasValue) team.Teams = dto.Teams;
 
             team.Bc1 = dto.Bc1;
             team.Bc2 = dto.Bc2;
