@@ -100,6 +100,16 @@ namespace BocciaCoaching.Models.DTO.Achievements
         public List<AchievementDto> Items { get; set; } = new();
     }
 
+    /// <summary>ES: Medallero resumido de un atleta (miniaturas de perfil).</summary>
+    public class MedalTallyDto
+    {
+        public Guid AthleteId { get; set; }
+        public int Gold { get; set; }
+        public int Silver { get; set; }
+        public int Bronze { get; set; }
+        public int Tournaments { get; set; }
+    }
+
     /// <summary>ES: Entrenador que el atleta puede asociar a un logro.</summary>
     public class AchievementCoachDto
     {
@@ -118,6 +128,7 @@ namespace BocciaCoaching.Services.Achievements
         Task<ResponseContract<AchievementDto>> SaveAsync(Guid athleteId, Guid? id, AchievementDto dto, CancellationToken ct = default);
         Task<ResponseContract<bool>> DeleteAsync(Guid athleteId, Guid id, CancellationToken ct = default);
         Task<ResponseContract<List<AchievementCoachDto>>> CoachesAsync(Guid athleteId, CancellationToken ct = default);
+        Task<ResponseContract<List<MedalTallyDto>>> MedalsAsync(Guid requesterId, IReadOnlyCollection<Guid> athleteIds, bool isAdmin, CancellationToken ct = default);
     }
 
     public sealed class AchievementService(ApplicationDbContext context, INotifier notifier) : IAchievementService
@@ -299,6 +310,52 @@ namespace BocciaCoaching.Services.Achievements
                 .ToList();
 
             return ResponseContract<List<AchievementCoachDto>>.Ok(list);
+        }
+
+        /// <summary>
+        /// Medallas de varios atletas a la vez. Solo devuelve los que el usuario
+        /// puede ver: el mismo, o atletas de equipos donde es entrenador o miembro.
+        /// </summary>
+        public async Task<ResponseContract<List<MedalTallyDto>>> MedalsAsync(
+            Guid requesterId, IReadOnlyCollection<Guid> athleteIds, bool isAdmin, CancellationToken ct = default)
+        {
+            var ids = athleteIds.Where(i => i != Guid.Empty).Distinct().Take(500).ToList();
+            if (ids.Count == 0) return ResponseContract<List<MedalTallyDto>>.Ok(new List<MedalTallyDto>());
+
+            var allowed = ids;
+            if (!isAdmin)
+            {
+                var teamIds = await context.Teams.AsNoTracking()
+                    .Where(t => t.CoachId == requesterId)
+                    .Select(t => t.TeamId)
+                    .Union(context.TeamsUsers.AsNoTracking()
+                        .Where(tu => tu.UserId == requesterId)
+                        .Select(tu => tu.TeamId))
+                    .ToListAsync(ct);
+
+                var inTeams = await context.TeamsUsers.AsNoTracking()
+                    .Where(tu => teamIds.Contains(tu.TeamId) && ids.Contains(tu.UserId))
+                    .Select(tu => tu.UserId)
+                    .Distinct()
+                    .ToListAsync(ct);
+
+                allowed = ids.Where(i => i == requesterId || inTeams.Contains(i)).ToList();
+            }
+
+            var rows = await context.AthleteAchievements.AsNoTracking()
+                .Where(a => allowed.Contains(a.AthleteId))
+                .GroupBy(a => a.AthleteId)
+                .Select(g => new MedalTallyDto
+                {
+                    AthleteId = g.Key,
+                    Gold = g.Count(a => a.Medal == "oro"),
+                    Silver = g.Count(a => a.Medal == "plata"),
+                    Bronze = g.Count(a => a.Medal == "bronce"),
+                    Tournaments = g.Count(),
+                })
+                .ToListAsync(ct);
+
+            return ResponseContract<List<MedalTallyDto>>.Ok(rows);
         }
 
         private async Task<bool> CoachesAthleteAsync(Guid coachId, Guid athleteId, CancellationToken ct)

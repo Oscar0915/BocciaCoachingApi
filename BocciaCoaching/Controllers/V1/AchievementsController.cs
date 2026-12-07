@@ -37,6 +37,26 @@ namespace BocciaCoaching.Controllers.V1
             => FromResult(await service.DeleteAsync(User.GetUserId(), id, ct));
     }
 
+    /// <summary>ES: Medallero resumido de varios atletas (miniaturas de perfil).</summary>
+    [Route("api/v1/achievements")]
+    [Tags("Logros del atleta")]
+    [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin + "," + AuthRoles.Athlete)]
+    public sealed class AchievementMedalsController(IAchievementService service) : ApiControllerBase
+    {
+        /// <summary>`GET medals?athleteIds=id1,id2`: oros, platas, bronces y torneos por atleta.</summary>
+        [HttpGet("medals")]
+        public async Task<ActionResult<ResponseContract<List<MedalTallyDto>>>> Medals(
+            [FromQuery] string? athleteIds, CancellationToken ct)
+        {
+            var ids = (athleteIds ?? string.Empty)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(s => Guid.TryParse(s, out var g) ? g : Guid.Empty)
+                .Where(g => g != Guid.Empty)
+                .ToList();
+            return FromResult(await service.MedalsAsync(User.GetUserId(), ids, User.IsInRole(AuthRoles.Admin), ct));
+        }
+    }
+
     /// <summary>ES: Logros de un atleta, para sus entrenadores (solo lectura).</summary>
     [Route("api/v1/athletes/{athleteId:guid}/achievements")]
     [Tags("Logros del atleta")]
