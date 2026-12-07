@@ -22,11 +22,22 @@ namespace BocciaCoaching.Services.Features
 
         private readonly HashSet<string> _enabled;
 
-        private PlanFeatures(bool isConfigured, IEnumerable<string> enabled)
+        private PlanFeatures(bool isConfigured, IEnumerable<string> enabled, int catalogRevision = FeatureCatalog.Revision)
         {
             IsConfigured = isConfigured;
+            CatalogRevision = catalogRevision;
             _enabled = new HashSet<string>(enabled, StringComparer.OrdinalIgnoreCase);
         }
+
+        /// <summary>ES: Revisión del catálogo con la que se guardó el plan (1 si no la tiene).</summary>
+        public int CatalogRevision { get; }
+
+        /// <summary>
+        /// ES: Funcionalidad agregada después de la última vez que se guardó el plan: aún no se ha
+        /// decidido si va en él, así que se deja habilitada.
+        /// </summary>
+        public bool IsPending(string key)
+            => IsConfigured && FeatureCatalog.Find(key) is { IsCore: false } f && f.Since > CatalogRevision;
 
         /// <summary>ES: false = plan sin matriz de funcionalidades (todas habilitadas).</summary>
         public bool IsConfigured { get; }
@@ -38,6 +49,7 @@ namespace BocciaCoaching.Services.Features
             var feature = FeatureCatalog.Find(key);
             if (feature is null) return false;
             if (feature.IsCore || !IsConfigured) return true;
+            if (feature.Since > CatalogRevision) return true; // nueva, aún sin decidir en este plan
             return _enabled.Contains(feature.Key);
         }
 
@@ -49,7 +61,7 @@ namespace BocciaCoaching.Services.Features
             {
                 var doc = JsonSerializer.Deserialize<Document>(json, JsonOptions);
                 if (doc?.Features is null) return Unconfigured;
-                return new PlanFeatures(true, doc.Features.Where(FeatureCatalog.Exists));
+                return new PlanFeatures(true, doc.Features.Where(FeatureCatalog.Exists), doc.CatalogRevision ?? 1);
             }
             catch (JsonException)
             {
@@ -103,7 +115,9 @@ namespace BocciaCoaching.Services.Features
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(k => k, StringComparer.Ordinal)
                 .ToList();
-            return JsonSerializer.Serialize(new Document { Version = CurrentVersion, Features = normalized }, JsonOptions);
+            return JsonSerializer.Serialize(
+                new Document { Version = CurrentVersion, CatalogRevision = FeatureCatalog.Revision, Features = normalized },
+                JsonOptions);
         }
 
         private static readonly PlanFeatures Unconfigured = new(false, []);
@@ -112,6 +126,10 @@ namespace BocciaCoaching.Services.Features
         {
             [JsonPropertyName("version")]
             public int Version { get; set; } = CurrentVersion;
+
+            /// <summary>ES: Revisión del catálogo al guardar; las funcionalidades más nuevas quedan "pendientes".</summary>
+            [JsonPropertyName("catalogRevision")]
+            public int? CatalogRevision { get; set; }
 
             [JsonPropertyName("features")]
             public List<string>? Features { get; set; }

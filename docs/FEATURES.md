@@ -21,6 +21,10 @@ Cada plan de suscripción decide qué funcionalidades de la app quedan habilitad
 | Entrenador | `coach.planning.macrocycles` | Macrociclos | |
 | Entrenador | `coach.planning.macrocycles.export` | Exportar macrociclo a Excel | |
 | Entrenador | `coach.planning.training` | Entrenamiento | |
+| Entrenador | `coach.planning.agenda` | Mi calendario (agenda) | |
+| Entrenador | `coach.planning.training.rules` | Reglas de entrenamiento del equipo | |
+| Entrenador | `coach.planning.theory` | Entrenamiento teórico | |
+| Entrenador | `coach.evaluations.saremas.design` | Diseño de pruebas SAREMAS+ | |
 | Deportista | `athlete.dashboard` | Inicio | ✔ |
 | Deportista | `athlete.wellness.daily` | Cuestionario diario de bienestar | ✔ |
 | Deportista | `athlete.calendar` | Mi calendario | |
@@ -28,10 +32,21 @@ Cada plan de suscripción decide qué funcionalidades de la app quedan habilitad
 | Deportista | `athlete.wellness.history` | Mi bienestar | |
 | Deportista | `athlete.body_map` | Mapa corporal | |
 
-Para agregar una funcionalidad nueva, se añade en `FeatureCatalog.cs` y la app usa la misma clave.
+Para agregar una funcionalidad nueva:
 
-- En los planes ya configurados queda **bloqueada** hasta que un administrador la marque.
+1. Súbele 1 a `FeatureCatalog.Revision` y añádela en `FeatureCatalog.cs` con `Since: <esa revisión>`.
+2. En la app, agrega la misma clave en `lib/core/features/feature_keys.dart` y protégela
+   (`FeatureGuard` en la ruta, `FeatureGate.check/run` en botones o `FeatureLocked` en tarjetas).
+
+Qué pasa con los planes:
+- Aparece sola en el back office, en cada plan, marcada como **Nueva**, con el aviso
+  "N funcionalidades nuevas sin revisar".
+- Mientras el administrador no guarde ese plan queda **habilitada** (no se le quita nada a nadie).
+  Al guardarlo se aplica lo que haya marcado; el plan guarda `catalogRevision`.
 - En los planes sin configurar queda habilitada.
+
+En la app una funcionalidad bloqueada solo muestra el candado y el aviso "bloqueada en tu plan";
+no ofrece solicitar cambio de plan.
 
 ## 2. Cómo se guarda en el plan
 

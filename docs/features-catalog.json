@@ -49,6 +49,13 @@
               "name": "Evaluación SAREMAS+",
               "description": "Protocolo SAREMAS+ de 28 lanzamientos en 4 diagonales.",
               "isCore": false
+            },
+            {
+              "key": "coach.evaluations.saremas.design",
+              "name": "Diseño de pruebas SAREMAS+",
+              "description": "Pruebas SAREMAS+ propias: componentes, orden, diagonal y descripción de los niveles.",
+              "isCore": false,
+              "since": 2
             }
           ]
         },
@@ -95,6 +102,27 @@
               "name": "Entrenamiento",
               "description": "Sesiones de entrenamiento por microciclo.",
               "isCore": false
+            },
+            {
+              "key": "coach.planning.agenda",
+              "name": "Mi calendario",
+              "description": "Agenda del entrenador: sus actividades y las sesiones programadas a los atletas.",
+              "isCore": false,
+              "since": 2
+            },
+            {
+              "key": "coach.planning.training.rules",
+              "name": "Reglas de entrenamiento del equipo",
+              "description": "Ubicación al iniciar, tiempos mínimos por bloque y fotos de evidencia.",
+              "isCore": false,
+              "since": 2
+            },
+            {
+              "key": "coach.planning.theory",
+              "name": "Entrenamiento teórico",
+              "description": "Cuestionarios del reglamento World Boccia y bloques teóricos en las sesiones.",
+              "isCore": false,
+              "since": 2
             }
           ]
         }
@@ -219,5 +247,6 @@
         "coach.wellness.team"
       ]
     }
-  }
+  },
+  "catalogRevision": 2
 }

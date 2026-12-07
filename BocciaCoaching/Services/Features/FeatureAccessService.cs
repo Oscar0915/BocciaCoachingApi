@@ -49,6 +49,7 @@ namespace BocciaCoaching.Services.Features
                         Name = f.Name,
                         Description = f.Description,
                         IsCore = f.IsCore,
+                        Since = f.Since,
                         Enabled = enabled,
                     };
                     if (!enabled)
@@ -101,6 +102,7 @@ namespace BocciaCoaching.Services.Features
             Name = f.Name,
             Description = f.Description,
             IsCore = f.IsCore,
+            Since = f.Since,
         };
 
         private static FeaturePlanDto ToPlanDto(SubscriptionType p) => new()

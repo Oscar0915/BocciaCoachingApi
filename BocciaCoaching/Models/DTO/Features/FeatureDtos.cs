@@ -9,6 +9,9 @@ namespace BocciaCoaching.Models.DTO.Features
         public string Name { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public bool IsCore { get; set; }
+
+        /// <summary>ES: Revisión del catálogo en que se agregó (el back office marca como "Nueva" las posteriores al plan).</summary>
+        public int Since { get; set; } = 1;
     }
 
     /// <summary>ES: Plan resumido, para invitar a cambiar de plan.</summary>

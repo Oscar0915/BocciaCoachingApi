@@ -9,22 +9,32 @@ namespace BocciaCoaching.Services.Features
     /// <param name="Role">Rol que usa la funcionalidad (Coach o Athlete).</param>
     /// <param name="Group">Agrupación para mostrarla (Principal, Evaluaciones, Análisis, Planificación).</param>
     /// <param name="IsCore">Siempre habilitada: no se puede quitar desde un plan.</param>
+    /// <param name="Since">Revisión del catálogo en que se agregó (ver <see cref="FeatureCatalog.Revision"/>).</param>
     public sealed record FeatureDefinition(
         string Key,
         string Role,
         string Group,
         string Name,
         string Description,
-        bool IsCore = false);
+        bool IsCore = false,
+        int Since = 1);
 
     /// <summary>
     /// ES: Catálogo de funcionalidades por rol. Es la única fuente de verdad: la API lo expone en
     /// <c>GET /api/v1/features/catalog</c>, el back office lo usa para armar los planes y la app
-    /// para mostrar los candados. Para agregar una funcionalidad nueva basta con añadirla aquí
-    /// (queda deshabilitada en los planes ya configurados hasta que el admin la marque).
+    /// para mostrar los candados.
+    /// <para>
+    /// Para agregar una funcionalidad nueva: súbele 1 a <see cref="Revision"/> y añádela aquí con
+    /// <c>Since: Revision</c>. Aparece sola en los planes del back office marcada como "Nueva" y,
+    /// mientras el administrador no guarde ese plan, queda habilitada (no se le quita nada a nadie).
+    /// Al guardar el plan se aplica lo que haya marcado.
+    /// </para>
     /// </summary>
     public static class FeatureCatalog
     {
+        /// <summary>ES: Revisión del catálogo. Súbela cada vez que agregues funcionalidades.</summary>
+        public const int Revision = 2;
+
         public const string GroupMain = "Principal";
         public const string GroupEvaluations = "Evaluaciones";
         public const string GroupAnalysis = "Análisis";
@@ -44,7 +54,7 @@ namespace BocciaCoaching.Services.Features
             new("coach.evaluations.direction", AuthRoles.Coach, GroupEvaluations, "Evaluación de dirección",
                 "Prueba de control de dirección."),
             new("coach.evaluations.saremas", AuthRoles.Coach, GroupEvaluations, "Evaluación SAREMAS+",
-                "Protocolo SAREMAS+ de 28 lanzamientos en 4 diagonales."),
+                "Protocolo SAREMAS+ (28 lanzamientos estándar o pruebas diseñadas), calificado con animaciones por nivel."),
             new("coach.statistics", AuthRoles.Coach, GroupAnalysis, "Estadísticas",
                 "Estadísticas y comparativos del equipo y de cada atleta."),
             new("coach.body_map", AuthRoles.Coach, GroupAnalysis, "Mapa corporal",
@@ -57,6 +67,16 @@ namespace BocciaCoaching.Services.Features
                 "Descargar el macrociclo en formato Excel."),
             new("coach.planning.training", AuthRoles.Coach, GroupPlanning, "Entrenamiento",
                 "Sesiones de entrenamiento por microciclo."),
+
+            // Revisión 2 (diciembre 2026)
+            new("coach.planning.agenda", AuthRoles.Coach, GroupPlanning, "Mi calendario",
+                "Agenda del entrenador: sus actividades y las sesiones programadas a los atletas.", Since: 2),
+            new("coach.planning.training.rules", AuthRoles.Coach, GroupPlanning, "Reglas de entrenamiento del equipo",
+                "Ubicación al iniciar, tiempos mínimos por bloque y fotos de evidencia.", Since: 2),
+            new("coach.planning.theory", AuthRoles.Coach, GroupPlanning, "Entrenamiento teórico",
+                "Cuestionarios del reglamento World Boccia y bloques teóricos en las sesiones.", Since: 2),
+            new("coach.evaluations.saremas.design", AuthRoles.Coach, GroupEvaluations, "Diseño de pruebas SAREMAS+",
+                "Pruebas SAREMAS+ propias: componentes, orden, diagonal y descripción de los niveles.", Since: 2),
 
             // ── Deportista ─────────────────────────────────────────────
             new("athlete.dashboard", AuthRoles.Athlete, GroupMain, "Inicio",
