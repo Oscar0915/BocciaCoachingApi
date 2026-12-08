@@ -519,8 +519,26 @@ namespace BocciaCoaching.Repositories
                 if (!string.IsNullOrWhiteSpace(updateUserInfoDto.Image))
                     user.Image = updateUserInfoDto.Image;
                 
-                if (!string.IsNullOrWhiteSpace(updateUserInfoDto.Category))
-                    user.Category = updateUserInfoDto.Category;
+                // Categoría: el atleta tiene una (BC1…BC4); el entrenador puede entrenar varias
+                // ("BC1,BC3"). Vacío la quita; null no la cambia.
+                if (updateUserInfoDto.Category != null)
+                {
+                    var tokens = updateUserInfoDto.Category
+                        .Split(new[] { ',', ';', ' ', '/', '·' }, StringSplitOptions.RemoveEmptyEntries)
+                        .Select(t => t.Trim().ToUpperInvariant())
+                        .Distinct()
+                        .ToList();
+                    string[] known = ["BC1", "BC2", "BC3", "BC4"];
+                    var isCoach = await context.UserRoles.AnyAsync(
+                        ur => ur.UserId == user.UserId && ur.RolId == RoleIds.Coach);
+                    if (tokens.Count > 1 && !isCoach)
+                        return ResponseContract<bool>.Fail("Un atleta compite en una sola categoría.");
+                    if (isCoach && tokens.Any(t => !known.Contains(t)))
+                        return ResponseContract<bool>.Fail("Las categorías deben ser BC1, BC2, BC3 o BC4.");
+                    user.Category = tokens.Count == 0
+                        ? null
+                        : string.Join(",", tokens.OrderBy(t => Array.IndexOf(known, t) is var i && i >= 0 ? i : 99));
+                }
                 
                 // ── Datos personales y deportivos ──
                 var today = DateTime.Today;
