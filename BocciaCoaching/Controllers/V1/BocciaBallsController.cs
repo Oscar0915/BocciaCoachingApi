@@ -51,4 +51,15 @@ namespace BocciaCoaching.Controllers.V1
         public async Task<ActionResult<ResponseContract<BocciaBallDto>>> DeletePoint(Guid pointId, CancellationToken ct)
             => FromResult(await service.DeletePointAsync(User.GetUserId(), pointId, ct));
     }
+
+    /// <summary>ES: Calibración de boccias de un atleta, vista por su entrenador (solo lectura).</summary>
+    [Route("api/v1/coach/athletes/{athleteId:guid}/boccia-balls")]
+    [Tags("Calibración de boccias (BC3)")]
+    [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]
+    public sealed class CoachBocciaBallsController(IBocciaBallService service) : ApiControllerBase
+    {
+        [HttpGet]
+        public async Task<ActionResult<ResponseContract<List<BocciaBallDto>>>> List(Guid athleteId, CancellationToken ct)
+            => FromResult(await service.ListForCoachAsync(User.GetUserId(), athleteId, ct));
+    }
 }

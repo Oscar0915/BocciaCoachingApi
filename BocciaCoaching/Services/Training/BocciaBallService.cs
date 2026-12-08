@@ -21,10 +21,10 @@ namespace BocciaCoaching.Services.Training
         public double? Intercept { get; set; }
         /// <summary>ES: Qué tan bien explica la recta las mediciones (0-1; null con menos de 3 puntos).</summary>
         public double? R2 { get; set; }
-        public double? MinDistanceM { get; set; }
-        public double? MaxDistanceM { get; set; }
+        public double? MinDistanceCm { get; set; }
+        public double? MaxDistanceCm { get; set; }
 
-        /// <summary>ES: Altura estimada para cada distancia objetivo (1,5 a 10 m, cada 0,5 m).</summary>
+        /// <summary>ES: Altura estimada para cada distancia objetivo (150 a 1000 cm, cada 50 cm).</summary>
         public List<BallEstimateDto> Estimates { get; set; } = new();
     }
 
@@ -32,13 +32,15 @@ namespace BocciaCoaching.Services.Training
     {
         public Guid BocciaBallCalibrationId { get; set; }
         public double RampHeightCm { get; set; }
-        public double DistanceM { get; set; }
+        /// <summary>ES: Distancia recorrida en la cancha (cm).</summary>
+        public double DistanceCm { get; set; }
         public DateTime MeasuredAt { get; set; }
     }
 
     public sealed class BallEstimateDto
     {
-        public double DistanceM { get; set; }
+        /// <summary>ES: Distancia objetivo en la cancha (cm).</summary>
+        public double DistanceCm { get; set; }
         public double HeightCm { get; set; }
         /// <summary>ES: La distancia está fuera del rango medido: estimación extrapolada, verificar en pista.</summary>
         public bool Extrapolated { get; set; }
@@ -54,7 +56,8 @@ namespace BocciaCoaching.Services.Training
     public sealed class AddBallPointDto
     {
         public double RampHeightCm { get; set; }
-        public double DistanceM { get; set; }
+        /// <summary>ES: Distancia recorrida en la cancha (cm).</summary>
+        public double DistanceCm { get; set; }
     }
 
     public sealed class SetBallSelectedDto
@@ -72,6 +75,9 @@ namespace BocciaCoaching.Services.Training
         Task<ResponseContract<BocciaBallDto>> SetSelectedAsync(Guid athleteId, Guid ballId, bool selected, CancellationToken ct = default);
         Task<ResponseContract<BocciaBallDto>> AddPointAsync(Guid athleteId, Guid ballId, AddBallPointDto dto, CancellationToken ct = default);
         Task<ResponseContract<BocciaBallDto>> DeletePointAsync(Guid athleteId, Guid pointId, CancellationToken ct = default);
+
+        /// <summary>ES: Calibración de un atleta vista por su entrenador (solo lectura).</summary>
+        Task<ResponseContract<List<BocciaBallDto>>> ListForCoachAsync(Guid coachId, Guid athleteId, CancellationToken ct = default);
     }
 
     /// <summary>
@@ -79,7 +85,7 @@ namespace BocciaCoaching.Services.Training
     /// la velocidad de salida depende de la altura (v² ∝ h) y el recorrido en la cancha es
     /// proporcional a v², así que la distancia crece casi lineal con la altura. Por eso cada bola
     /// se modela con una recta distancia = a·altura + b ajustada a sus mediciones, y con ella se
-    /// estima a qué altura soltarla para que llegue a 1,5 m, 2 m... hasta 10 m.
+    /// estima a qué altura soltarla para que llegue a 150 cm, 200 cm... hasta 1.000 cm.
     ///
     /// Las escrituras usan INSERT puros y ExecuteUpdate/ExecuteDelete: ninguna depende del conteo
     /// de filas afectadas, que en algunos MySQL/MariaDB dispara DbUpdateConcurrencyException (409).
@@ -88,9 +94,9 @@ namespace BocciaCoaching.Services.Training
     {
         public const int MaxSelectedPerColor = 6;
 
-        /// <summary>ES: Distancias objetivo del documento: 1,5 a 10 m cada 0,5 m.</summary>
+        /// <summary>ES: Distancias objetivo del documento: 150 a 1000 cm cada 50 cm.</summary>
         public static readonly double[] TargetDistances =
-            Enumerable.Range(3, 18).Select(i => i * 0.5).ToArray(); // 1.5, 2.0, ..., 10.0
+            Enumerable.Range(3, 18).Select(i => i * 50.0).ToArray(); // 150, 200, ..., 1000
 
         private static string? NormalizeColor(string? color) => (color ?? "").Trim().ToLowerInvariant() switch
         {
@@ -103,6 +109,22 @@ namespace BocciaCoaching.Services.Training
             await context.BocciaBalls.AsNoTracking()
                 .Include(b => b.Calibrations)
                 .FirstOrDefaultAsync(b => b.BocciaBallId == ballId && b.AthleteId == athleteId, ct);
+
+        public async Task<ResponseContract<List<BocciaBallDto>>> ListForCoachAsync(
+            Guid coachId, Guid athleteId, CancellationToken ct = default)
+        {
+            // Es su atleta si le creó un macrociclo o si comparten un equipo que él entrena.
+            var allowed = await context.Macrocycles.AsNoTracking()
+                              .AnyAsync(m => m.CoachId == coachId && m.AthleteId == athleteId, ct) ||
+                          await context.TeamsUsers.AsNoTracking()
+                              .AnyAsync(tu => tu.UserId == athleteId && tu.Status &&
+                                              context.Teams.Any(t => t.TeamId == tu.TeamId &&
+                                                  (t.CoachId == coachId ||
+                                                   context.TeamsUsers.Any(c => c.TeamId == t.TeamId && c.UserId == coachId && c.Status))), ct);
+            if (!allowed)
+                return ResponseContract<List<BocciaBallDto>>.NotFound("El atleta no existe o no es de tus equipos.");
+            return await ListAsync(athleteId, ct);
+        }
 
         public async Task<ResponseContract<List<BocciaBallDto>>> ListAsync(Guid athleteId, CancellationToken ct = default)
         {
@@ -187,8 +209,8 @@ namespace BocciaCoaching.Services.Training
         {
             if (dto.RampHeightCm is <= 0 or > 300)
                 return ResponseContract<BocciaBallDto>.Invalid("La altura en la rampa debe estar entre 0 y 300 cm.");
-            if (dto.DistanceM is <= 0 or > 12.5)
-                return ResponseContract<BocciaBallDto>.Invalid("La distancia debe estar entre 0 y 12,5 m (el largo de la cancha).");
+            if (dto.DistanceCm is <= 0 or > 1250)
+                return ResponseContract<BocciaBallDto>.Invalid("La distancia debe estar entre 0 y 1.250 cm (el largo de la cancha).");
             var owns = await context.BocciaBalls.AsNoTracking()
                 .AnyAsync(b => b.BocciaBallId == ballId && b.AthleteId == athleteId, ct);
             if (!owns) return ResponseContract<BocciaBallDto>.NotFound("La bola no existe.");
@@ -199,7 +221,7 @@ namespace BocciaCoaching.Services.Training
                 BocciaBallCalibrationId = Guid.NewGuid(),
                 BocciaBallId = ballId,
                 RampHeightCm = Math.Round(dto.RampHeightCm, 1),
-                DistanceM = Math.Round(dto.DistanceM, 2),
+                DistanceCm = Math.Round(dto.DistanceCm, 1),
             });
             await context.SaveChangesAsync(ct);
             return ResponseContract<BocciaBallDto>.Ok(Map((await FindAsync(athleteId, ballId, ct))!), "Medición guardada");
@@ -235,7 +257,7 @@ namespace BocciaCoaching.Services.Training
                 {
                     BocciaBallCalibrationId = p.BocciaBallCalibrationId,
                     RampHeightCm = p.RampHeightCm,
-                    DistanceM = p.DistanceM,
+                    DistanceCm = p.DistanceCm,
                     MeasuredAt = p.MeasuredAt,
                 }).ToList(),
             };
@@ -245,26 +267,26 @@ namespace BocciaCoaching.Services.Training
             if (points.Count == 1)
             {
                 // Un solo punto: recta por el origen (sin altura no hay recorrido).
-                a = points[0].DistanceM / points[0].RampHeightCm;
+                a = points[0].DistanceCm / points[0].RampHeightCm;
                 bIntercept = 0;
             }
             else
             {
                 var mh = points.Average(p => p.RampHeightCm);
-                var md = points.Average(p => p.DistanceM);
+                var md = points.Average(p => p.DistanceCm);
                 var sxx = points.Sum(p => (p.RampHeightCm - mh) * (p.RampHeightCm - mh));
-                var sxy = points.Sum(p => (p.RampHeightCm - mh) * (p.DistanceM - md));
+                var sxy = points.Sum(p => (p.RampHeightCm - mh) * (p.DistanceCm - md));
                 a = sxx > 0 ? sxy / sxx : 0;
                 bIntercept = md - a * mh;
                 // Pendiente nula o negativa (mediciones contradictorias): recta por el origen con el promedio.
                 if (a <= 0)
                 {
-                    a = points.Sum(p => p.RampHeightCm * p.DistanceM) / points.Sum(p => p.RampHeightCm * p.RampHeightCm);
+                    a = points.Sum(p => p.RampHeightCm * p.DistanceCm) / points.Sum(p => p.RampHeightCm * p.RampHeightCm);
                     bIntercept = 0;
                 }
                 if (points.Count >= 3 && sxx > 0)
                 {
-                    var syy = points.Sum(p => (p.DistanceM - md) * (p.DistanceM - md));
+                    var syy = points.Sum(p => (p.DistanceCm - md) * (p.DistanceCm - md));
                     dto.R2 = syy <= 0 ? 1 : Math.Round(Math.Clamp(sxy * sxy / (sxx * syy), 0, 1), 2);
                 }
             }
@@ -272,17 +294,17 @@ namespace BocciaCoaching.Services.Training
 
             dto.Slope = Math.Round(a, 4);
             dto.Intercept = Math.Round(bIntercept, 3);
-            dto.MinDistanceM = points.Min(p => p.DistanceM);
-            dto.MaxDistanceM = points.Max(p => p.DistanceM);
+            dto.MinDistanceCm = points.Min(p => p.DistanceCm);
+            dto.MaxDistanceCm = points.Max(p => p.DistanceCm);
             foreach (var target in TargetDistances)
             {
                 var h = (target - bIntercept) / a;
                 if (h <= 0) continue;
                 dto.Estimates.Add(new BallEstimateDto
                 {
-                    DistanceM = target,
+                    DistanceCm = target,
                     HeightCm = Math.Round(h, 1),
-                    Extrapolated = target < dto.MinDistanceM - 0.25 || target > dto.MaxDistanceM + 0.25,
+                    Extrapolated = target < dto.MinDistanceCm - 25 || target > dto.MaxDistanceCm + 25,
                 });
             }
             return dto;

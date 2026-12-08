@@ -35,7 +35,7 @@ namespace BocciaCoaching.Models.Entities
         public ICollection<BocciaBallCalibration> Calibrations { get; set; } = new List<BocciaBallCalibration>();
     }
 
-    /// <summary>ES: Una medición de calibración: soltada a [RampHeightCm] llegó a [DistanceM].</summary>
+    /// <summary>ES: Una medición de calibración: soltada a [RampHeightCm] llegó a [DistanceCm].</summary>
     [Table("BocciaBallCalibration")]
     public class BocciaBallCalibration
     {
@@ -50,8 +50,8 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Altura de la rampa donde se suelta la bola (cm, medida vertical).</summary>
         public double RampHeightCm { get; set; }
 
-        /// <summary>ES: Distancia que recorrió en la cancha desde la salida de la rampa (m).</summary>
-        public double DistanceM { get; set; }
+        /// <summary>ES: Distancia que recorrió en la cancha desde la salida de la rampa (cm).</summary>
+        public double DistanceCm { get; set; }
 
         public DateTime MeasuredAt { get; set; } = DateTime.Now;
     }

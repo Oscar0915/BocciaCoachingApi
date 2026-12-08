@@ -507,12 +507,25 @@ namespace BocciaCoaching.Services.Maintenance
                     `BocciaBallCalibrationId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
                     `BocciaBallId`            char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
                     `RampHeightCm`            double NOT NULL,
-                    `DistanceM`               double NOT NULL,
+                    `DistanceCm`              double NOT NULL,
                     `MeasuredAt`              datetime(6) NOT NULL,
                     PRIMARY KEY (`BocciaBallCalibrationId`),
                     INDEX `IX_BocciaBallCalibration_Ball` (`BocciaBallId`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+            // La distancia pasó de metros a centímetros: renombra la columna y convierte lo guardado.
+            var hadMeters = await context.Database
+                .SqlQueryRaw<int>(
+                    "SELECT COUNT(*) AS `Value` FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'BocciaBallCalibration' AND COLUMN_NAME = 'DistanceM'")
+                .SingleAsync(ct);
+            if (hadMeters > 0)
+            {
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE `BocciaBallCalibration` CHANGE COLUMN `DistanceM` `DistanceCm` double NOT NULL", ct);
+                await context.Database.ExecuteSqlRawAsync(
+                    "UPDATE `BocciaBallCalibration` SET `DistanceCm` = `DistanceCm` * 100 WHERE `DistanceCm` <= 12.5", ct);
+                logger.LogInformation("BocciaBallCalibration: DistanceM (m) → DistanceCm (cm)");
+            }
 
             // Índices para las consultas más frecuentes (agenda, en vivo, racha, evaluaciones).
             // Las claves foráneas ya tienen índice en InnoDB; estos cubren los filtros compuestos.
