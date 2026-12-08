@@ -57,6 +57,22 @@ namespace BocciaCoaching.Models.DTO.User
         public string? EmergencyContactPhone { get; set; }
         /// <summary>ES: derecha | izquierda | ambas.</summary>
         public string? DominantHand { get; set; }
+
+        // Tallas y medidas. Números: null = no cambia, 0 = se borra. Textos: vacío = se borra.
+        /// <summary>ES: Estatura en centímetros.</summary>
+        public double? HeightCm { get; set; }
+        /// <summary>ES: Peso en kilogramos.</summary>
+        public double? WeightKg { get; set; }
+        /// <summary>ES: Talla de camiseta (XS…XXXL o talla infantil).</summary>
+        public string? ShirtSize { get; set; }
+        /// <summary>ES: Talla de chaqueta o sudadera superior.</summary>
+        public string? JacketSize { get; set; }
+        /// <summary>ES: Talla de pantalón o sudadera.</summary>
+        public string? PantsSize { get; set; }
+        /// <summary>ES: Talla de calzado (p. ej. 38, 40.5).</summary>
+        public string? ShoeSize { get; set; }
+        /// <summary>ES: Observaciones de medidas o adaptaciones (silla, prótesis, corte especial).</summary>
+        public string? SizeNotes { get; set; }
         public string? SportAssistant { get; set; }
         public string? Club { get; set; }
 

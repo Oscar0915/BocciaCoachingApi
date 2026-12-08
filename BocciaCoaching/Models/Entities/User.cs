@@ -103,6 +103,34 @@ namespace BocciaCoaching.Models.Entities
         [MaxLength(10)]
         public string? DominantHand { get; set; }
 
+        // ── Tallas y medidas (implementación deportiva) ──
+
+        /// <summary>ES: Estatura en centímetros.</summary>
+        public double? HeightCm { get; set; }
+
+        /// <summary>ES: Peso en kilogramos.</summary>
+        public double? WeightKg { get; set; }
+
+        /// <summary>ES: Talla de camiseta (XS…XXXL o talla infantil).</summary>
+        [MaxLength(10)]
+        public string? ShirtSize { get; set; }
+
+        /// <summary>ES: Talla de chaqueta o sudadera superior.</summary>
+        [MaxLength(10)]
+        public string? JacketSize { get; set; }
+
+        /// <summary>ES: Talla de pantalón o sudadera.</summary>
+        [MaxLength(10)]
+        public string? PantsSize { get; set; }
+
+        /// <summary>ES: Talla de calzado (p. ej. 38, 40.5).</summary>
+        [MaxLength(6)]
+        public string? ShoeSize { get; set; }
+
+        /// <summary>ES: Observaciones de medidas o adaptaciones (silla, prótesis, corte especial).</summary>
+        [MaxLength(300)]
+        public string? SizeNotes { get; set; }
+
         /// <summary>ES: Asistente deportivo o auxiliar de canaleta (BC1 / BC3).</summary>
         [MaxLength(100)]
         public string? SportAssistant { get; set; }

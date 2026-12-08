@@ -133,6 +133,13 @@ namespace BocciaCoaching.Repositories
                     EmergencyContactName = u.EmergencyContactName,
                     EmergencyContactPhone = u.EmergencyContactPhone,
                     DominantHand = u.DominantHand,
+                    HeightCm = u.HeightCm,
+                    WeightKg = u.WeightKg,
+                    ShirtSize = u.ShirtSize,
+                    JacketSize = u.JacketSize,
+                    PantsSize = u.PantsSize,
+                    ShoeSize = u.ShoeSize,
+                    SizeNotes = u.SizeNotes,
                     SportAssistant = u.SportAssistant,
                     Club = u.Club,
                     Status = u.Status,
@@ -224,6 +231,13 @@ namespace BocciaCoaching.Repositories
                 EmergencyContactName = user.EmergencyContactName,
                 EmergencyContactPhone = user.EmergencyContactPhone,
                 DominantHand = user.DominantHand,
+                HeightCm = user.HeightCm,
+                WeightKg = user.WeightKg,
+                ShirtSize = user.ShirtSize,
+                JacketSize = user.JacketSize,
+                PantsSize = user.PantsSize,
+                ShoeSize = user.ShoeSize,
+                SizeNotes = user.SizeNotes,
                 SportAssistant = user.SportAssistant,
                 Club = user.Club,
                 Status = user.Status,
@@ -587,6 +601,26 @@ namespace BocciaCoaching.Repositories
                     user.DominantHand = h;
                 }
                 if (updateUserInfoDto.Phone != null) user.Phone = Text(updateUserInfoDto.Phone, 30);
+
+                // Tallas y medidas.
+                if (updateUserInfoDto.HeightCm is { } height)
+                {
+                    if (height != 0 && (height < 50 || height > 250))
+                        return ResponseContract<bool>.Fail("La estatura debe estar entre 50 y 250 cm.");
+                    user.HeightCm = height == 0 ? null : Math.Round(height, 1);
+                }
+                if (updateUserInfoDto.WeightKg is { } weight)
+                {
+                    if (weight != 0 && (weight < 10 || weight > 250))
+                        return ResponseContract<bool>.Fail("El peso debe estar entre 10 y 250 kg.");
+                    user.WeightKg = weight == 0 ? null : Math.Round(weight, 1);
+                }
+                string? Size(string? value, int max) => Text(value, max)?.ToUpperInvariant().Replace(",", ".");
+                if (updateUserInfoDto.ShirtSize != null) user.ShirtSize = Size(updateUserInfoDto.ShirtSize, 10);
+                if (updateUserInfoDto.JacketSize != null) user.JacketSize = Size(updateUserInfoDto.JacketSize, 10);
+                if (updateUserInfoDto.PantsSize != null) user.PantsSize = Size(updateUserInfoDto.PantsSize, 10);
+                if (updateUserInfoDto.ShoeSize != null) user.ShoeSize = Size(updateUserInfoDto.ShoeSize, 6);
+                if (updateUserInfoDto.SizeNotes != null) user.SizeNotes = Text(updateUserInfoDto.SizeNotes, 300);
                 if (updateUserInfoDto.EmergencyContactName != null)
                     user.EmergencyContactName = Text(updateUserInfoDto.EmergencyContactName, 100);
                 if (updateUserInfoDto.EmergencyContactPhone != null)
