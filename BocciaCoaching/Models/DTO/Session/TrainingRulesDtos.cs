@@ -23,6 +23,16 @@ public sealed class StartTrainingDto
 
     /// <summary>ES: Precisión del GPS en metros.</summary>
     public double? Accuracy { get; set; }
+
+    /// <summary>ES: Fatiga percibida al iniciar (RPE de fatiga 0-10).</summary>
+    public int? FatigueRpe { get; set; }
+}
+
+/// <summary>ES: RPE del atleta al terminar un bloque.</summary>
+public sealed class PartRpeDto
+{
+    /// <summary>ES: 0 (nada) a 10 (máximo).</summary>
+    public int Rpe { get; set; }
 }
 
 /// <summary>ES: Retroalimentación del atleta al terminar la sesión.</summary>
@@ -52,6 +62,8 @@ public sealed class TrainingRulesDto
 
 public sealed class TrainingFeedbackDto
 {
+    /// <summary>ES: Fatiga percibida al iniciar.</summary>
+    public int? StartFatigueRpe { get; set; }
     public int? Rpe { get; set; }
     public int? Satisfaction { get; set; }
     public string? Comment { get; set; }

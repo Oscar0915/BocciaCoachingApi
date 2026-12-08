@@ -16,6 +16,9 @@ namespace BocciaCoaching.Services.Training
         Task<ResponseContract<TrainingFinishResultDto>> FinishAsync(Guid athleteId, Guid sessionId, FinishTrainingDto dto, TimeZoneInfo zone, CancellationToken ct = default);
         Task<ResponseContract<TrainingPlayerDto>> UploadPhotoAsync(Guid athleteId, Guid sessionId, IFormFile file, TimeZoneInfo zone, CancellationToken ct = default);
         Task<ResponseContract<TrainingPlayerDto>> DeletePhotoAsync(Guid athleteId, Guid sessionId, int slot, TimeZoneInfo zone, CancellationToken ct = default);
+        Task<ResponseContract<TrainingPlayerDto>> SetPartRpeAsync(Guid athleteId, Guid partId, PartRpeDto dto, TimeZoneInfo zone, CancellationToken ct = default);
+        Task<ResponseContract<TrainingPlayerDto>> UploadPartPhotoAsync(Guid athleteId, Guid partId, IFormFile file, TimeZoneInfo zone, CancellationToken ct = default);
+        Task<ResponseContract<TrainingPlayerDto>> DeletePartPhotoAsync(Guid athleteId, Guid partId, TimeZoneInfo zone, CancellationToken ct = default);
     }
 
     /// <summary>
@@ -266,6 +269,14 @@ namespace BocciaCoaching.Services.Training
                     session.StartLongitude = lo;
                 }
 
+                // RPE de fatiga al iniciar (0 = nada de fatiga, 10 = agotado).
+                if (dto.FatigueRpe is { } fatigue)
+                {
+                    if (fatigue is < 0 or > 10)
+                        return ResponseContract<TrainingPlayerDto>.Invalid("La fatiga debe estar entre 0 y 10.");
+                    session.StartFatigueRpe = fatigue;
+                }
+
                 session.Status = "en_proceso";
                 session.StartTime = DateTime.Now;
                 session.UpdatedAt = DateTime.Now;
@@ -489,6 +500,73 @@ namespace BocciaCoaching.Services.Training
             return ResponseContract<TrainingPlayerDto>.Ok((await PlayerAsync(athleteId, sessionId, zone, ct))!, "Foto eliminada");
         }
 
+        // ══════════════════════════════════════════════════════════════
+        // RPE Y FOTO DE CADA BLOQUE
+        // ══════════════════════════════════════════════════════════════
+
+        private Task<SessionPart?> PartAsync(Guid athleteId, Guid partId, CancellationToken ct) =>
+            context.SessionParts
+                .Include(p => p.TrainingSession)
+                .FirstOrDefaultAsync(p => p.SessionPartId == partId &&
+                                          p.TrainingSession!.Microcycle!.Macrocycle!.AthleteId == athleteId, ct);
+
+        public async Task<ResponseContract<TrainingPlayerDto>> SetPartRpeAsync(
+            Guid athleteId, Guid partId, PartRpeDto dto, TimeZoneInfo zone, CancellationToken ct = default)
+        {
+            if (dto.Rpe is < 0 or > 10)
+                return ResponseContract<TrainingPlayerDto>.Invalid("El RPE debe estar entre 0 y 10.");
+            var part = await PartAsync(athleteId, partId, ct);
+            if (part is null) return ResponseContract<TrainingPlayerDto>.NotFound("El bloque no existe o no es tuyo.");
+            if (!IsInProgress(part.TrainingSession!.Status) && !IsDone(part.TrainingSession.Status))
+                return ResponseContract<TrainingPlayerDto>.Invalid("Inicia la sesión para registrar el RPE del bloque.");
+            part.AthleteRpe = dto.Rpe;
+            part.RpeAt = DateTime.Now;
+            await context.SaveChangesAsync(ct);
+            return ResponseContract<TrainingPlayerDto>.Ok(
+                (await PlayerAsync(athleteId, part.TrainingSessionId, zone, ct))!, "RPE del bloque guardado");
+        }
+
+        public async Task<ResponseContract<TrainingPlayerDto>> UploadPartPhotoAsync(
+            Guid athleteId, Guid partId, IFormFile file, TimeZoneInfo zone, CancellationToken ct = default)
+        {
+            var part = await PartAsync(athleteId, partId, ct);
+            if (part is null) return ResponseContract<TrainingPlayerDto>.NotFound("El bloque no existe o no es tuyo.");
+            if (!IsInProgress(part.TrainingSession!.Status) && !IsDone(part.TrainingSession.Status))
+                return ResponseContract<TrainingPlayerDto>.Invalid("Inicia la sesión para subir fotos de evidencia.");
+            if (file is null || file.Length == 0) return ResponseContract<TrainingPlayerDto>.Invalid("La foto está vacía.");
+            if (file.Length > 8 * 1024 * 1024) return ResponseContract<TrainingPlayerDto>.Invalid("La foto no puede pesar más de 8 MB.");
+
+            string path;
+            try
+            {
+                path = await fileStorage.SaveFileAsync(file, $"sessions/{part.TrainingSessionId}/parts");
+            }
+            catch (ArgumentException e)
+            {
+                return ResponseContract<TrainingPlayerDto>.Invalid(e.Message);
+            }
+            // Una foto por bloque: la nueva reemplaza a la anterior.
+            if (!string.IsNullOrWhiteSpace(part.PhotoEvidence)) await fileStorage.DeleteFileAsync(part.PhotoEvidence);
+            part.PhotoEvidence = path;
+            await context.SaveChangesAsync(ct);
+            return ResponseContract<TrainingPlayerDto>.Ok(
+                (await PlayerAsync(athleteId, part.TrainingSessionId, zone, ct))!, "Foto del bloque subida");
+        }
+
+        public async Task<ResponseContract<TrainingPlayerDto>> DeletePartPhotoAsync(
+            Guid athleteId, Guid partId, TimeZoneInfo zone, CancellationToken ct = default)
+        {
+            var part = await PartAsync(athleteId, partId, ct);
+            if (part is null) return ResponseContract<TrainingPlayerDto>.NotFound("El bloque no existe o no es tuyo.");
+            if (string.IsNullOrWhiteSpace(part.PhotoEvidence))
+                return ResponseContract<TrainingPlayerDto>.NotFound("El bloque no tiene foto.");
+            await fileStorage.DeleteFileAsync(part.PhotoEvidence);
+            part.PhotoEvidence = null;
+            await context.SaveChangesAsync(ct);
+            return ResponseContract<TrainingPlayerDto>.Ok(
+                (await PlayerAsync(athleteId, part.TrainingSessionId, zone, ct))!, "Foto del bloque eliminada");
+        }
+
         private static TrainingPlayerSectionDto WithQuiz(
             TrainingPlayerSectionDto dto, SessionPart part, Dictionary<Guid, string> titles, List<QuizAttempt> attempts)
         {
@@ -628,13 +706,17 @@ namespace BocciaCoaching.Services.Training
                     DurationSeconds = p.Sections
                         .Where(x => x.StartTime != null && x.EndTime != null)
                         .Sum(x => Math.Max(0, (int)(x.EndTime!.Value - x.StartTime!.Value).TotalSeconds)),
+                    Rpe = p.AthleteRpe,
+                    PhotoUrl = p.PhotoEvidence,
                 }).ToList(),
+                StartFatigueRpe = s.StartFatigueRpe,
                 IsToday = date == Today(zone),
                 SinceLastMarkSeconds = SinceLastMark(s),
                 Rules = rules,
                 Photos = PhotoSlots(s),
                 Feedback = s.FeedbackAt is null ? null : new TrainingFeedbackDto
                 {
+                    StartFatigueRpe = s.StartFatigueRpe,
                     Rpe = s.AthleteRpe,
                     Satisfaction = s.AthleteSatisfaction,
                     Comment = s.AthleteFeedback,

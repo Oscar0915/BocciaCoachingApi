@@ -63,6 +63,24 @@ namespace BocciaCoaching.Controllers.V1
             Guid sessionId, IFormFile file, CancellationToken ct)
             => FromResult(await service.UploadPhotoAsync(User.GetUserId(), sessionId, file, Zone, ct));
 
+        /// <summary>RPE (0-10) del atleta al terminar un bloque de la sesión.</summary>
+        [HttpPut("parts/{partId:guid}/rpe")]
+        public async Task<ActionResult<ResponseContract<TrainingPlayerDto>>> SetPartRpe(
+            Guid partId, PartRpeDto dto, CancellationToken ct)
+            => FromResult(await service.SetPartRpeAsync(User.GetUserId(), partId, dto, Zone, ct));
+
+        /// <summary>Foto de evidencia de un bloque (una por bloque; la nueva reemplaza a la anterior).</summary>
+        [HttpPost("parts/{partId:guid}/photo")]
+        [Consumes("multipart/form-data")]
+        [RequestSizeLimit(10 * 1024 * 1024)]
+        public async Task<ActionResult<ResponseContract<TrainingPlayerDto>>> UploadPartPhoto(
+            Guid partId, IFormFile file, CancellationToken ct)
+            => FromResult(await service.UploadPartPhotoAsync(User.GetUserId(), partId, file, Zone, ct));
+
+        [HttpDelete("parts/{partId:guid}/photo")]
+        public async Task<ActionResult<ResponseContract<TrainingPlayerDto>>> DeletePartPhoto(Guid partId, CancellationToken ct)
+            => FromResult(await service.DeletePartPhotoAsync(User.GetUserId(), partId, Zone, ct));
+
         /// <summary>Borra la foto de evidencia de la posición indicada (1-4).</summary>
         [HttpDelete("sessions/{sessionId:guid}/photos/{slot:int}")]
         public async Task<ActionResult<ResponseContract<TrainingPlayerDto>>> DeletePhoto(Guid sessionId, int slot, CancellationToken ct)

@@ -431,6 +431,7 @@ namespace BocciaCoaching.Services
                 PhotoEvidence2 = session.PhotoEvidence2,
                 PhotoEvidence3 = session.PhotoEvidence3,
                 PhotoEvidence4 = session.PhotoEvidence4,
+                StartFatigueRpe = session.StartFatigueRpe,
                 AthleteRpe = session.AthleteRpe,
                 AthleteSatisfaction = session.AthleteSatisfaction,
                 AthleteFeedback = session.AthleteFeedback,
@@ -448,6 +449,8 @@ namespace BocciaCoaching.Services
                     Order = p.Order,
                     CreatedAt = p.CreatedAt,
                     QuizId = p.QuizId,
+                    AthleteRpe = p.AthleteRpe,
+                    PhotoEvidence = p.PhotoEvidence,
                     Sections = p.Sections.Select(s => MapSectionToDto(s)).ToList()
                 }).ToList()
             };

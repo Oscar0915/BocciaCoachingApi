@@ -25,6 +25,14 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Bloque teórico: cuestionario del reglamento que el atleta responde en la sesión.</summary>
         public Guid? QuizId { get; set; }
 
+        /// <summary>ES: RPE (0-10) que reporta el atleta al terminar el bloque.</summary>
+        public int? AthleteRpe { get; set; }
+        public DateTime? RpeAt { get; set; }
+
+        /// <summary>ES: Foto de evidencia del bloque (ruta en el almacenamiento).</summary>
+        [System.ComponentModel.DataAnnotations.MaxLength(500)]
+        public string? PhotoEvidence { get; set; }
+
         /// <summary>Secciones de esta parte</summary>
         public ICollection<SessionSection> Sections { get; set; } = new List<SessionSection>();
     }

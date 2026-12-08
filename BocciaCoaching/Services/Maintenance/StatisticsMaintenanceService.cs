@@ -475,6 +475,11 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("TrainingSession", "StartLongitude", "double NULL", ct);
             await EnsureColumnAsync("TrainingSession", "StartDistanceMeters", "double NULL", ct);
             await EnsureColumnAsync("TrainingSession", "AthleteRpe", "int NULL", ct);
+            // RPE de fatiga al iniciar, y RPE y foto de cada bloque.
+            await EnsureColumnAsync("TrainingSession", "StartFatigueRpe", "int NULL", ct);
+            await EnsureColumnAsync("SessionPart", "AthleteRpe", "int NULL", ct);
+            await EnsureColumnAsync("SessionPart", "RpeAt", "datetime(6) NULL", ct);
+            await EnsureColumnAsync("SessionPart", "PhotoEvidence", "varchar(500) NULL", ct);
             await EnsureColumnAsync("TrainingSession", "AthleteSatisfaction", "int NULL", ct);
             await EnsureColumnAsync("TrainingSession", "AthleteFeedback", "text NULL", ct);
             await EnsureColumnAsync("TrainingSession", "FeedbackAt", "datetime(6) NULL", ct);

@@ -47,6 +47,9 @@ namespace BocciaCoaching.Models.Entities
         public double? StartDistanceMeters { get; set; }
 
         // ── Retroalimentación del atleta ──
+        /// <summary>ES: Fatiga percibida al iniciar la sesión (RPE de fatiga, 0-10).</summary>
+        public int? StartFatigueRpe { get; set; }
+
         /// <summary>ES: Esfuerzo percibido (RPE) 1-10.</summary>
         public int? AthleteRpe { get; set; }
 

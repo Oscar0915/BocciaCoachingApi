@@ -14,6 +14,9 @@ namespace BocciaCoaching.Models.DTO.Session
         public string? PhotoEvidence3 { get; set; }
         public string? PhotoEvidence4 { get; set; }
 
+        /// <summary>Fatiga percibida (RPE 0-10) al iniciar la sesión.</summary>
+        public int? StartFatigueRpe { get; set; }
+
         /// <summary>Retroalimentación del atleta al terminar.</summary>
         public int? AthleteRpe { get; set; }
         public int? AthleteSatisfaction { get; set; }
@@ -38,6 +41,10 @@ namespace BocciaCoaching.Models.DTO.Session
 
         /// <summary>ES: Cuestionario del bloque teórico (null si es un bloque práctico).</summary>
         public Guid? QuizId { get; set; }
+
+        /// <summary>ES: RPE (0-10) del atleta al terminar el bloque y su foto de evidencia.</summary>
+        public int? AthleteRpe { get; set; }
+        public string? PhotoEvidence { get; set; }
         public List<SessionSectionResponseDto> Sections { get; set; } = new();
     }
 

@@ -84,6 +84,9 @@ public sealed class TrainingPlayerDto
     /// <summary>ES: Fotos de evidencia (posición 1-4 y ruta).</summary>
     public List<TrainingPhotoDto> Photos { get; set; } = new();
     public TrainingFeedbackDto? Feedback { get; set; }
+
+    /// <summary>ES: Fatiga percibida (RPE 0-10) que reportó al iniciar.</summary>
+    public int? StartFatigueRpe { get; set; }
 }
 
 public sealed class TrainingPhotoDto
@@ -101,6 +104,12 @@ public sealed class TrainingPlayerPartDto
 
     /// <summary>ES: Segundos que tomó el bloque (suma de sus tandas registradas).</summary>
     public int DurationSeconds { get; set; }
+
+    /// <summary>ES: RPE (0-10) al terminar el bloque.</summary>
+    public int? Rpe { get; set; }
+
+    /// <summary>ES: Foto de evidencia del bloque.</summary>
+    public string? PhotoUrl { get; set; }
 }
 
 public sealed class TrainingPlayerSectionDto
