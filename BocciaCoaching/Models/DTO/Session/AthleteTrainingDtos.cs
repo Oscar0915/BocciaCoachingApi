@@ -110,6 +110,8 @@ public sealed class TrainingPlayerPartDto
 
     /// <summary>ES: Foto de evidencia del bloque.</summary>
     public string? PhotoUrl { get; set; }
+    /// <summary>ES: Cómo le salió el bloque según el atleta (1-5).</summary>
+    public int? Score { get; set; }
 }
 
 public sealed class TrainingPlayerSectionDto

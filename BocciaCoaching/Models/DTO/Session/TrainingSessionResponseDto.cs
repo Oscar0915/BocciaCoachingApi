@@ -45,6 +45,13 @@ namespace BocciaCoaching.Models.DTO.Session
         /// <summary>ES: RPE (0-10) del atleta al terminar el bloque y su foto de evidencia.</summary>
         public int? AthleteRpe { get; set; }
         public string? PhotoEvidence { get; set; }
+        /// <summary>ES: Cómo le salió el bloque según el atleta (1-5).</summary>
+        public int? AthleteScore { get; set; }
+        /// <summary>ES: Calificación del entrenador: RPE observado (0-10), calidad (1-5) y nota.</summary>
+        public int? CoachRpe { get; set; }
+        public int? CoachScore { get; set; }
+        public string? CoachNote { get; set; }
+        public DateTime? CoachRatedAt { get; set; }
         public List<SessionSectionResponseDto> Sections { get; set; } = new();
     }
 

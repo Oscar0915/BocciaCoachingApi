@@ -1,0 +1,420 @@
+using BocciaCoaching.Data;
+using BocciaCoaching.Models.DTO.General;
+using BocciaCoaching.Models.DTO.Session;
+using BocciaCoaching.Models.Entities;
+using BocciaCoaching.Utils;
+using Microsoft.EntityFrameworkCore;
+
+namespace BocciaCoaching.Services.Training
+{
+    public interface ILiveTrainingService
+    {
+        Task<ResponseContract<List<LiveTrainingSummaryDto>>> BoardAsync(Guid coachId, TimeZoneInfo zone, CancellationToken ct = default);
+        Task<ResponseContract<LiveTrainingDto>> GetAsync(Guid coachId, Guid sessionId, TimeZoneInfo zone, CancellationToken ct = default);
+        Task<ResponseContract<LivePartDto>> RateAsync(Guid coachId, Guid partId, CoachPartRatingDto dto, CancellationToken ct = default);
+        Task<ResponseContract<RatingComparisonDto>> ComparisonAsync(Guid coachId, Guid athleteId, DateTime? from, DateTime? to, CancellationToken ct = default);
+    }
+
+    /// <summary>
+    /// ES: Seguimiento en vivo de los entrenamientos para el entrenador: tablero con las sesiones en curso,
+    /// las de hoy sin iniciar y las terminadas hace poco; detalle de cada una; calificación del entrenador
+    /// por bloque (RPE observado y calidad de ejecución) y comparación con lo que reportó el atleta.
+    /// El entrenador ve las sesiones de los macrociclos que creó y de los equipos que entrena.
+    /// </summary>
+    public sealed class LiveTrainingService(ApplicationDbContext context, TimeProvider timeProvider) : ILiveTrainingService
+    {
+        private const string Done = "terminada";
+        private const string Skipped = "no_realizada";
+        private static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(15);
+        private static readonly TimeSpan RecentFinished = TimeSpan.FromHours(12);
+        private static readonly TimeSpan StaleInProgress = TimeSpan.FromHours(20);
+
+        private static string Norm(string? s) => (s ?? "").Trim().ToLowerInvariant();
+        private static bool IsInProgress(string? s) => Norm(s) is "en_proceso" or "enproceso";
+        private static bool IsFinished(string? s) => Norm(s) is "finalizada" or "terminada";
+
+        // ══════════════════════════════════════════════════════════════
+        // TABLERO
+        // ══════════════════════════════════════════════════════════════
+
+        public async Task<ResponseContract<List<LiveTrainingSummaryDto>>> BoardAsync(Guid coachId, TimeZoneInfo zone, CancellationToken ct = default)
+        {
+            var teams = await CoachTeamsAsync(coachId, ct);
+            var now = DateTime.Now;
+            var today = Today(zone);
+            var activeSince = now - StaleInProgress;
+            var finishedSince = now - RecentFinished;
+
+            var sessions = await Visible(coachId, teams)
+                .Where(s => ((s.Status == "en_proceso" || s.Status == "enproceso") && s.StartTime != null && s.StartTime >= activeSince) ||
+                            ((s.Status == "finalizada" || s.Status == "terminada") && s.EndTime != null && s.EndTime >= finishedSince) ||
+                            ((s.Status == "programada" || s.Status == "") &&
+                             s.Microcycle!.StartDate <= today && s.Microcycle.EndDate >= today))
+                .Include(s => s.Parts).ThenInclude(p => p.Sections)
+                .Include(s => s.Microcycle!).ThenInclude(m => m.Macrocycle)
+                .AsSplitQuery()
+                .AsNoTracking()
+                .ToListAsync(ct);
+
+            // Las programadas solo cuentan si son de hoy.
+            sessions = sessions
+                .Where(s => !(Norm(s.Status) is "programada" or "") || DateOf(s) == today)
+                .ToList();
+
+            var people = await PeopleAsync(sessions, ct);
+            var list = sessions
+                .Select(s => Fill(new LiveTrainingSummaryDto(), s, people, now))
+                .OrderBy(x => x.State switch { "en_proceso" => 0, "programada" => 1, _ => 2 })
+                .ThenByDescending(x => x.State == "programada" ? DateTime.MinValue : x.StartTime ?? DateTime.MinValue)
+                .ThenBy(x => x.AthleteName)
+                .ToList();
+            return ResponseContract<List<LiveTrainingSummaryDto>>.Ok(list);
+        }
+
+        // ══════════════════════════════════════════════════════════════
+        // DETALLE
+        // ══════════════════════════════════════════════════════════════
+
+        public async Task<ResponseContract<LiveTrainingDto>> GetAsync(Guid coachId, Guid sessionId, TimeZoneInfo zone, CancellationToken ct = default)
+        {
+            var teams = await CoachTeamsAsync(coachId, ct);
+            var s = await Visible(coachId, teams)
+                .Where(x => x.TrainingSessionId == sessionId)
+                .Include(x => x.Parts).ThenInclude(p => p.Sections)
+                .Include(x => x.Microcycle!).ThenInclude(m => m.Macrocycle)
+                .AsSplitQuery()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(ct);
+            if (s is null) return ResponseContract<LiveTrainingDto>.NotFound("La sesión no existe o no es de tus atletas.");
+
+            var people = await PeopleAsync(new[] { s }, ct);
+            var dto = Fill(new LiveTrainingDto(), s, people, DateTime.Now);
+            dto.MacrocycleName = s.Microcycle?.Macrocycle?.Name;
+            dto.MicrocycleNumber = s.Microcycle?.Number ?? 0;
+            dto.PhotosCount = new[] { s.PhotoEvidence1, s.PhotoEvidence2, s.PhotoEvidence3, s.PhotoEvidence4 }
+                .Count(p => !string.IsNullOrWhiteSpace(p));
+            dto.AthleteRpe = s.AthleteRpe;
+            dto.AthleteSatisfaction = s.AthleteSatisfaction;
+            dto.AthleteFeedback = s.AthleteFeedback;
+
+            var (currentPart, currentSection) = Current(s);
+            dto.Parts = Parts(s).Select(p => Part(p, s, currentPart, currentSection)).ToList();
+            return ResponseContract<LiveTrainingDto>.Ok(dto);
+        }
+
+        // ══════════════════════════════════════════════════════════════
+        // CALIFICACIÓN DEL ENTRENADOR
+        // ══════════════════════════════════════════════════════════════
+
+        public async Task<ResponseContract<LivePartDto>> RateAsync(Guid coachId, Guid partId, CoachPartRatingDto dto, CancellationToken ct = default)
+        {
+            if (dto.Rpe is < 0 or > 10)
+                return ResponseContract<LivePartDto>.Invalid("El RPE observado va de 0 a 10.");
+            if (dto.Score is < 1 or > 5)
+                return ResponseContract<LivePartDto>.Invalid("La calidad de ejecución va de 1 a 5.");
+            var note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim();
+            if (note is { Length: > 500 })
+                return ResponseContract<LivePartDto>.Invalid("La nota no puede superar 500 caracteres.");
+
+            var teams = await CoachTeamsAsync(coachId, ct);
+            var part = await context.SessionParts
+                .Include(p => p.TrainingSession!).ThenInclude(s => s.Parts).ThenInclude(x => x.Sections)
+                .Include(p => p.TrainingSession!).ThenInclude(s => s.Microcycle!).ThenInclude(m => m.Macrocycle)
+                .AsSplitQuery()
+                .FirstOrDefaultAsync(p => p.SessionPartId == partId &&
+                                          (p.TrainingSession!.Microcycle!.Macrocycle!.CoachId == coachId ||
+                                           teams.Contains(p.TrainingSession.Microcycle.Macrocycle.TeamId)), ct);
+            if (part is null) return ResponseContract<LivePartDto>.NotFound("El bloque no existe o no es de tus atletas.");
+
+            var session = part.TrainingSession!;
+            if (!IsInProgress(session.Status) && !IsFinished(session.Status))
+                return ResponseContract<LivePartDto>.Invalid("Podrás calificar el bloque cuando el atleta inicie la sesión.");
+
+            var clear = dto.Rpe is null && dto.Score is null && note is null;
+            part.CoachRpe = dto.Rpe;
+            part.CoachScore = dto.Score;
+            part.CoachNote = note;
+            part.CoachRatedAt = clear ? null : DateTime.Now;
+            part.CoachRatedById = clear ? null : coachId;
+            await context.SaveChangesAsync(ct);
+
+            var (cp, cs) = Current(session);
+            return ResponseContract<LivePartDto>.Ok(Part(part, session, cp, cs),
+                clear ? "Calificación borrada" : "Calificación guardada");
+        }
+
+        // ══════════════════════════════════════════════════════════════
+        // COMPARACIÓN ATLETA VS. ENTRENADOR
+        // ══════════════════════════════════════════════════════════════
+
+        public async Task<ResponseContract<RatingComparisonDto>> ComparisonAsync(
+            Guid coachId, Guid athleteId, DateTime? from, DateTime? to, CancellationToken ct = default)
+        {
+            var end = (to ?? DateTime.Now).Date.AddDays(1);
+            var start = (from ?? end.AddDays(-90)).Date;
+            if (start >= end) return ResponseContract<RatingComparisonDto>.Invalid("El rango de fechas no es válido.");
+            if ((end - start).TotalDays > 400) return ResponseContract<RatingComparisonDto>.Invalid("El rango máximo es de un año.");
+
+            var teams = await CoachTeamsAsync(coachId, ct);
+            var sessions = await Visible(coachId, teams)
+                .Where(s => s.Microcycle!.Macrocycle!.AthleteId == athleteId &&
+                            s.StartTime != null && s.StartTime >= start && s.StartTime < end)
+                .Include(s => s.Parts)
+                .AsNoTracking()
+                .ToListAsync(ct);
+
+            var name = await context.Users.AsNoTracking()
+                .Where(u => u.UserId == athleteId)
+                .Select(u => (u.FirstName + " " + u.LastName).Trim())
+                .FirstOrDefaultAsync(ct) ?? string.Empty;
+
+            var rows = sessions
+                .SelectMany(s => s.Parts.Where(p => p.QuizId == null).Select(p => (s, p)))
+                .Where(x => (x.p.AthleteRpe != null || x.p.AthleteScore != null) && (x.p.CoachRpe != null || x.p.CoachScore != null))
+                .ToList();
+
+            var result = new RatingComparisonDto
+            {
+                AthleteId = athleteId,
+                AthleteName = name,
+                From = start,
+                To = end.AddDays(-1),
+                Sessions = rows.Select(x => x.s.TrainingSessionId).Distinct().Count(),
+                Pairs = rows.Count,
+                Overall = Agreement(rows.Select(x => x.p)),
+                Components = rows
+                    .GroupBy(x => ComponentKey(x.p.Name))
+                    .Select(g => new ComponentComparisonDto
+                    {
+                        Component = g.First().p.Name.Trim(),
+                        Blocks = g.Count(),
+                        Agreement = Agreement(g.Select(x => x.p)),
+                    })
+                    .OrderByDescending(c => c.Blocks).ThenBy(c => c.Component)
+                    .ToList(),
+                SessionsDetail = rows
+                    .GroupBy(x => x.s.TrainingSessionId)
+                    .Select(g => new SessionComparisonDto
+                    {
+                        TrainingSessionId = g.Key,
+                        Date = g.First().s.StartTime!.Value,
+                        Parts = g.OrderBy(x => x.p.Order).Select(x => new PartComparisonDto
+                        {
+                            SessionPartId = x.p.SessionPartId,
+                            Name = x.p.Name,
+                            AthleteRpe = x.p.AthleteRpe,
+                            CoachRpe = x.p.CoachRpe,
+                            AthleteScore = x.p.AthleteScore,
+                            CoachScore = x.p.CoachScore,
+                            CoachNote = x.p.CoachNote,
+                        }).ToList(),
+                    })
+                    .OrderByDescending(x => x.Date)
+                    .Take(60)
+                    .ToList(),
+            };
+            return ResponseContract<RatingComparisonDto>.Ok(result);
+        }
+
+        private static string ComponentKey(string? name) => Norm(name).Replace("+", "").Replace(" ", "");
+
+        private static RatingAgreementDto Agreement(IEnumerable<SessionPart> parts)
+        {
+            var list = parts.ToList();
+            var rpe = list.Where(p => p.AthleteRpe != null && p.CoachRpe != null).ToList();
+            var score = list.Where(p => p.AthleteScore != null && p.CoachScore != null).ToList();
+            double? Avg(IEnumerable<int> v) { var a = v.ToList(); return a.Count == 0 ? null : Math.Round(a.Average(), 1); }
+            return new RatingAgreementDto
+            {
+                RpePairs = rpe.Count,
+                ScorePairs = score.Count,
+                AthleteRpe = Avg(rpe.Select(p => p.AthleteRpe!.Value)),
+                CoachRpe = Avg(rpe.Select(p => p.CoachRpe!.Value)),
+                RpeGap = Avg(rpe.Select(p => p.AthleteRpe!.Value - p.CoachRpe!.Value)),
+                RpeAgreement = rpe.Count == 0 ? null
+                    : Math.Round(rpe.Count(p => Math.Abs(p.AthleteRpe!.Value - p.CoachRpe!.Value) <= 1) * 100.0 / rpe.Count, 0),
+                AthleteScore = Avg(score.Select(p => p.AthleteScore!.Value)),
+                CoachScore = Avg(score.Select(p => p.CoachScore!.Value)),
+                ScoreGap = Avg(score.Select(p => p.AthleteScore!.Value - p.CoachScore!.Value)),
+                ScoreAgreement = score.Count == 0 ? null
+                    : Math.Round(score.Count(p => p.AthleteScore == p.CoachScore) * 100.0 / score.Count, 0),
+            };
+        }
+
+        // ══════════════════════════════════════════════════════════════
+        // UTILIDADES
+        // ══════════════════════════════════════════════════════════════
+
+        /// <summary>ES: Equipos que entrena (como dueño o como entrenador miembro).</summary>
+        private Task<List<Guid>> CoachTeamsAsync(Guid coachId, CancellationToken ct) =>
+            context.Teams.AsNoTracking()
+                .Where(t => t.CoachId == coachId ||
+                            context.TeamsUsers.Any(c => c.TeamId == t.TeamId && c.UserId == coachId && c.Status &&
+                                                        c.User!.UserRoles!.Any(ur => ur.RolId == RoleIds.Coach)))
+                .Select(t => t.TeamId)
+                .ToListAsync(ct);
+
+        private IQueryable<TrainingSession> Visible(Guid coachId, List<Guid> teams) =>
+            context.TrainingSessions.Where(s => s.Microcycle!.Macrocycle!.CoachId == coachId ||
+                                                teams.Contains(s.Microcycle.Macrocycle.TeamId));
+
+        private sealed record Person(string Name, string? Image);
+
+        private async Task<(Dictionary<Guid, Person> Users, Dictionary<Guid, string?> Teams)> PeopleAsync(
+            IEnumerable<TrainingSession> sessions, CancellationToken ct)
+        {
+            var list = sessions.ToList();
+            var userIds = list.Select(s => s.Microcycle!.Macrocycle!.AthleteId).Distinct().ToList();
+            var teamIds = list.Select(s => s.Microcycle!.Macrocycle!.TeamId).Distinct().ToList();
+            var users = await context.Users.AsNoTracking()
+                .Where(u => userIds.Contains(u.UserId))
+                .Select(u => new { u.UserId, u.FirstName, u.LastName, u.Image })
+                .ToListAsync(ct);
+            var teams = await context.Teams.AsNoTracking()
+                .Where(t => teamIds.Contains(t.TeamId))
+                .Select(t => new { t.TeamId, t.NameTeam })
+                .ToListAsync(ct);
+            return (users.ToDictionary(u => u.UserId, u => new Person($"{u.FirstName} {u.LastName}".Trim(), u.Image)),
+                    teams.ToDictionary(t => t.TeamId, t => t.NameTeam));
+        }
+
+        private static IEnumerable<SessionPart> Parts(TrainingSession s) => s.Parts.OrderBy(p => p.Order);
+
+        private static IEnumerable<SessionSection> Sections(SessionPart p) =>
+            p.Sections.OrderBy(x => x.CreatedAt).ThenBy(x => x.Name);
+
+        private static bool IsPending(SessionSection x) => Norm(x.Status) is not (Done or Skipped);
+
+        /// <summary>ES: Bloque y ejercicio en curso: el primer ejercicio pendiente, en orden.</summary>
+        private static (Guid? Part, Guid? Section) Current(TrainingSession s)
+        {
+            if (!IsInProgress(s.Status)) return (null, null);
+            foreach (var p in Parts(s))
+                foreach (var x in Sections(p))
+                    if (IsPending(x)) return (p.SessionPartId, x.SessionSectionId);
+            return (null, null);
+        }
+
+        private static T Fill<T>(T dto, TrainingSession s, (Dictionary<Guid, Person> Users, Dictionary<Guid, string?> Teams) people, DateTime now)
+            where T : LiveTrainingSummaryDto
+        {
+            var macro = s.Microcycle!.Macrocycle!;
+            var person = people.Users.GetValueOrDefault(macro.AthleteId);
+            var sections = s.Parts.SelectMany(p => p.Sections).ToList();
+            var done = sections.Where(x => Norm(x.Status) == Done).ToList();
+            var withHits = done.Where(x => x.Hits != null).ToList();
+            var state = IsInProgress(s.Status) ? "en_proceso" : IsFinished(s.Status) ? "finalizada" : "programada";
+
+            var marks = sections.Select(x => x.EndTime)
+                .Concat(s.Parts.Select(p => p.RpeAt))
+                .Append(s.StartTime)
+                .Where(d => d != null)
+                .Select(d => d!.Value)
+                .ToList();
+            DateTime? last = marks.Count == 0 ? null : marks.Max();
+
+            var (cp, cs) = Current(s);
+            var currentPart = cp == null ? null : s.Parts.First(p => p.SessionPartId == cp);
+            var ratedParts = s.Parts.Where(p => p.QuizId == null).ToList();
+
+            dto.TrainingSessionId = s.TrainingSessionId;
+            dto.AthleteId = macro.AthleteId;
+            dto.AthleteName = string.IsNullOrWhiteSpace(person?.Name) ? "Atleta" : person!.Name;
+            dto.AthleteImage = person?.Image;
+            dto.TeamId = macro.TeamId;
+            dto.TeamName = people.Teams.GetValueOrDefault(macro.TeamId);
+            dto.DayOfWeek = s.DayOfWeek;
+            dto.Date = DateOf(s);
+            dto.State = state;
+            dto.PlannedMinutes = s.Duration;
+            dto.StartTime = s.StartTime;
+            dto.EndTime = s.EndTime;
+            dto.ServerTime = now;
+            dto.ElapsedSeconds = s.StartTime is null ? 0
+                : state == "finalizada" && s.EndTime.HasValue ? Math.Max(0, (int)(s.EndTime.Value - s.StartTime.Value).TotalSeconds)
+                : state == "en_proceso" ? Math.Max(0, (int)(now - s.StartTime.Value).TotalSeconds) : 0;
+            dto.LastActivityAt = last;
+            dto.Idle = state == "en_proceso" && last != null && now - last.Value > IdleAfter;
+            dto.StartFatigueRpe = s.StartFatigueRpe;
+            dto.SectionsTotal = sections.Count;
+            dto.SectionsDone = done.Count;
+            dto.SectionsSkipped = sections.Count(x => Norm(x.Status) == Skipped);
+            dto.ThrowsPlanned = sections.Sum(x => x.NumberOfThrows);
+            dto.ThrowsDone = done.Sum(x => x.NumberOfThrows);
+            dto.Hits = withHits.Sum(x => x.Hits!.Value);
+            dto.HitsThrows = withHits.Sum(x => x.NumberOfThrows);
+            dto.Effectiveness = dto.HitsThrows > 0 ? Math.Round(dto.Hits * 100.0 / dto.HitsThrows, 1) : null;
+            dto.PartsTotal = s.Parts.Count;
+            dto.PartsDone = s.Parts.Count(p => p.Sections.Count > 0 && p.Sections.All(x => !IsPending(x)));
+            dto.PartsRated = ratedParts.Count(p => p.CoachRpe != null || p.CoachScore != null);
+            dto.CurrentPart = currentPart?.Name;
+            dto.CurrentSection = cs == null ? null : currentPart?.Sections.First(x => x.SessionSectionId == cs).Name;
+            dto.LastPartRpe = s.Parts.Where(p => p.AthleteRpe != null && p.RpeAt != null)
+                .OrderByDescending(p => p.RpeAt).Select(p => p.AthleteRpe).FirstOrDefault();
+            return dto;
+        }
+
+        private static LivePartDto Part(SessionPart p, TrainingSession s, Guid? currentPart, Guid? currentSection)
+        {
+            var sections = Sections(p).ToList();
+            var done = sections.Where(x => Norm(x.Status) == Done).ToList();
+            var withHits = done.Where(x => x.Hits != null).ToList();
+            var state = sections.Count > 0 && sections.All(x => !IsPending(x)) ? "terminado"
+                : p.SessionPartId == currentPart ? "en_curso"
+                : sections.Any(x => !IsPending(x)) ? "en_curso"
+                : "pendiente";
+            return new LivePartDto
+            {
+                SessionPartId = p.SessionPartId,
+                Name = p.Name,
+                Order = p.Order,
+                IsTheory = p.QuizId != null,
+                State = state,
+                DurationSeconds = sections
+                    .Where(x => x.StartTime != null && x.EndTime != null)
+                    .Sum(x => Math.Max(0, (int)(x.EndTime!.Value - x.StartTime!.Value).TotalSeconds)),
+                ThrowsPlanned = sections.Sum(x => x.NumberOfThrows),
+                ThrowsDone = done.Sum(x => x.NumberOfThrows),
+                Hits = withHits.Sum(x => x.Hits!.Value),
+                HitsThrows = withHits.Sum(x => x.NumberOfThrows),
+                Sections = sections.Select(x => new LiveSectionDto
+                {
+                    SessionSectionId = x.SessionSectionId,
+                    Name = x.Name,
+                    Throws = x.NumberOfThrows,
+                    Status = Norm(x.Status) is Done or Skipped ? Norm(x.Status) : "pendiente",
+                    Hits = x.Hits,
+                    StartTime = x.StartTime,
+                    EndTime = x.EndTime,
+                    Seconds = x.StartTime != null && x.EndTime != null
+                        ? Math.Max(0, (int)(x.EndTime.Value - x.StartTime.Value).TotalSeconds) : 0,
+                    Current = x.SessionSectionId == currentSection,
+                }).ToList(),
+                AthleteRpe = p.AthleteRpe,
+                AthleteScore = p.AthleteScore,
+                PhotoUrl = p.PhotoEvidence,
+                AthleteAt = p.RpeAt,
+                CoachRpe = p.CoachRpe,
+                CoachScore = p.CoachScore,
+                CoachNote = p.CoachNote,
+                CoachRatedAt = p.CoachRatedAt,
+            };
+        }
+
+        private DateTime Today(TimeZoneInfo zone) => TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), zone).Date;
+
+        private static DateTime DateOf(TrainingSession s) => s.Microcycle!.StartDate.Date.AddDays(DayOffset(s.DayOfWeek));
+
+        private static int DayOffset(string? day) => Norm(day) switch
+        {
+            "lunes" => 0,
+            "martes" => 1,
+            "miercoles" or "miércoles" => 2,
+            "jueves" => 3,
+            "viernes" => 4,
+            "sabado" or "sábado" => 5,
+            "domingo" => 6,
+            _ => 0,
+        };
+    }
+}

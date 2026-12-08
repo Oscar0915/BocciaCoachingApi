@@ -26,6 +26,9 @@ namespace BocciaCoaching.Services.Notifications
         /// <summary>ES: El atleta terminó su sesión (con su retroalimentación) → a su entrenador.</summary>
         Task SessionFinishedAsync(Guid sessionId, CancellationToken ct = default);
 
+        /// <summary>ES: El atleta empezó a entrenar → a su entrenador (y al dueño del equipo), con enlace al seguimiento en vivo.</summary>
+        Task SessionStartedAsync(Guid sessionId, CancellationToken ct = default);
+
         /// <summary>ES: Se creó o actualizó el macrociclo de un atleta desde el general del equipo.</summary>
         Task MacrocycleAssignedAsync(Guid macrocycleId, Guid coachId, bool updated, CancellationToken ct = default);
     }
@@ -42,6 +45,8 @@ namespace BocciaCoaching.Services.Notifications
         public static string QuizAttempt(Guid attemptId) => $"quiz-attempt:{attemptId}";
         public static string QuizResults(Guid quizId) => $"quiz-results:{quizId}";
         public static string Team(Guid teamId) => $"team:{teamId}";
+        /// <summary>ES: Seguimiento en vivo de una sesión (entrenador).</summary>
+        public static string LiveTraining(Guid sessionId) => $"live-training:{sessionId}";
     }
 
     public sealed class Notifier(IServiceScopeFactory scopes, ILogger<Notifier> logger) : INotifier
@@ -171,6 +176,38 @@ namespace BocciaCoaching.Services.Notifications
 
                 await AddAsync(db, macro.CoachId, macro.AthleteId, NotificationKinds.Feedback,
                     $"{athlete} terminó su sesión", text, sessionId, ct, NotificationTargets.TrainingSession(sessionId));
+            }, ct);
+        }
+
+        public async Task SessionStartedAsync(Guid sessionId, CancellationToken ct = default)
+        {
+            await RunAsync(async db =>
+            {
+                var s = await db.TrainingSessions.AsNoTracking()
+                    .Include(x => x.Parts).ThenInclude(p => p.Sections)
+                    .Include(x => x.Microcycle!).ThenInclude(m => m.Macrocycle)
+                    .FirstOrDefaultAsync(x => x.TrainingSessionId == sessionId, ct);
+                var macro = s?.Microcycle?.Macrocycle;
+                if (s is null || macro is null) return;
+
+                var athlete = await NameAsync(db, macro.AthleteId, ct) ?? "Tu atleta";
+                var sections = s.Parts.SelectMany(p => p.Sections).ToList();
+                var parts = new List<string>
+                {
+                    $"{s.Parts.Count} {(s.Parts.Count == 1 ? "bloque" : "bloques")}",
+                    $"{sections.Sum(x => x.NumberOfThrows)} lanzamientos",
+                };
+                if (s.StartFatigueRpe != null) parts.Add($"llegó con fatiga {s.StartFatigueRpe}/10");
+                var text = string.Join(" · ", parts) + ". Toca para seguirlo en vivo y calificar cada bloque.";
+
+                var receivers = new HashSet<Guid> { macro.CoachId };
+                var owner = await db.Teams.AsNoTracking()
+                    .Where(t => t.TeamId == macro.TeamId).Select(t => (Guid?)t.CoachId).FirstOrDefaultAsync(ct);
+                if (owner is { } o && o != Guid.Empty) receivers.Add(o);
+                receivers.Remove(macro.AthleteId);
+                foreach (var r in receivers)
+                    await AddAsync(db, r, macro.AthleteId, NotificationKinds.Training,
+                        $"{athlete} empezó a entrenar", text, sessionId, ct, NotificationTargets.LiveTraining(sessionId));
             }, ct);
         }
 

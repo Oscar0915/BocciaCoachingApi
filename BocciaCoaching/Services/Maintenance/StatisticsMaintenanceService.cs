@@ -480,6 +480,13 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("SessionPart", "AthleteRpe", "int NULL", ct);
             await EnsureColumnAsync("SessionPart", "RpeAt", "datetime(6) NULL", ct);
             await EnsureColumnAsync("SessionPart", "PhotoEvidence", "varchar(500) NULL", ct);
+            // Autoevaluación del atleta y calificación del entrenador de cada bloque (comparación).
+            await EnsureColumnAsync("SessionPart", "AthleteScore", "int NULL", ct);
+            await EnsureColumnAsync("SessionPart", "CoachRpe", "int NULL", ct);
+            await EnsureColumnAsync("SessionPart", "CoachScore", "int NULL", ct);
+            await EnsureColumnAsync("SessionPart", "CoachNote", "varchar(500) NULL", ct);
+            await EnsureColumnAsync("SessionPart", "CoachRatedAt", "datetime(6) NULL", ct);
+            await EnsureColumnAsync("SessionPart", "CoachRatedById", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
             await EnsureColumnAsync("TrainingSession", "AthleteSatisfaction", "int NULL", ct);
             await EnsureColumnAsync("TrainingSession", "AthleteFeedback", "text NULL", ct);
             await EnsureColumnAsync("TrainingSession", "FeedbackAt", "datetime(6) NULL", ct);

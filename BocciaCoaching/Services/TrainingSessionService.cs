@@ -451,6 +451,11 @@ namespace BocciaCoaching.Services
                     QuizId = p.QuizId,
                     AthleteRpe = p.AthleteRpe,
                     PhotoEvidence = p.PhotoEvidence,
+                    AthleteScore = p.AthleteScore,
+                    CoachRpe = p.CoachRpe,
+                    CoachScore = p.CoachScore,
+                    CoachNote = p.CoachNote,
+                    CoachRatedAt = p.CoachRatedAt,
                     Sections = p.Sections.Select(s => MapSectionToDto(s)).ToList()
                 }).ToList()
             };

@@ -33,6 +33,9 @@ public sealed class PartRpeDto
 {
     /// <summary>ES: 0 (nada) a 10 (máximo).</summary>
     public int Rpe { get; set; }
+
+    /// <summary>ES: Opcional: cómo le salió el bloque, 1 (mal) a 5 (excelente).</summary>
+    public int? Score { get; set; }
 }
 
 /// <summary>ES: Retroalimentación del atleta al terminar la sesión.</summary>

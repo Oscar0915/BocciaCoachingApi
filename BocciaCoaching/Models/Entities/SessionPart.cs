@@ -33,6 +33,17 @@ namespace BocciaCoaching.Models.Entities
         [System.ComponentModel.DataAnnotations.MaxLength(500)]
         public string? PhotoEvidence { get; set; }
 
+        /// <summary>ES: Autoevaluación del atleta al terminar el bloque: cómo le salió (1 mal - 5 excelente).</summary>
+        public int? AthleteScore { get; set; }
+
+        /// <summary>ES: Calificación del entrenador del bloque: RPE observado (0-10), calidad de ejecución (1-5) y nota.</summary>
+        public int? CoachRpe { get; set; }
+        public int? CoachScore { get; set; }
+        [System.ComponentModel.DataAnnotations.MaxLength(500)]
+        public string? CoachNote { get; set; }
+        public DateTime? CoachRatedAt { get; set; }
+        public Guid? CoachRatedById { get; set; }
+
         /// <summary>Secciones de esta parte</summary>
         public ICollection<SessionSection> Sections { get; set; } = new List<SessionSection>();
     }

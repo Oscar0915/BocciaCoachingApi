@@ -281,6 +281,8 @@ namespace BocciaCoaching.Services.Training
                 session.StartTime = DateTime.Now;
                 session.UpdatedAt = DateTime.Now;
                 await context.SaveChangesAsync(ct);
+                // Aviso al entrenador para que siga el entrenamiento en vivo.
+                await notifier.SessionStartedAsync(session.TrainingSessionId, ct);
             }
             else if (IsInProgress(session.Status) && session.StartTime is null)
             {
@@ -515,11 +517,14 @@ namespace BocciaCoaching.Services.Training
         {
             if (dto.Rpe is < 0 or > 10)
                 return ResponseContract<TrainingPlayerDto>.Invalid("El RPE debe estar entre 0 y 10.");
+            if (dto.Score is < 1 or > 5)
+                return ResponseContract<TrainingPlayerDto>.Invalid("Cómo te salió el bloque va de 1 a 5.");
             var part = await PartAsync(athleteId, partId, ct);
             if (part is null) return ResponseContract<TrainingPlayerDto>.NotFound("El bloque no existe o no es tuyo.");
             if (!IsInProgress(part.TrainingSession!.Status) && !IsDone(part.TrainingSession.Status))
                 return ResponseContract<TrainingPlayerDto>.Invalid("Inicia la sesión para registrar el RPE del bloque.");
             part.AthleteRpe = dto.Rpe;
+            if (dto.Score != null) part.AthleteScore = dto.Score;
             part.RpeAt = DateTime.Now;
             await context.SaveChangesAsync(ct);
             return ResponseContract<TrainingPlayerDto>.Ok(
@@ -708,6 +713,7 @@ namespace BocciaCoaching.Services.Training
                         .Sum(x => Math.Max(0, (int)(x.EndTime!.Value - x.StartTime!.Value).TotalSeconds)),
                     Rpe = p.AthleteRpe,
                     PhotoUrl = p.PhotoEvidence,
+                    Score = p.AthleteScore,
                 }).ToList(),
                 StartFatigueRpe = s.StartFatigueRpe,
                 IsToday = date == Today(zone),
