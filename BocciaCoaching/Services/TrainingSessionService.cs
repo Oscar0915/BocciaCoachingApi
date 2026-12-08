@@ -433,6 +433,7 @@ namespace BocciaCoaching.Services
                 PhotoEvidence4 = session.PhotoEvidence4,
                 StartFatigueRpe = session.StartFatigueRpe,
                 AthleteRpe = session.AthleteRpe,
+                PlannedRpe = session.PlannedRpe,
                 AthleteSatisfaction = session.AthleteSatisfaction,
                 AthleteFeedback = session.AthleteFeedback,
                 FeedbackAt = session.FeedbackAt,

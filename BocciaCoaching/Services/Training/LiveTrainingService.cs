@@ -13,6 +13,8 @@ namespace BocciaCoaching.Services.Training
         Task<ResponseContract<LiveTrainingDto>> GetAsync(Guid coachId, Guid sessionId, TimeZoneInfo zone, CancellationToken ct = default);
         Task<ResponseContract<LivePartDto>> RateAsync(Guid coachId, Guid partId, CoachPartRatingDto dto, CancellationToken ct = default);
         Task<ResponseContract<RatingComparisonDto>> ComparisonAsync(Guid coachId, Guid athleteId, DateTime? from, DateTime? to, CancellationToken ct = default);
+        Task<ResponseContract<PlannedRpeDto>> SetPlannedRpeAsync(Guid coachId, Guid sessionId, PlannedRpeDto dto, CancellationToken ct = default);
+        Task<ResponseContract<IntensityCalibrationDto>> CalibrationAsync(Guid coachId, Guid? athleteId, Guid? teamId, DateTime? from, DateTime? to, CancellationToken ct = default);
     }
 
     /// <summary>
@@ -216,6 +218,204 @@ namespace BocciaCoaching.Services.Training
             return ResponseContract<RatingComparisonDto>.Ok(result);
         }
 
+        // ══════════════════════════════════════════════════════════════
+        // INTENSIDAD ESPERADA Y CALIBRACIÓN
+        // ══════════════════════════════════════════════════════════════
+
+        public async Task<ResponseContract<PlannedRpeDto>> SetPlannedRpeAsync(
+            Guid coachId, Guid sessionId, PlannedRpeDto dto, CancellationToken ct = default)
+        {
+            if (dto.Rpe is < 0 or > 10)
+                return ResponseContract<PlannedRpeDto>.Invalid("La intensidad esperada va de 0 a 10.");
+            var teams = await CoachTeamsAsync(coachId, ct);
+            var session = await Visible(coachId, teams).FirstOrDefaultAsync(s => s.TrainingSessionId == sessionId, ct);
+            if (session is null) return ResponseContract<PlannedRpeDto>.NotFound("La sesión no existe o no es de tus atletas.");
+            // Se fija antes de que el atleta entrene: así no la influye lo que ya reportó.
+            if (session.StartTime != null || IsInProgress(session.Status) || IsFinished(session.Status))
+                return ResponseContract<PlannedRpeDto>.Invalid(
+                    "La intensidad esperada se fija antes de que el atleta inicie la sesión.");
+            session.PlannedRpe = dto.Rpe;
+            session.PlannedRpeAt = dto.Rpe == null ? null : DateTime.Now;
+            session.UpdatedAt = DateTime.Now;
+            await context.SaveChangesAsync(ct);
+            return ResponseContract<PlannedRpeDto>.Ok(new PlannedRpeDto { Rpe = session.PlannedRpe },
+                dto.Rpe == null ? "Intensidad esperada borrada" : "Intensidad esperada guardada");
+        }
+
+        public async Task<ResponseContract<IntensityCalibrationDto>> CalibrationAsync(
+            Guid coachId, Guid? athleteId, Guid? teamId, DateTime? from, DateTime? to, CancellationToken ct = default)
+        {
+            if (athleteId is null && teamId is null)
+                return ResponseContract<IntensityCalibrationDto>.Invalid("Indica el atleta o el equipo.");
+            var end = (to ?? DateTime.Now).Date.AddDays(1);
+            var start = (from ?? end.AddDays(-180)).Date;
+            if (start >= end) return ResponseContract<IntensityCalibrationDto>.Invalid("El rango de fechas no es válido.");
+            if ((end - start).TotalDays > 400) return ResponseContract<IntensityCalibrationDto>.Invalid("El rango máximo es de un año.");
+
+            var teams = await CoachTeamsAsync(coachId, ct);
+            var query = Visible(coachId, teams)
+                .Where(s => s.StartTime != null && s.StartTime >= start && s.StartTime < end && s.AthleteRpe != null);
+            if (athleteId is { } a) query = query.Where(s => s.Microcycle!.Macrocycle!.AthleteId == a);
+            if (teamId is { } t) query = query.Where(s => s.Microcycle!.Macrocycle!.TeamId == t);
+
+            var rows = await query.AsNoTracking()
+                .Select(s => new
+                {
+                    s.TrainingSessionId,
+                    Date = s.StartTime!.Value,
+                    s.PlannedRpe,
+                    Athlete = s.AthleteRpe!.Value,
+                    AthleteId = s.Microcycle!.Macrocycle!.AthleteId,
+                    BlocksAvg = s.Parts.Where(p => p.AthleteRpe != null).Average(p => (double?)p.AthleteRpe),
+                })
+                .ToListAsync(ct);
+
+            var ids = rows.Select(r => r.AthleteId).Append(athleteId ?? Guid.Empty).Distinct().ToList();
+            var users = await context.Users.AsNoTracking()
+                .Where(u => ids.Contains(u.UserId))
+                .Select(u => new { u.UserId, u.FirstName, u.LastName, u.Image })
+                .ToDictionaryAsync(u => u.UserId, ct);
+            string NameOf(Guid id) => users.TryGetValue(id, out var u) ? $"{u.FirstName} {u.LastName}".Trim() : "Atleta";
+
+            var name = athleteId is { } ai
+                ? NameOf(ai)
+                : await context.Teams.AsNoTracking().Where(x => x.TeamId == teamId).Select(x => x.NameTeam).FirstOrDefaultAsync(ct) ?? "Equipo";
+
+            var paired = rows.Where(r => r.PlannedRpe != null).ToList();
+            var pairs = paired.Select(r => (Coach: r.PlannedRpe!.Value, Athlete: r.Athlete)).ToList();
+            var stats = Calibrate(pairs);
+
+            var dto = new IntensityCalibrationDto
+            {
+                Scope = athleteId != null ? "athlete" : "team",
+                AthleteId = athleteId,
+                TeamId = teamId,
+                Name = name,
+                From = start,
+                To = end.AddDays(-1),
+                Pairs = pairs.Count,
+                MissingPlanned = rows.Count - paired.Count,
+                MeanPlanned = stats.MeanPlanned,
+                MeanAthlete = stats.MeanAthlete,
+                Bias = stats.Bias,
+                Mae = stats.Mae,
+                Agreement = stats.Agreement,
+                Correlation = stats.Correlation,
+                Slope = stats.Slope,
+                Intercept = stats.Intercept,
+                Pattern = stats.Pattern,
+                Zones = stats.Zones,
+                Points = paired
+                    .OrderByDescending(r => r.Date)
+                    .Take(200)
+                    .Select(r => new IntensityPointDto
+                    {
+                        TrainingSessionId = r.TrainingSessionId,
+                        Date = r.Date,
+                        AthleteId = r.AthleteId,
+                        AthleteName = NameOf(r.AthleteId),
+                        Planned = r.PlannedRpe!.Value,
+                        Athlete = r.Athlete,
+                        BlocksAvg = r.BlocksAvg is { } b ? Math.Round(b, 1) : null,
+                    })
+                    .ToList(),
+            };
+
+            if (pairs.Count >= 5)
+            {
+                for (var p = 0; p <= 10; p++)
+                {
+                    var v = stats.Slope is { } sl && stats.Intercept is { } ic
+                        ? ic + sl * p
+                        : p + (stats.Bias ?? 0);
+                    dto.Expected.Add(new ExpectedRpeDto { Planned = p, Athlete = Math.Round(Math.Clamp(v, 0, 10), 1) });
+                }
+            }
+
+            if (athleteId is null)
+            {
+                dto.Athletes = paired
+                    .GroupBy(r => r.AthleteId)
+                    .Select(g =>
+                    {
+                        var st = Calibrate(g.Select(r => (r.PlannedRpe!.Value, r.Athlete)).ToList());
+                        return new AthleteCalibrationDto
+                        {
+                            AthleteId = g.Key,
+                            Name = NameOf(g.Key),
+                            Image = users.TryGetValue(g.Key, out var u) ? u.Image : null,
+                            Pairs = g.Count(),
+                            Bias = st.Bias,
+                            Mae = st.Mae,
+                            Agreement = st.Agreement,
+                            Slope = st.Slope,
+                            Pattern = st.Pattern,
+                        };
+                    })
+                    .OrderByDescending(x => x.Mae ?? 0)
+                    .ToList();
+            }
+            return ResponseContract<IntensityCalibrationDto>.Ok(dto);
+        }
+
+        private sealed record CalibrationStats(
+            double? MeanPlanned, double? MeanAthlete, double? Bias, double? Mae, double? Agreement,
+            double? Correlation, double? Slope, double? Intercept, string Pattern, List<IntensityZoneDto> Zones);
+
+        /// <summary>ES: Sesgo, error, acuerdo, recta de regresión, zonas (baja/media/alta) y patrón.</summary>
+        private static CalibrationStats Calibrate(List<(int Coach, int Athlete)> pairs)
+        {
+            static double R(double v, int d = 1) => Math.Round(v, d);
+            var zones = new List<IntensityZoneDto>();
+            foreach (var (key, label, min, max) in new[] { ("baja", "Baja (0-3)", 0, 3), ("media", "Media (4-6)", 4, 6), ("alta", "Alta (7-10)", 7, 10) })
+            {
+                var z = pairs.Where(p => p.Coach >= min && p.Coach <= max).ToList();
+                zones.Add(new IntensityZoneDto
+                {
+                    Zone = key,
+                    Label = label,
+                    Sessions = z.Count,
+                    CoachAvg = z.Count == 0 ? null : R(z.Average(p => p.Coach)),
+                    AthleteAvg = z.Count == 0 ? null : R(z.Average(p => p.Athlete)),
+                    Gap = z.Count == 0 ? null : R(z.Average(p => p.Athlete - p.Coach)),
+                    HarderPct = z.Count == 0 ? null : R(z.Count(p => p.Athlete - p.Coach > 1) * 100.0 / z.Count, 0),
+                    EasierPct = z.Count == 0 ? null : R(z.Count(p => p.Coach - p.Athlete > 1) * 100.0 / z.Count, 0),
+                });
+            }
+            if (pairs.Count == 0)
+                return new CalibrationStats(null, null, null, null, null, null, null, null, "insuficiente", zones);
+
+            var n = pairs.Count;
+            var mc = pairs.Average(p => p.Coach);
+            var ma = pairs.Average(p => p.Athlete);
+            var bias = pairs.Average(p => p.Athlete - p.Coach);
+            var mae = pairs.Average(p => Math.Abs(p.Athlete - p.Coach));
+            var agreement = pairs.Count(p => Math.Abs(p.Athlete - p.Coach) <= 1) * 100.0 / n;
+            var sxx = pairs.Sum(p => (p.Coach - mc) * (p.Coach - mc));
+            var syy = pairs.Sum(p => (p.Athlete - ma) * (p.Athlete - ma));
+            var sxy = pairs.Sum(p => (p.Coach - mc) * (p.Athlete - ma));
+            double? slope = sxx > 0 ? sxy / sxx : null;
+            double? intercept = slope is { } s ? ma - s * mc : null;
+            double? corr = sxx > 0 && syy > 0 ? sxy / Math.Sqrt(sxx * syy) : null;
+
+            var low = zones[0];
+            var high = zones[2];
+            string pattern;
+            if (n < 5) pattern = "insuficiente";
+            else if (mae <= 1.0 && Math.Abs(bias) < 1) pattern = "calibrado";
+            else if (slope is < 0.6 &&
+                     ((low.Sessions > 0 && low.Gap >= 1 && high.Sessions > 0 && high.Gap <= -1) ||
+                      (low.Sessions > 0 && low.Gap >= 1.5) || (high.Sessions > 0 && high.Gap <= -1.5)))
+                pattern = "compresion";
+            else if (bias >= 1.5) pattern = "subestima";
+            else if (bias <= -1.5) pattern = "sobreestima";
+            else pattern = "variable";
+
+            return new CalibrationStats(R(mc), R(ma), R(bias), R(mae), R(agreement, 0),
+                corr is { } c ? R(c, 2) : null, slope is { } sl ? R(sl, 2) : null, intercept is { } ic ? R(ic, 2) : null,
+                pattern, zones);
+        }
+
         private static string ComponentKey(string? name) => Norm(name).Replace("+", "").Replace(" ", "");
 
         private static RatingAgreementDto Agreement(IEnumerable<SessionPart> parts)
@@ -336,6 +536,8 @@ namespace BocciaCoaching.Services.Training
             dto.LastActivityAt = last;
             dto.Idle = state == "en_proceso" && last != null && now - last.Value > IdleAfter;
             dto.StartFatigueRpe = s.StartFatigueRpe;
+            dto.PlannedRpe = s.PlannedRpe;
+            dto.SessionRpe = s.AthleteRpe;
             dto.SectionsTotal = sections.Count;
             dto.SectionsDone = done.Count;
             dto.SectionsSkipped = sections.Count(x => Norm(x.Status) == Skipped);

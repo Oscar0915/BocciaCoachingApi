@@ -25,6 +25,10 @@ public class LiveTrainingSummaryDto
     public bool Idle { get; set; }
 
     public int? StartFatigueRpe { get; set; }
+    /// <summary>ES: Intensidad que esperaba el entrenador (RPE 0-10).</summary>
+    public int? PlannedRpe { get; set; }
+    /// <summary>ES: RPE de la sesión que reportó el atleta al terminar.</summary>
+    public int? SessionRpe { get; set; }
     public int SectionsTotal { get; set; }
     public int SectionsDone { get; set; }
     public int SectionsSkipped { get; set; }

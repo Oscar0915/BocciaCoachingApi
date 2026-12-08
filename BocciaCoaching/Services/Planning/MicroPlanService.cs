@@ -850,6 +850,8 @@ namespace BocciaCoaching.Services.Planning
                         ThrowPercentage = Math.Clamp(percent, 0, 100),
                         TotalThrowsBase = percent > 100 ? total : dto.Vpm,
                         CreatedAt = DateTime.Now,
+                        PlannedRpe = day.PlannedRpe is >= 0 and <= 10 ? day.PlannedRpe : null,
+                        PlannedRpeAt = day.PlannedRpe is >= 0 and <= 10 ? DateTime.Now : null,
                     };
 
                     var order = 1;

@@ -274,6 +274,8 @@ public sealed class MicroPlanSaveDayDto
     public string Day { get; set; } = string.Empty;
     public double Percent { get; set; }
     public int Duration { get; set; }
+    /// <summary>ES: Intensidad que el entrenador espera de la sesión (RPE 0-10).</summary>
+    public int? PlannedRpe { get; set; }
     public List<MicroPlanComponentDto> Components { get; set; } = new();
 }
 

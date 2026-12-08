@@ -17,6 +17,9 @@ namespace BocciaCoaching.Models.DTO.Session
         /// <summary>Fatiga percibida (RPE 0-10) al iniciar la sesión.</summary>
         public int? StartFatigueRpe { get; set; }
 
+        /// <summary>Intensidad que esperaba el entrenador (RPE 0-10).</summary>
+        public int? PlannedRpe { get; set; }
+
         /// <summary>Retroalimentación del atleta al terminar.</summary>
         public int? AthleteRpe { get; set; }
         public int? AthleteSatisfaction { get; set; }

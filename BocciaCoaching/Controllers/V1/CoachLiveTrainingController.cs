@@ -39,6 +39,23 @@ namespace BocciaCoaching.Controllers.V1
         public async Task<ActionResult<ResponseContract<LivePartDto>>> Rate(Guid partId, CoachPartRatingDto dto, CancellationToken ct)
             => FromResult(await service.RateAsync(User.GetUserId(), partId, dto, ct));
 
+        /// <summary>Intensidad que el entrenador espera de una sesión programada (RPE 0-10). Solo antes de que el atleta la inicie.</summary>
+        [HttpPut("sessions/{sessionId:guid}/planned-rpe")]
+        public async Task<ActionResult<ResponseContract<PlannedRpeDto>>> PlannedRpe(Guid sessionId, PlannedRpeDto dto, CancellationToken ct)
+            => FromResult(await service.SetPlannedRpeAsync(User.GetUserId(), sessionId, dto, ct));
+
+        /// <summary>Calibración de la intensidad de un atleta: esperada por el entrenador vs. RPE del atleta (por defecto, 180 días).</summary>
+        [HttpGet("athletes/{athleteId:guid}/intensity-calibration")]
+        public async Task<ActionResult<ResponseContract<IntensityCalibrationDto>>> AthleteCalibration(
+            Guid athleteId, [FromQuery] DateTime? from, [FromQuery] DateTime? to, CancellationToken ct)
+            => FromResult(await service.CalibrationAsync(User.GetUserId(), athleteId, null, from, to, ct));
+
+        /// <summary>Calibración de la intensidad del equipo, con el detalle por atleta.</summary>
+        [HttpGet("teams/{teamId:guid}/intensity-calibration")]
+        public async Task<ActionResult<ResponseContract<IntensityCalibrationDto>>> TeamCalibration(
+            Guid teamId, [FromQuery] DateTime? from, [FromQuery] DateTime? to, CancellationToken ct)
+            => FromResult(await service.CalibrationAsync(User.GetUserId(), null, teamId, from, to, ct));
+
         /// <summary>Atleta vs. entrenador por componente entre <c>from</c> y <c>to</c> (por defecto, los últimos 90 días).</summary>
         [HttpGet("athletes/{athleteId:guid}/rating-comparison")]
         public async Task<ActionResult<ResponseContract<RatingComparisonDto>>> Comparison(

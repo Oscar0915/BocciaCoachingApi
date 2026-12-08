@@ -53,6 +53,14 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Esfuerzo percibido (RPE) 1-10.</summary>
         public int? AthleteRpe { get; set; }
 
+        // ── Intensidad esperada por el entrenador ──
+        /// <summary>
+        /// ES: Intensidad que el entrenador espera de la sesión (RPE CR-10, 0-10), fijada al programarla y
+        /// antes de que el atleta la inicie. Se cruza con el RPE del atleta para calibrar la percepción.
+        /// </summary>
+        public int? PlannedRpe { get; set; }
+        public DateTime? PlannedRpeAt { get; set; }
+
         /// <summary>ES: Cómo se sintió: 1 (mal) a 5 (excelente).</summary>
         public int? AthleteSatisfaction { get; set; }
 

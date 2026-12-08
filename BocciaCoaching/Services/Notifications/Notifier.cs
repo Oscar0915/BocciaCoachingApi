@@ -167,7 +167,10 @@ namespace BocciaCoaching.Services.Notifications
                 var parts = new List<string> { $"{done}/{sections.Count} tandas" };
                 if (throws > 0) parts.Add($"{Math.Round(withHits.Sum(x => x.Hits!.Value) * 100.0 / throws)} % de aciertos");
                 if (s.StartFatigueRpe != null) parts.Add($"llegó con fatiga {s.StartFatigueRpe}/10");
-                if (s.AthleteRpe != null) parts.Add($"esfuerzo {s.AthleteRpe}/10");
+                if (s.AthleteRpe != null)
+                    parts.Add(s.PlannedRpe != null
+                        ? $"esfuerzo {s.AthleteRpe}/10 (esperabas {s.PlannedRpe}/10)"
+                        : $"esfuerzo {s.AthleteRpe}/10");
                 if (s.AthleteSatisfaction is >= 1 and <= 5)
                     parts.Add(new[] { "se sintió mal", "regular", "normal", "bien", "excelente" }[s.AthleteSatisfaction.Value - 1]);
                 var text = string.Join(" · ", parts) + ".";
