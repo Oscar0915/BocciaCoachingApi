@@ -20,8 +20,10 @@ namespace BocciaCoaching.Services.Geo
         public string Flag { get; set; } = string.Empty;
         /// <summary>ES: Cómo se llama el primer nivel en ese país (Departamento, Estado, Provincia...).</summary>
         public string? SubdivisionLabel { get; set; }
-        /// <summary>ES: Tiene municipios en el catálogo (Colombia: DIVIPOLA; Brasil: IBGE).</summary>
+        /// <summary>ES: Tiene municipios en el catálogo (Colombia: DIVIPOLA; Brasil: IBGE; Argentina: localidades INDEC).</summary>
         public bool HasMunicipalities { get; set; }
+        /// <summary>ES: Cómo se llama el segundo nivel en ese país (Municipio, Localidad...).</summary>
+        public string? MunicipalityLabel { get; set; }
     }
 
     /// <summary>ES: Primer nivel de la división política según ISO 3166-2 (p. ej. CO-COR).</summary>
@@ -37,7 +39,8 @@ namespace BocciaCoaching.Services.Geo
         public string? Ibge { get; set; }
     }
 
-    /// <summary>ES: Municipio: DIVIPOLA del DANE en Colombia (5 dígitos, 23001) o IBGE en Brasil (7 dígitos, 3550308).</summary>
+    /// <summary>ES: Municipio: DIVIPOLA del DANE en Colombia (5 dígitos, 23001), IBGE en Brasil (7 dígitos, 3550308)
+    /// o localidad censal del INDEC en Argentina (8 dígitos, 82084270 = Rosario).</summary>
     public sealed class GeoMunicipality
     {
         public string Code { get; set; } = string.Empty;
@@ -126,6 +129,7 @@ namespace BocciaCoaching.Services.Geo
     /// <item>Primer nivel: ISO 3166-2 (departamentos, estados, provincias...).</item>
     /// <item>Municipios de Colombia: DIVIPOLA del DANE (1.122, incluye áreas no municipalizadas).</item>
     /// <item>Municipios de Brasil: IBGE (5.571, incluye Brasília y Fernando de Noronha).</item>
+    /// <item>Localidades de Argentina: localidades censales del INDEC (3.525, código de 8 dígitos).</item>
     /// </list>
     /// </summary>
     public sealed class GeoCatalog : IGeoCatalog
@@ -288,7 +292,7 @@ namespace BocciaCoaching.Services.Geo
             if (municipalityCode != null)
             {
                 mun = Municipality(municipalityCode);
-                if (mun == null) return (null, "El municipio no existe en el catálogo (DIVIPOLA / IBGE).");
+                if (mun == null) return (null, "El municipio o localidad no existe en el catálogo (DIVIPOLA / IBGE / INDEC).");
                 if (subdivisionCode != null && !mun.Subdivision.Equals(subdivisionCode, StringComparison.OrdinalIgnoreCase))
                     return (null, "El municipio no pertenece al departamento elegido.");
                 subdivisionCode = mun.Subdivision;
@@ -328,8 +332,10 @@ namespace BocciaCoaching.Services.Geo
             var result = new List<GeoPlace>();
 
             var subs = (countryCode != null ? SubdivisionsOf(countryCode) : _file.Subdivisions)
-                .Where(s => Normalize(s.Name).Contains(n))
-                .OrderBy(s => Normalize(s.Name).StartsWith(n) ? 0 : 1).ThenBy(s => s.Name)
+                .Select(s => (s, rank: Rank(Normalize(s.Name), n)))
+                .Where(x => x.rank < 9)
+                .OrderBy(x => x.rank).ThenBy(x => x.s.Name)
+                .Select(x => x.s)
                 .Take(limit);
             foreach (var s in subs)
                 result.Add(new GeoPlace
@@ -339,9 +345,11 @@ namespace BocciaCoaching.Services.Geo
                 });
 
             var muns = _file.Municipalities
-                .Where(m => Normalize(m.Name).Contains(n) &&
-                            (countryCode == null || (Subdivision(m.Subdivision)?.Country.Equals(countryCode, StringComparison.OrdinalIgnoreCase) ?? false)))
-                .OrderBy(m => Normalize(m.Name).StartsWith(n) ? 0 : 1).ThenBy(m => m.Name)
+                .Where(m => countryCode == null || (Subdivision(m.Subdivision)?.Country.Equals(countryCode, StringComparison.OrdinalIgnoreCase) ?? false))
+                .Select(m => (m, rank: Rank(Normalize(m.Name), n)))
+                .Where(x => x.rank < 9)
+                .OrderBy(x => x.rank).ThenBy(x => x.m.Name)
+                .Select(x => x.m)
                 .Take(limit);
             foreach (var m in muns)
             {
@@ -354,9 +362,24 @@ namespace BocciaCoaching.Services.Geo
                 });
             }
             return result
-                .OrderBy(p => Normalize(p.MunicipalityName ?? p.SubdivisionName ?? string.Empty).StartsWith(n) ? 0 : 1)
+                .OrderBy(p => Rank(Normalize(p.MunicipalityName ?? p.SubdivisionName ?? string.Empty), n))
                 .Take(limit)
                 .ToList();
+        }
+
+        /// <summary>ES: 0 igual, 1 empieza por, 2 alguna palabra empieza por, 3 contiene, 9 no coincide.
+        /// También compara sin espacios ("santabarbara", "olhosdagua").</summary>
+        private static int Rank(string name, string q)
+        {
+            if (name == q) return 0;
+            if (name.StartsWith(q)) return 1;
+            if (name.Contains(" " + q)) return 2;
+            if (name.Contains(q)) return 3;
+            var compact = name.Replace(" ", string.Empty);
+            var cq = q.Replace(" ", string.Empty);
+            if (compact.StartsWith(cq)) return 4;
+            if (compact.Contains(cq)) return 5;
+            return 9;
         }
 
         public GeoPlace? Place(string? code)
@@ -414,6 +437,8 @@ namespace BocciaCoaching.Services.Geo
             {
                 var cat = CharUnicodeInfo.GetUnicodeCategory(ch);
                 if (cat == UnicodeCategory.NonSpacingMark) continue;
+                // Apóstrofos fuera ("d'Oeste" → "doeste", "Olhos-d'Água" → "olhos dagua").
+                if (ch is '\'' or '\u2019' or '\u2018' or '`' or '\u00b4') continue;
                 if (char.IsLetterOrDigit(ch))
                 {
                     sb.Append(ch);

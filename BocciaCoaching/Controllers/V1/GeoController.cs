@@ -17,7 +17,9 @@ namespace BocciaCoaching.Controllers.V1
     public sealed class GeoController(IGeoCatalog geo) : ApiControllerBase
     {
         /// <summary>Versión y fuentes del catálogo, con totales.</summary>
+        /// Sin caché: los clientes usan la versión para invalidar lo que guardaron (?v=).
         [HttpGet]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         public ActionResult<ResponseContract<object>> Info() => FromResult(ResponseContract<object>.Ok(new
         {
             geo.Version,
