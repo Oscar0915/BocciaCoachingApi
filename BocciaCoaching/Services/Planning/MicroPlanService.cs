@@ -852,6 +852,7 @@ namespace BocciaCoaching.Services.Planning
                         CreatedAt = DateTime.Now,
                         PlannedRpe = day.PlannedRpe is >= 0 and <= 10 ? day.PlannedRpe : null,
                         PlannedRpeAt = day.PlannedRpe is >= 0 and <= 10 ? DateTime.Now : null,
+                        ScheduledTime = Utils.SessionTime.Normalize(day.ScheduledTime),
                     };
 
                     var order = 1;

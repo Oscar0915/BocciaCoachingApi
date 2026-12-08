@@ -11,6 +11,10 @@ public class LiveTrainingSummaryDto
     public string? TeamName { get; set; }
     public string DayOfWeek { get; set; } = string.Empty;
     public DateTime Date { get; set; }
+    /// <summary>ES: Hora programada "HH:mm" y posición entre las sesiones del atleta ese día.</summary>
+    public string? ScheduledTime { get; set; }
+    public int DayIndex { get; set; } = 1;
+    public int DayCount { get; set; } = 1;
 
     /// <summary>ES: "en_proceso", "programada" (de hoy, aún sin iniciar) o "finalizada".</summary>
     public string State { get; set; } = "programada";
@@ -111,6 +115,12 @@ public sealed class LiveSectionDto
     public DateTime? EndTime { get; set; }
     public int Seconds { get; set; }
     public bool Current { get; set; }
+}
+
+/// <summary>ES: Hora programada de una sesión ("HH:mm"). Null la borra.</summary>
+public sealed class SessionTimeDto
+{
+    public string? Time { get; set; }
 }
 
 /// <summary>ES: Aciertos de una tanda contados por el entrenador. Null los borra.</summary>

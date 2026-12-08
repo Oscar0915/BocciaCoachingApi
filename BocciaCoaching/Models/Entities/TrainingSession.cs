@@ -64,6 +64,13 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Entrenador que inició la sesión desde su dispositivo (atleta sin dispositivo).</summary>
         public Guid? StartedByCoachId { get; set; }
 
+        /// <summary>
+        /// ES: Hora programada ("HH:mm", opcional). Un atleta puede tener varias sesiones el mismo día:
+        /// se ordenan por esta hora y luego por la fecha de creación.
+        /// </summary>
+        [System.ComponentModel.DataAnnotations.MaxLength(5)]
+        public string? ScheduledTime { get; set; }
+
         /// <summary>ES: Cómo se sintió: 1 (mal) a 5 (excelente).</summary>
         public int? AthleteSatisfaction { get; set; }
 

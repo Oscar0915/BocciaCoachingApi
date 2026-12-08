@@ -13,6 +13,7 @@ namespace BocciaCoaching.Services.Training
         Task<ResponseContract<LiveTrainingDto>> GetAsync(Guid coachId, Guid sessionId, TimeZoneInfo zone, CancellationToken ct = default);
         Task<ResponseContract<LivePartDto>> RateAsync(Guid coachId, Guid partId, CoachPartRatingDto dto, CancellationToken ct = default);
         Task<ResponseContract<RatingComparisonDto>> ComparisonAsync(Guid coachId, Guid athleteId, DateTime? from, DateTime? to, CancellationToken ct = default);
+        Task<ResponseContract<SessionTimeDto>> SetTimeAsync(Guid coachId, Guid sessionId, SessionTimeDto dto, CancellationToken ct = default);
         Task<ResponseContract<LiveSectionDto>> SetCoachHitsAsync(Guid coachId, Guid sectionId, CoachHitsDto dto, CancellationToken ct = default);
         /// <summary>ES: Atleta de la sesión, bloque o tanda, si es de los atletas del entrenador.</summary>
         Task<Guid?> AthleteForAsync(Guid coachId, Guid? sessionId, Guid? partId, Guid? sectionId, CancellationToken ct = default);
@@ -59,11 +60,27 @@ namespace BocciaCoaching.Services.Training
             sessions = sessions.Where(s => DateOf(s) == today).ToList();
 
             var people = await PeopleAsync(sessions, ct);
+
+            // Un atleta puede tener varias sesiones hoy: "Sesión 1 de 2", en orden de hora.
+            var position = new Dictionary<Guid, (int Index, int Count)>();
+            foreach (var g in sessions.GroupBy(s => s.Microcycle!.Macrocycle!.AthleteId))
+            {
+                var ordered = g.OrderBy(s => SessionTime.SortKey(s.ScheduledTime)).ThenBy(s => s.CreatedAt).ToList();
+                for (var i = 0; i < ordered.Count; i++) position[ordered[i].TrainingSessionId] = (i + 1, ordered.Count);
+            }
+
             var list = sessions
-                .Select(s => Fill(new LiveTrainingSummaryDto(), s, people, now))
+                .Select(s =>
+                {
+                    var dto = Fill(new LiveTrainingSummaryDto(), s, people, now);
+                    (dto.DayIndex, dto.DayCount) = position.GetValueOrDefault(s.TrainingSessionId, (1, 1));
+                    return dto;
+                })
                 .OrderBy(x => x.State switch { "en_proceso" => 0, "programada" => 1, _ => 2 })
+                .ThenBy(x => x.State == "programada" ? SessionTime.SortKey(x.ScheduledTime) : "")
                 .ThenByDescending(x => x.State == "programada" ? DateTime.MinValue : x.StartTime ?? DateTime.MinValue)
                 .ThenBy(x => x.AthleteName)
+                .ThenBy(x => x.DayIndex)
                 .ToList();
             return ResponseContract<List<LiveTrainingSummaryDto>>.Ok(list);
         }
@@ -87,6 +104,15 @@ namespace BocciaCoaching.Services.Training
             var people = await PeopleAsync(new[] { s }, ct);
             var dto = Fill(new LiveTrainingDto(), s, people, DateTime.Now);
             dto.MacrocycleName = s.Microcycle?.Macrocycle?.Name;
+            var siblings = (await context.TrainingSessions.AsNoTracking()
+                    .Where(x => x.MicrocycleId == s.MicrocycleId && x.DayOfWeek == s.DayOfWeek && x.Status != "cancelada")
+                    .Select(x => new { x.TrainingSessionId, x.ScheduledTime, x.CreatedAt })
+                    .ToListAsync(ct))
+                .OrderBy(x => SessionTime.SortKey(x.ScheduledTime)).ThenBy(x => x.CreatedAt)
+                .Select(x => x.TrainingSessionId)
+                .ToList();
+            dto.DayIndex = Math.Max(1, siblings.IndexOf(s.TrainingSessionId) + 1);
+            dto.DayCount = Math.Max(1, siblings.Count);
             dto.MicrocycleNumber = s.Microcycle?.Number ?? 0;
             dto.PhotosCount = new[] { s.PhotoEvidence1, s.PhotoEvidence2, s.PhotoEvidence3, s.PhotoEvidence4 }
                 .Count(p => !string.IsNullOrWhiteSpace(p));
@@ -211,6 +237,28 @@ namespace BocciaCoaching.Services.Training
                     .ToList(),
             };
             return ResponseContract<RatingComparisonDto>.Ok(result);
+        }
+
+        // ══════════════════════════════════════════════════════════════
+        // HORA PROGRAMADA (varias sesiones el mismo día)
+        // ══════════════════════════════════════════════════════════════
+
+        public async Task<ResponseContract<SessionTimeDto>> SetTimeAsync(
+            Guid coachId, Guid sessionId, SessionTimeDto dto, CancellationToken ct = default)
+        {
+            var time = SessionTime.Normalize(dto.Time);
+            if (!string.IsNullOrWhiteSpace(dto.Time) && time == null)
+                return ResponseContract<SessionTimeDto>.Invalid("La hora debe tener el formato HH:mm (por ejemplo 08:30).");
+            var teams = await CoachTeamsAsync(coachId, ct);
+            var session = await Visible(coachId, teams).FirstOrDefaultAsync(s => s.TrainingSessionId == sessionId, ct);
+            if (session is null) return ResponseContract<SessionTimeDto>.NotFound("La sesión no existe o no es de tus atletas.");
+            if (IsFinished(session.Status))
+                return ResponseContract<SessionTimeDto>.Invalid("La sesión ya terminó.");
+            session.ScheduledTime = time;
+            session.UpdatedAt = DateTime.Now;
+            await context.SaveChangesAsync(ct);
+            return ResponseContract<SessionTimeDto>.Ok(new SessionTimeDto { Time = time },
+                time == null ? "Hora borrada" : "Hora guardada");
         }
 
         // ══════════════════════════════════════════════════════════════
@@ -567,6 +615,7 @@ namespace BocciaCoaching.Services.Training
             dto.TeamName = people.Teams.GetValueOrDefault(macro.TeamId);
             dto.DayOfWeek = s.DayOfWeek;
             dto.Date = DateOf(s);
+            dto.ScheduledTime = SessionTime.Normalize(s.ScheduledTime);
             dto.State = state;
             dto.PlannedMinutes = s.Duration;
             dto.StartTime = s.StartTime;

@@ -39,6 +39,11 @@ namespace BocciaCoaching.Controllers.V1
         public async Task<ActionResult<ResponseContract<LivePartDto>>> Rate(Guid partId, CoachPartRatingDto dto, CancellationToken ct)
             => FromResult(await service.RateAsync(User.GetUserId(), partId, dto, ct));
 
+        /// <summary>Hora programada de una sesión ("HH:mm"); sirve para ordenar varias sesiones del mismo día.</summary>
+        [HttpPut("sessions/{sessionId:guid}/time")]
+        public async Task<ActionResult<ResponseContract<SessionTimeDto>>> Time(Guid sessionId, SessionTimeDto dto, CancellationToken ct)
+            => FromResult(await service.SetTimeAsync(User.GetUserId(), sessionId, dto, ct));
+
         /// <summary>Aciertos de una tanda contados por el entrenador (0 a los lanzamientos de la tanda). Null los borra.</summary>
         [HttpPut("live-trainings/sections/{sectionId:guid}/hits")]
         public async Task<ActionResult<ResponseContract<LiveSectionDto>>> CoachHits(Guid sectionId, CoachHitsDto dto, CancellationToken ct)

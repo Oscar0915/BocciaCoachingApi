@@ -20,6 +20,9 @@ namespace BocciaCoaching.Models.DTO.Session
         /// <summary>Intensidad que esperaba el entrenador (RPE 0-10).</summary>
         public int? PlannedRpe { get; set; }
 
+        /// <summary>Hora programada "HH:mm" y posición entre las sesiones del mismo día.</summary>
+        public string? ScheduledTime { get; set; }
+
         /// <summary>Retroalimentación del atleta al terminar.</summary>
         public int? AthleteRpe { get; set; }
         public int? AthleteSatisfaction { get; set; }
@@ -101,6 +104,8 @@ namespace BocciaCoaching.Models.DTO.Session
         public int TotalParts { get; set; }
         public int TotalSections { get; set; }
         public DateTime CreatedAt { get; set; }
+        /// <summary>Hora programada "HH:mm" (opcional).</summary>
+        public string? ScheduledTime { get; set; }
     }
 }
 

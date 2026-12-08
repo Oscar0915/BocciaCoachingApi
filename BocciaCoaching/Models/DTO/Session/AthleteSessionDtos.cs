@@ -49,6 +49,8 @@ namespace BocciaCoaching.Models.DTO.Session
         public int TotalParts { get; set; }
         public int TotalSections { get; set; }
         public DateTime CreatedAt { get; set; }
+        /// <summary>Hora programada "HH:mm" (opcional).</summary>
+        public string? ScheduledTime { get; set; }
     }
 }
 

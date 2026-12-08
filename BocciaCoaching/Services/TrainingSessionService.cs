@@ -162,8 +162,11 @@ namespace BocciaCoaching.Services
                     MaxThrows = s.MaxThrows,
                     TotalParts = s.Parts.Count,
                     TotalSections = s.Parts.Sum(p => p.Sections.Count),
-                    CreatedAt = s.CreatedAt
-                }).ToList();
+                    CreatedAt = s.CreatedAt,
+                    ScheduledTime = s.ScheduledTime,
+                })
+                .OrderBy(s => Utils.SessionTime.SortKey(s.ScheduledTime)).ThenBy(s => s.CreatedAt)
+                .ToList();
 
                 return ResponseContract<List<TrainingSessionSummaryDto>>.Ok(summaries);
             }
@@ -434,6 +437,7 @@ namespace BocciaCoaching.Services
                 StartFatigueRpe = session.StartFatigueRpe,
                 AthleteRpe = session.AthleteRpe,
                 PlannedRpe = session.PlannedRpe,
+                ScheduledTime = session.ScheduledTime,
                 AthleteSatisfaction = session.AthleteSatisfaction,
                 AthleteFeedback = session.AthleteFeedback,
                 FeedbackAt = session.FeedbackAt,
@@ -518,8 +522,10 @@ namespace BocciaCoaching.Services
                     MaxThrows = s.MaxThrows,
                     TotalParts = s.Parts.Count,
                     TotalSections = s.Parts.Sum(p => p.Sections.Count),
-                    CreatedAt = s.CreatedAt
-                }).ToList();
+                    CreatedAt = s.CreatedAt,
+                    ScheduledTime = s.ScheduledTime,
+                })
+                .ToList();
 
                 return ResponseContract<List<AthleteSessionSummaryDto>>.Ok(summaries, $"Se encontraron {summaries.Count} sesiones");
             }

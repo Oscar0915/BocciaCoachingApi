@@ -3,6 +3,7 @@ using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.DTO.Session;
 using BocciaCoaching.Models.Entities;
 using Microsoft.AspNetCore.Http;
+using BocciaCoaching.Utils;
 using Microsoft.EntityFrameworkCore;
 
 namespace BocciaCoaching.Services.Training
@@ -69,6 +70,10 @@ namespace BocciaCoaching.Services.Training
             public int Throws { get; set; }
             public int Sections { get; set; }
             public int SectionsDone { get; set; }
+            public string? ScheduledTime { get; set; }
+            public DateTime CreatedAt { get; set; }
+            public int DayIndex { get; set; } = 1;
+            public int DayCount { get; set; } = 1;
             public DateTime Date => MicroStart.Date.AddDays(DayOffset(DayOfWeek));
         }
 
@@ -112,10 +117,25 @@ namespace BocciaCoaching.Services.Training
                     Throws = s.Parts.SelectMany(p => p.Sections).Sum(x => x.NumberOfThrows),
                     Sections = s.Parts.SelectMany(p => p.Sections).Count(),
                     SectionsDone = s.Parts.SelectMany(p => p.Sections).Count(x => x.Status == Done),
+                    ScheduledTime = s.ScheduledTime,
+                    CreatedAt = s.CreatedAt,
                 })
                 .ToListAsync(ct);
 
-            var sessions = rows.Where(r => !IsCancelled(r.Status)).OrderBy(r => r.Date).ThenBy(r => r.MicroNumber).ToList();
+            // Puede haber varias sesiones el mismo día: se ordenan por la hora programada y la creación.
+            var sessions = rows.Where(r => !IsCancelled(r.Status))
+                .OrderBy(r => r.Date).ThenBy(r => SessionTime.SortKey(r.ScheduledTime)).ThenBy(r => r.CreatedAt)
+                .ToList();
+            foreach (var g in sessions.GroupBy(r => r.Date))
+            {
+                var i = 0;
+                var n = g.Count();
+                foreach (var r in g)
+                {
+                    r.DayIndex = ++i;
+                    r.DayCount = n;
+                }
+            }
             var past = sessions.Where(r => r.Date <= today).ToList();
 
             // Racha actual: desde la más reciente hacia atrás; la de hoy aún pendiente no la rompe.
@@ -179,6 +199,7 @@ namespace BocciaCoaching.Services.Training
                     .Where(r => r.Date >= today && !IsDone(r.Status) && r.Id != currentSession?.Id)
                     .Take(5).Select(Card).ToList(),
                 Recent = done.OrderByDescending(r => r.EndTime ?? r.Date).Take(5).Select(Card).ToList(),
+                Today = sessions.Where(r => r.Date == today).Select(Card).ToList(),
                 StreakAtRisk = current > 0 && todayPending is not null,
             };
             dto.Message = Motivation(dto, todayPending is not null || inProgress is not null);
@@ -201,6 +222,9 @@ namespace BocciaCoaching.Services.Training
             DurationSeconds = r.StartTime.HasValue && r.EndTime.HasValue && r.EndTime > r.StartTime
                 ? (int)(r.EndTime.Value - r.StartTime.Value).TotalSeconds
                 : null,
+            ScheduledTime = SessionTime.Normalize(r.ScheduledTime),
+            DayIndex = r.DayIndex,
+            DayCount = r.DayCount,
         };
 
         private static string Motivation(TrainingStreakDto s, bool hasToday)
@@ -248,6 +272,17 @@ namespace BocciaCoaching.Services.Training
 
             if (Norm(session.Status) is "programada" or "")
             {
+                // Varias sesiones el mismo día: solo una en curso a la vez.
+                var other = await context.TrainingSessions.AsNoTracking()
+                    .Where(s => s.TrainingSessionId != sessionId && s.Status == "en_proceso" &&
+                                s.Microcycle!.Macrocycle!.AthleteId == athleteId)
+                    .Select(s => new { s.DayOfWeek, s.ScheduledTime })
+                    .FirstOrDefaultAsync(ct);
+                if (other != null)
+                    return ResponseContract<TrainingPlayerDto>.Invalid(
+                        $"Hay otra sesión en curso ({other.DayOfWeek}{(other.ScheduledTime is null ? "" : $" {other.ScheduledTime}")}). " +
+                        "Termínala antes de iniciar esta.");
+
                 // Solo se pueden realizar las sesiones del día en curso.
                 var date = session.Microcycle!.StartDate.Date.AddDays(DayOffset(session.DayOfWeek));
                 var today = Today(zone);
@@ -699,6 +734,15 @@ namespace BocciaCoaching.Services.Training
             var rules = await RulesAsync(s.Microcycle!.Macrocycle!.TeamId, athleteId, ct);
             var date = s.Microcycle!.StartDate.Date.AddDays(DayOffset(s.DayOfWeek));
 
+            // Sesiones del mismo día (en orden) para mostrar "Sesión 2 de 2".
+            var siblings = (await context.TrainingSessions.AsNoTracking()
+                    .Where(x => x.MicrocycleId == s.MicrocycleId && x.DayOfWeek == s.DayOfWeek && x.Status != "cancelada")
+                    .Select(x => new { x.TrainingSessionId, x.ScheduledTime, x.CreatedAt })
+                    .ToListAsync(ct))
+                .OrderBy(x => SessionTime.SortKey(x.ScheduledTime)).ThenBy(x => x.CreatedAt)
+                .Select(x => x.TrainingSessionId)
+                .ToList();
+
             // Bloques teóricos: título del cuestionario y resultado del atleta.
             var quizParts = s.Parts.Where(p => p.QuizId != null).ToList();
             var quizIds = quizParts.Select(p => p.QuizId!.Value).ToList();
@@ -720,6 +764,9 @@ namespace BocciaCoaching.Services.Training
                 Date = s.Microcycle!.StartDate.Date.AddDays(DayOffset(s.DayOfWeek)),
                 DayOfWeek = s.DayOfWeek,
                 MacrocycleName = s.Microcycle.Macrocycle?.Name ?? string.Empty,
+                ScheduledTime = SessionTime.Normalize(s.ScheduledTime),
+                DayIndex = siblings.IndexOf(s.TrainingSessionId) + 1,
+                DayCount = Math.Max(1, siblings.Count),
                 MicrocycleNumber = s.Microcycle.Number,
                 MicrocycleType = s.Microcycle.Type,
                 Status = s.Status,

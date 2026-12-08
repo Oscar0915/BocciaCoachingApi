@@ -276,6 +276,8 @@ public sealed class MicroPlanSaveDayDto
     public int Duration { get; set; }
     /// <summary>ES: Intensidad que el entrenador espera de la sesión (RPE 0-10).</summary>
     public int? PlannedRpe { get; set; }
+    /// <summary>ES: Hora programada "HH:mm" (opcional; útil con varias sesiones el mismo día).</summary>
+    public string? ScheduledTime { get; set; }
     public List<MicroPlanComponentDto> Components { get; set; } = new();
 }
 

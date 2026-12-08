@@ -76,6 +76,9 @@ namespace BocciaCoaching.Models.DTO.Agenda
         public bool HasTheory { get; set; }
         public DateTime? StartTime { get; set; }
         public DateTime? EndTime { get; set; }
+        /// <summary>ES: Hora programada "HH:mm" (opcional; puede haber varias sesiones el mismo día).</summary>
+        public string? ScheduledTime { get; set; }
+        public DateTime CreatedAt { get; set; }
     }
 
     /// <summary>ES: Microciclo de un atleta que cae en el rango (para la vista por atleta).</summary>
@@ -177,6 +180,8 @@ namespace BocciaCoaching.Services.Agenda
                     s.Duration,
                     s.StartTime,
                     s.EndTime,
+                    s.ScheduledTime,
+                    s.CreatedAt,
                     Throws = s.Parts.SelectMany(p => p.Sections).Sum(x => (int?)x.NumberOfThrows) ?? 0,
                     Parts = s.Parts.Count,
                     HasTheory = s.Parts.Any(p => p.QuizId != null),
@@ -226,9 +231,14 @@ namespace BocciaCoaching.Services.Agenda
                     HasTheory = s.HasTheory,
                     StartTime = s.StartTime,
                     EndTime = s.EndTime,
+                    ScheduledTime = s.ScheduledTime,
+                    CreatedAt = s.CreatedAt,
                 });
             }
-            result.Sessions = result.Sessions.OrderBy(s => s.Date).ThenBy(s => s.AthleteName).ToList();
+            result.Sessions = result.Sessions
+                .OrderBy(s => s.Date).ThenBy(s => s.AthleteName)
+                .ThenBy(s => Utils.SessionTime.SortKey(s.ScheduledTime)).ThenBy(s => s.CreatedAt)
+                .ToList();
             return ResponseContract<CoachAgendaDto>.Ok(result);
         }
 

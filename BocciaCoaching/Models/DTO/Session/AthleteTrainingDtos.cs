@@ -24,6 +24,8 @@ public sealed class TrainingStreakDto
 
     public TrainingSessionCardDto? Current { get; set; }
     public List<TrainingSessionCardDto> Upcoming { get; set; } = new();
+    /// <summary>ES: Todas las sesiones de hoy, en orden (puede haber varias el mismo día).</summary>
+    public List<TrainingSessionCardDto> Today { get; set; } = new();
     public List<TrainingSessionCardDto> Recent { get; set; } = new();
 
     /// <summary>ES: Racha en riesgo: hay una sesión de hoy sin terminar y la racha es mayor que 0.</summary>
@@ -53,6 +55,10 @@ public sealed class TrainingSessionCardDto
     public int Sections { get; set; }
     public int SectionsDone { get; set; }
     public int? DurationSeconds { get; set; }
+    /// <summary>ES: Hora programada "HH:mm" y posición entre las sesiones de ese día (1 de 2...).</summary>
+    public string? ScheduledTime { get; set; }
+    public int DayIndex { get; set; } = 1;
+    public int DayCount { get; set; } = 1;
 }
 
 /// <summary>ES: Sesión lista para el modo entrenamiento (tarjetas una a una).</summary>
@@ -61,6 +67,10 @@ public sealed class TrainingPlayerDto
     public Guid TrainingSessionId { get; set; }
     public DateTime Date { get; set; }
     public string DayOfWeek { get; set; } = string.Empty;
+    /// <summary>ES: Hora programada "HH:mm" y posición entre las sesiones de ese día.</summary>
+    public string? ScheduledTime { get; set; }
+    public int DayIndex { get; set; } = 1;
+    public int DayCount { get; set; } = 1;
     public string MacrocycleName { get; set; } = string.Empty;
     public int MicrocycleNumber { get; set; }
     public string MicrocycleType { get; set; } = string.Empty;
