@@ -487,6 +487,33 @@ namespace BocciaCoaching.Services.Maintenance
             // Hora programada (varias sesiones el mismo día).
             await EnsureColumnAsync("TrainingSession", "ScheduledTime", "varchar(5) NULL", ct);
 
+            // Calibración de boccias (atletas BC3): cada bola y sus mediciones altura → distancia.
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `BocciaBall` (
+                    `BocciaBallId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AthleteId`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Color`        varchar(10) NOT NULL,
+                    `Name`         varchar(60) NOT NULL,
+                    `Notes`        varchar(200) NULL,
+                    `Selected`     tinyint(1) NOT NULL DEFAULT 0,
+                    `CreatedAt`    datetime(6) NOT NULL,
+                    `UpdatedAt`    datetime(6) NULL,
+                    PRIMARY KEY (`BocciaBallId`),
+                    INDEX `IX_BocciaBall_Athlete` (`AthleteId`, `Color`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `BocciaBallCalibration` (
+                    `BocciaBallCalibrationId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `BocciaBallId`            char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `RampHeightCm`            double NOT NULL,
+                    `DistanceM`               double NOT NULL,
+                    `MeasuredAt`              datetime(6) NOT NULL,
+                    PRIMARY KEY (`BocciaBallCalibrationId`),
+                    INDEX `IX_BocciaBallCalibration_Ball` (`BocciaBallId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+
             // Índices para las consultas más frecuentes (agenda, en vivo, racha, evaluaciones).
             // Las claves foráneas ya tienen índice en InnoDB; estos cubren los filtros compuestos.
             await EnsureIndexAsync("TrainingSession", "IX_TrainingSession_Micro_Day", "(`MicrocycleId`, `DayOfWeek`, `Status`)", ct);

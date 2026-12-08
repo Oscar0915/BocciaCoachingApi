@@ -292,6 +292,7 @@ builder.Services.AddScoped<BocciaCoaching.Services.Planning.IPlanningAlertsServi
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.IMicroPlanService, BocciaCoaching.Services.Planning.MicroPlanService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Training.IAthleteTrainingService, BocciaCoaching.Services.Training.AthleteTrainingService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Training.ILiveTrainingService, BocciaCoaching.Services.Training.LiveTrainingService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Training.IBocciaBallService, BocciaCoaching.Services.Training.BocciaBallService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Training.ITrainingRulesService, BocciaCoaching.Services.Training.TrainingRulesService>();
 // Notificaciones: avisos automáticos (singleton: crea su propio scope) y bandeja del usuario.
 builder.Services.AddSingleton<BocciaCoaching.Services.Notifications.INotifier, BocciaCoaching.Services.Notifications.Notifier>();

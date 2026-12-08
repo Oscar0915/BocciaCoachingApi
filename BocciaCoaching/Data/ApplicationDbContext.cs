@@ -107,6 +107,8 @@ namespace BocciaCoaching.Data
         public DbSet<UserPushToken> UserPushTokens { get; set; }
         public DbSet<CoachMicroTemplate> CoachMicroTemplates { get; set; }
         public DbSet<TechnicalNameOverride> TechnicalNameOverrides { get; set; }
+        public DbSet<BocciaBall> BocciaBalls { get; set; }
+        public DbSet<BocciaBallCalibration> BocciaBallCalibrations { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
