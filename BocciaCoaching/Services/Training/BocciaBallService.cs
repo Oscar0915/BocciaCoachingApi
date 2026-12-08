@@ -80,6 +80,9 @@ namespace BocciaCoaching.Services.Training
     /// proporcional a v², así que la distancia crece casi lineal con la altura. Por eso cada bola
     /// se modela con una recta distancia = a·altura + b ajustada a sus mediciones, y con ella se
     /// estima a qué altura soltarla para que llegue a 1,5 m, 2 m... hasta 10 m.
+    ///
+    /// Las escrituras usan INSERT puros y ExecuteUpdate/ExecuteDelete: ninguna depende del conteo
+    /// de filas afectadas, que en algunos MySQL/MariaDB dispara DbUpdateConcurrencyException (409).
     /// </summary>
     public sealed class BocciaBallService(ApplicationDbContext context) : IBocciaBallService
     {
@@ -95,6 +98,11 @@ namespace BocciaCoaching.Services.Training
             "azul" or "blue" => "azul",
             _ => null,
         };
+
+        private async Task<BocciaBall?> FindAsync(Guid athleteId, Guid ballId, CancellationToken ct) =>
+            await context.BocciaBalls.AsNoTracking()
+                .Include(b => b.Calibrations)
+                .FirstOrDefaultAsync(b => b.BocciaBallId == ballId && b.AthleteId == athleteId, ct);
 
         public async Task<ResponseContract<List<BocciaBallDto>>> ListAsync(Guid athleteId, CancellationToken ct = default)
         {
@@ -116,62 +124,61 @@ namespace BocciaCoaching.Services.Training
             var notes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim();
             if (notes is { Length: > 200 }) return ResponseContract<BocciaBallDto>.Invalid("Las notas no pueden superar 200 caracteres.");
 
-            BocciaBall ball;
             if (ballId is { } id)
             {
-                var existing = await context.BocciaBalls.Include(b => b.Calibrations)
-                    .FirstOrDefaultAsync(b => b.BocciaBallId == id && b.AthleteId == athleteId, ct);
-                if (existing == null) return ResponseContract<BocciaBallDto>.NotFound("La bola no existe.");
-                ball = existing;
-                ball.Color = color;
-                ball.Name = name;
-                ball.Notes = notes;
-                ball.UpdatedAt = DateTime.Now;
+                var updated = await context.BocciaBalls
+                    .Where(b => b.BocciaBallId == id && b.AthleteId == athleteId)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(b => b.Color, color)
+                        .SetProperty(b => b.Name, name)
+                        .SetProperty(b => b.Notes, notes)
+                        .SetProperty(b => b.UpdatedAt, DateTime.Now), ct);
+                var reloaded = await FindAsync(athleteId, id, ct);
+                if (updated == 0 && reloaded == null) return ResponseContract<BocciaBallDto>.NotFound("La bola no existe.");
+                return ResponseContract<BocciaBallDto>.Ok(Map(reloaded!), "Bola actualizada");
             }
-            else
+
+            var ball = new BocciaBall
             {
-                ball = new BocciaBall
-                {
-                    BocciaBallId = Guid.NewGuid(),
-                    AthleteId = athleteId,
-                    Color = color,
-                    Name = name,
-                    Notes = notes,
-                };
-                context.BocciaBalls.Add(ball);
-            }
+                BocciaBallId = Guid.NewGuid(),
+                AthleteId = athleteId,
+                Color = color,
+                Name = name,
+                Notes = notes,
+            };
+            context.BocciaBalls.Add(ball);
             await context.SaveChangesAsync(ct);
-            return ResponseContract<BocciaBallDto>.Ok(Map(ball), ballId == null ? "Bola registrada" : "Bola actualizada");
+            return ResponseContract<BocciaBallDto>.Ok(Map(ball), "Bola registrada");
         }
 
         public async Task<ResponseContract<bool>> DeleteAsync(Guid athleteId, Guid ballId, CancellationToken ct = default)
         {
-            var ball = await context.BocciaBalls.Include(b => b.Calibrations)
-                .FirstOrDefaultAsync(b => b.BocciaBallId == ballId && b.AthleteId == athleteId, ct);
-            if (ball == null) return ResponseContract<bool>.NotFound("La bola no existe.");
-            context.RemoveRange(ball.Calibrations);
-            context.BocciaBalls.Remove(ball);
-            await context.SaveChangesAsync(ct);
+            var owns = await context.BocciaBalls.AsNoTracking()
+                .AnyAsync(b => b.BocciaBallId == ballId && b.AthleteId == athleteId, ct);
+            if (!owns) return ResponseContract<bool>.NotFound("La bola no existe.");
+            await context.BocciaBallCalibrations.Where(p => p.BocciaBallId == ballId).ExecuteDeleteAsync(ct);
+            await context.BocciaBalls.Where(b => b.BocciaBallId == ballId).ExecuteDeleteAsync(ct);
             return ResponseContract<bool>.Ok(true, "Bola eliminada");
         }
 
         public async Task<ResponseContract<BocciaBallDto>> SetSelectedAsync(
             Guid athleteId, Guid ballId, bool selected, CancellationToken ct = default)
         {
-            var ball = await context.BocciaBalls.Include(b => b.Calibrations)
-                .FirstOrDefaultAsync(b => b.BocciaBallId == ballId && b.AthleteId == athleteId, ct);
+            var ball = await FindAsync(athleteId, ballId, ct);
             if (ball == null) return ResponseContract<BocciaBallDto>.NotFound("La bola no existe.");
             if (selected && !ball.Selected)
             {
-                var already = await context.BocciaBalls
+                var already = await context.BocciaBalls.AsNoTracking()
                     .CountAsync(b => b.AthleteId == athleteId && b.Color == ball.Color && b.Selected, ct);
                 if (already >= MaxSelectedPerColor)
                     return ResponseContract<BocciaBallDto>.Invalid(
                         $"Ya tienes {MaxSelectedPerColor} bolas {ball.Color}s elegidas para jugar. Quita una primero.");
             }
+            await context.BocciaBalls.Where(b => b.BocciaBallId == ballId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(b => b.Selected, selected)
+                    .SetProperty(b => b.UpdatedAt, DateTime.Now), ct);
             ball.Selected = selected;
-            ball.UpdatedAt = DateTime.Now;
-            await context.SaveChangesAsync(ct);
             return ResponseContract<BocciaBallDto>.Ok(Map(ball), selected ? "Bola elegida para jugar" : "Bola fuera del juego");
         }
 
@@ -182,35 +189,34 @@ namespace BocciaCoaching.Services.Training
                 return ResponseContract<BocciaBallDto>.Invalid("La altura en la rampa debe estar entre 0 y 300 cm.");
             if (dto.DistanceM is <= 0 or > 12.5)
                 return ResponseContract<BocciaBallDto>.Invalid("La distancia debe estar entre 0 y 12,5 m (el largo de la cancha).");
-            var ball = await context.BocciaBalls.Include(b => b.Calibrations)
-                .FirstOrDefaultAsync(b => b.BocciaBallId == ballId && b.AthleteId == athleteId, ct);
-            if (ball == null) return ResponseContract<BocciaBallDto>.NotFound("La bola no existe.");
+            var owns = await context.BocciaBalls.AsNoTracking()
+                .AnyAsync(b => b.BocciaBallId == ballId && b.AthleteId == athleteId, ct);
+            if (!owns) return ResponseContract<BocciaBallDto>.NotFound("La bola no existe.");
 
-            ball.Calibrations.Add(new BocciaBallCalibration
+            // INSERT puro: no se toca la fila de la bola, así nada depende del conteo de filas de un UPDATE.
+            context.BocciaBallCalibrations.Add(new BocciaBallCalibration
             {
                 BocciaBallCalibrationId = Guid.NewGuid(),
-                BocciaBallId = ball.BocciaBallId,
+                BocciaBallId = ballId,
                 RampHeightCm = Math.Round(dto.RampHeightCm, 1),
                 DistanceM = Math.Round(dto.DistanceM, 2),
             });
-            ball.UpdatedAt = DateTime.Now;
             await context.SaveChangesAsync(ct);
-            return ResponseContract<BocciaBallDto>.Ok(Map(ball), "Medición guardada");
+            return ResponseContract<BocciaBallDto>.Ok(Map((await FindAsync(athleteId, ballId, ct))!), "Medición guardada");
         }
 
         public async Task<ResponseContract<BocciaBallDto>> DeletePointAsync(
             Guid athleteId, Guid pointId, CancellationToken ct = default)
         {
-            var point = await context.BocciaBallCalibrations
-                .Include(p => p.Ball!).ThenInclude(b => b.Calibrations)
-                .FirstOrDefaultAsync(p => p.BocciaBallCalibrationId == pointId && p.Ball!.AthleteId == athleteId, ct);
+            var point = await context.BocciaBallCalibrations.AsNoTracking()
+                .Where(p => p.BocciaBallCalibrationId == pointId && p.Ball!.AthleteId == athleteId)
+                .Select(p => new { p.BocciaBallId })
+                .FirstOrDefaultAsync(ct);
             if (point == null) return ResponseContract<BocciaBallDto>.NotFound("La medición no existe.");
-            var ball = point.Ball!;
-            ball.Calibrations.Remove(point);
-            context.BocciaBallCalibrations.Remove(point);
-            ball.UpdatedAt = DateTime.Now;
-            await context.SaveChangesAsync(ct);
-            return ResponseContract<BocciaBallDto>.Ok(Map(ball), "Medición eliminada");
+            await context.BocciaBallCalibrations
+                .Where(p => p.BocciaBallCalibrationId == pointId)
+                .ExecuteDeleteAsync(ct);
+            return ResponseContract<BocciaBallDto>.Ok(Map((await FindAsync(athleteId, point.BocciaBallId, ct))!), "Medición eliminada");
         }
 
         // ── Modelo ───────────────────────────────────────────────────
