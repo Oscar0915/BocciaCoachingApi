@@ -127,6 +127,10 @@ namespace BocciaCoaching.Repositories.Teams
                     Image = tu.User.Image,
                     Category = tu.User.Category,
                     Seniority = tu.User.Seniority,
+                    BirthDate = tu.User.BirthDate,
+                    Gender = tu.User.Gender,
+                    DominantHand = tu.User.DominantHand,
+                    Club = tu.User.Club,
                     Status = tu.User.Status,
                     CreatedAt = tu.User.CreatedAt,
                     UpdatedAt = tu.User.UpdatedAt

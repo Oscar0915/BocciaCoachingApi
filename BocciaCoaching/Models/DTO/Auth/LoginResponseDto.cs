@@ -23,6 +23,20 @@
         public string? Image { get; set; }
         public string? Category { get; set; }
         public DateTime? Seniority { get; set; }
+
+        /// <summary>ES: Fecha de nacimiento.</summary>
+        public DateTime? BirthDate { get; set; }
+        /// <summary>ES: femenino | masculino.</summary>
+        public string? Gender { get; set; }
+        /// <summary>ES: CC | TI | CE | PA | RC | PPT | OTRO.</summary>
+        public string? DocumentType { get; set; }
+        public string? Phone { get; set; }
+        public string? EmergencyContactName { get; set; }
+        public string? EmergencyContactPhone { get; set; }
+        /// <summary>ES: derecha | izquierda | ambas.</summary>
+        public string? DominantHand { get; set; }
+        public string? SportAssistant { get; set; }
+        public string? Club { get; set; }
         public bool? Status { get; set; }
         public Guid RolId { get; set; }
         public DateTime CreatedAt { get; set; }

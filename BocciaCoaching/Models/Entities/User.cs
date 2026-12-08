@@ -72,10 +72,44 @@ namespace BocciaCoaching.Models.Entities
         /// </summary>
         public string? Category { get; set; }
         /// <summary>
-        /// ES: Tiempo en Boccia
+        /// ES: Fecha en la que empezó en la boccia (para calcular los años de práctica).
         /// EN: 
         /// </summary>
         public DateTime? Seniority { get; set; }
+
+        // ── Datos personales y deportivos ────────────────────────────────
+
+        /// <summary>ES: Fecha de nacimiento (edad).</summary>
+        public DateTime? BirthDate { get; set; }
+
+        /// <summary>ES: Sexo para la rama de competencia: femenino | masculino.</summary>
+        [MaxLength(10)]
+        public string? Gender { get; set; }
+
+        /// <summary>ES: Tipo de documento: CC | TI | CE | PA | RC | PPT | OTRO.</summary>
+        [MaxLength(5)]
+        public string? DocumentType { get; set; }
+
+        [MaxLength(30)]
+        public string? Phone { get; set; }
+
+        /// <summary>ES: Contacto de emergencia (nombre y teléfono).</summary>
+        [MaxLength(100)]
+        public string? EmergencyContactName { get; set; }
+        [MaxLength(30)]
+        public string? EmergencyContactPhone { get; set; }
+
+        /// <summary>ES: Mano con la que lanza: derecha | izquierda | ambas.</summary>
+        [MaxLength(10)]
+        public string? DominantHand { get; set; }
+
+        /// <summary>ES: Asistente deportivo o auxiliar de canaleta (BC1 / BC3).</summary>
+        [MaxLength(100)]
+        public string? SportAssistant { get; set; }
+
+        /// <summary>ES: Club o liga a la que pertenece.</summary>
+        [MaxLength(120)]
+        public string? Club { get; set; }
         /// <summary>
         /// ES: Estado del usuario
         /// EN: 

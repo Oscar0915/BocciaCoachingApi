@@ -23,6 +23,11 @@ namespace BocciaCoaching.Models.DTO.Team
         public string? Image { get; set; }
         public string? Category { get; set; }
         public DateTime? Seniority { get; set; }
+        /// <summary>ES: Fecha de nacimiento (edad), sexo, mano dominante y club.</summary>
+        public DateTime? BirthDate { get; set; }
+        public string? Gender { get; set; }
+        public string? DominantHand { get; set; }
+        public string? Club { get; set; }
         public bool? Status { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }

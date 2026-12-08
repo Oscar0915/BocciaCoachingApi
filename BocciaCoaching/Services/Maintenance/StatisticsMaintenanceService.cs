@@ -463,6 +463,16 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("TrainingSession", "AthleteSatisfaction", "int NULL", ct);
             await EnsureColumnAsync("TrainingSession", "AthleteFeedback", "text NULL", ct);
             await EnsureColumnAsync("TrainingSession", "FeedbackAt", "datetime(6) NULL", ct);
+            // Datos personales y deportivos del usuario.
+            await EnsureColumnAsync("User", "BirthDate", "datetime(6) NULL", ct);
+            await EnsureColumnAsync("User", "Gender", "varchar(10) NULL", ct);
+            await EnsureColumnAsync("User", "DocumentType", "varchar(5) NULL", ct);
+            await EnsureColumnAsync("User", "Phone", "varchar(30) NULL", ct);
+            await EnsureColumnAsync("User", "EmergencyContactName", "varchar(100) NULL", ct);
+            await EnsureColumnAsync("User", "EmergencyContactPhone", "varchar(30) NULL", ct);
+            await EnsureColumnAsync("User", "DominantHand", "varchar(10) NULL", ct);
+            await EnsureColumnAsync("User", "SportAssistant", "varchar(100) NULL", ct);
+            await EnsureColumnAsync("User", "Club", "varchar(120) NULL", ct);
             // Tokens de notificaciones push (Firebase Cloud Messaging).
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `UserPushToken` (

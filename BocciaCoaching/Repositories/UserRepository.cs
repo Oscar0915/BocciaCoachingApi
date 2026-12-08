@@ -126,6 +126,15 @@ namespace BocciaCoaching.Repositories
                     Image = u.Image,
                     Category = u.Category,
                     Seniority = u.Seniority,
+                    BirthDate = u.BirthDate,
+                    Gender = u.Gender,
+                    DocumentType = u.DocumentType,
+                    Phone = u.Phone,
+                    EmergencyContactName = u.EmergencyContactName,
+                    EmergencyContactPhone = u.EmergencyContactPhone,
+                    DominantHand = u.DominantHand,
+                    SportAssistant = u.SportAssistant,
+                    Club = u.Club,
                     Status = u.Status,
                     CreatedAt = u.CreatedAt,
                     UpdatedAt = u.UpdatedAt
@@ -208,6 +217,15 @@ namespace BocciaCoaching.Repositories
                 Image = user.Image,
                 Category = user.Category,
                 Seniority = user.Seniority,
+                BirthDate = user.BirthDate,
+                Gender = user.Gender,
+                DocumentType = user.DocumentType,
+                Phone = user.Phone,
+                EmergencyContactName = user.EmergencyContactName,
+                EmergencyContactPhone = user.EmergencyContactPhone,
+                DominantHand = user.DominantHand,
+                SportAssistant = user.SportAssistant,
+                Club = user.Club,
                 Status = user.Status,
                 RolId = roles[0].RolId,
                 CreatedAt = user.CreatedAt,
@@ -504,8 +522,60 @@ namespace BocciaCoaching.Repositories
                 if (!string.IsNullOrWhiteSpace(updateUserInfoDto.Category))
                     user.Category = updateUserInfoDto.Category;
                 
-                if (updateUserInfoDto.Seniority.HasValue)
-                    user.Seniority = updateUserInfoDto.Seniority;
+                // ── Datos personales y deportivos ──
+                var today = DateTime.Today;
+                if (updateUserInfoDto.BirthDate is { } birth)
+                {
+                    if (birth.Date > today.AddYears(-3) || birth.Year < 1920)
+                        return ResponseContract<bool>.Fail("La fecha de nacimiento no es válida.");
+                    user.BirthDate = birth.Date;
+                }
+                if (updateUserInfoDto.Seniority is { } since)
+                {
+                    if (since.Date > today)
+                        return ResponseContract<bool>.Fail("La fecha de inicio en el deporte no puede ser futura.");
+                    if (user.BirthDate is { } b && since.Date < b)
+                        return ResponseContract<bool>.Fail("La fecha de inicio en el deporte es anterior al nacimiento.");
+                    user.Seniority = since.Date;
+                }
+
+                string? Text(string? value, int max) =>
+                    string.IsNullOrWhiteSpace(value) ? null : (value.Trim().Length > max ? value.Trim()[..max] : value.Trim());
+                string? OneOf(string? value, params string[] allowed)
+                {
+                    var v = (value ?? "").Trim();
+                    return allowed.FirstOrDefault(a => a.Equals(v, StringComparison.OrdinalIgnoreCase));
+                }
+
+                if (updateUserInfoDto.Gender != null)
+                {
+                    var g = OneOf(updateUserInfoDto.Gender, "femenino", "masculino");
+                    if (g == null && updateUserInfoDto.Gender.Trim().Length > 0)
+                        return ResponseContract<bool>.Fail("El sexo debe ser femenino o masculino.");
+                    user.Gender = g;
+                }
+                if (updateUserInfoDto.DocumentType != null)
+                {
+                    var t = OneOf(updateUserInfoDto.DocumentType, "CC", "TI", "CE", "PA", "RC", "PPT", "OTRO");
+                    if (t == null && updateUserInfoDto.DocumentType.Trim().Length > 0)
+                        return ResponseContract<bool>.Fail("El tipo de documento no es válido.");
+                    user.DocumentType = t;
+                }
+                if (updateUserInfoDto.DominantHand != null)
+                {
+                    var h = OneOf(updateUserInfoDto.DominantHand, "derecha", "izquierda", "ambas");
+                    if (h == null && updateUserInfoDto.DominantHand.Trim().Length > 0)
+                        return ResponseContract<bool>.Fail("La mano dominante debe ser derecha, izquierda o ambas.");
+                    user.DominantHand = h;
+                }
+                if (updateUserInfoDto.Phone != null) user.Phone = Text(updateUserInfoDto.Phone, 30);
+                if (updateUserInfoDto.EmergencyContactName != null)
+                    user.EmergencyContactName = Text(updateUserInfoDto.EmergencyContactName, 100);
+                if (updateUserInfoDto.EmergencyContactPhone != null)
+                    user.EmergencyContactPhone = Text(updateUserInfoDto.EmergencyContactPhone, 30);
+                if (updateUserInfoDto.SportAssistant != null)
+                    user.SportAssistant = Text(updateUserInfoDto.SportAssistant, 100);
+                if (updateUserInfoDto.Club != null) user.Club = Text(updateUserInfoDto.Club, 120);
                 
                 if (updateUserInfoDto.Status.HasValue)
                     user.Status = updateUserInfoDto.Status;

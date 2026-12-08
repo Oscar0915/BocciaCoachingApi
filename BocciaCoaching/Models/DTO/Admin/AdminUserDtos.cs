@@ -59,6 +59,15 @@ namespace BocciaCoaching.Models.DTO.Admin
         public string? Category { get; set; }
         public string? Image { get; set; }
         public DateTime? Seniority { get; set; }
+        public DateTime? BirthDate { get; set; }
+        public string? Gender { get; set; }
+        public string? DocumentType { get; set; }
+        public string? Phone { get; set; }
+        public string? EmergencyContactName { get; set; }
+        public string? EmergencyContactPhone { get; set; }
+        public string? DominantHand { get; set; }
+        public string? SportAssistant { get; set; }
+        public string? Club { get; set; }
         public bool? Status { get; set; }
         public DateTime? DisabledAt { get; set; }
         public string? DisabledReason { get; set; }

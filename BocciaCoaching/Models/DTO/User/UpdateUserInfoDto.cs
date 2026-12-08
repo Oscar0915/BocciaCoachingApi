@@ -41,7 +41,24 @@ namespace BocciaCoaching.Models.DTO.User
         [StringLength(50, ErrorMessage = "La categoría no puede tener más de 50 caracteres")]
         public string? Category { get; set; }
 
+        /// <summary>ES: Fecha en la que empezó en la boccia.</summary>
         public DateTime? Seniority { get; set; }
+
+        // Datos personales y deportivos. Textos: null = no cambia, vacío = se borra.
+
+        /// <summary>ES: Fecha de nacimiento.</summary>
+        public DateTime? BirthDate { get; set; }
+        /// <summary>ES: femenino | masculino.</summary>
+        public string? Gender { get; set; }
+        /// <summary>ES: CC | TI | CE | PA | RC | PPT | OTRO.</summary>
+        public string? DocumentType { get; set; }
+        public string? Phone { get; set; }
+        public string? EmergencyContactName { get; set; }
+        public string? EmergencyContactPhone { get; set; }
+        /// <summary>ES: derecha | izquierda | ambas.</summary>
+        public string? DominantHand { get; set; }
+        public string? SportAssistant { get; set; }
+        public string? Club { get; set; }
 
         public bool? Status { get; set; }
     }
