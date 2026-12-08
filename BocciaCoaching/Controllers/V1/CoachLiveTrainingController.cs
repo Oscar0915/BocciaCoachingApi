@@ -22,7 +22,7 @@ namespace BocciaCoaching.Controllers.V1
     {
         private TimeZoneInfo Zone => WellnessRequester.From(User, Request, options.Value).TimeZone;
 
-        /// <summary>Sesiones en curso, las de hoy sin iniciar y las terminadas en las últimas 12 horas.</summary>
+        /// <summary>Sesiones de hoy: en curso, sin iniciar y terminadas.</summary>
         [HttpGet("live-trainings")]
         [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         public async Task<ActionResult<ResponseContract<List<LiveTrainingSummaryDto>>>> Board(CancellationToken ct)
@@ -38,6 +38,11 @@ namespace BocciaCoaching.Controllers.V1
         [HttpPut("live-trainings/parts/{partId:guid}/rating")]
         public async Task<ActionResult<ResponseContract<LivePartDto>>> Rate(Guid partId, CoachPartRatingDto dto, CancellationToken ct)
             => FromResult(await service.RateAsync(User.GetUserId(), partId, dto, ct));
+
+        /// <summary>Aciertos de una tanda contados por el entrenador (0 a los lanzamientos de la tanda). Null los borra.</summary>
+        [HttpPut("live-trainings/sections/{sectionId:guid}/hits")]
+        public async Task<ActionResult<ResponseContract<LiveSectionDto>>> CoachHits(Guid sectionId, CoachHitsDto dto, CancellationToken ct)
+            => FromResult(await service.SetCoachHitsAsync(User.GetUserId(), sectionId, dto, ct));
 
         /// <summary>Intensidad que el entrenador espera de una sesión programada (RPE 0-10). Solo antes de que el atleta la inicie.</summary>
         [HttpPut("sessions/{sessionId:guid}/planned-rpe")]

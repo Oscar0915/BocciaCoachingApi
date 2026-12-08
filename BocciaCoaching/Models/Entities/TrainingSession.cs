@@ -61,6 +61,9 @@ namespace BocciaCoaching.Models.Entities
         public int? PlannedRpe { get; set; }
         public DateTime? PlannedRpeAt { get; set; }
 
+        /// <summary>ES: Entrenador que inició la sesión desde su dispositivo (atleta sin dispositivo).</summary>
+        public Guid? StartedByCoachId { get; set; }
+
         /// <summary>ES: Cómo se sintió: 1 (mal) a 5 (excelente).</summary>
         public int? AthleteSatisfaction { get; set; }
 

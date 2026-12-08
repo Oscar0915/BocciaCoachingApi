@@ -37,6 +37,11 @@ public class LiveTrainingSummaryDto
     public int Hits { get; set; }
     public int HitsThrows { get; set; }
     public double? Effectiveness { get; set; }
+    /// <summary>ES: Aciertos que contó el entrenador y lanzamientos de esas tandas.</summary>
+    public int CoachHits { get; set; }
+    public int CoachHitsThrows { get; set; }
+    /// <summary>ES: La inició el entrenador desde su dispositivo.</summary>
+    public bool StartedByCoach { get; set; }
 
     public int PartsTotal { get; set; }
     public int PartsDone { get; set; }
@@ -75,6 +80,8 @@ public sealed class LivePartDto
     public int ThrowsDone { get; set; }
     public int Hits { get; set; }
     public int HitsThrows { get; set; }
+    public int CoachHits { get; set; }
+    public int CoachHitsThrows { get; set; }
     public List<LiveSectionDto> Sections { get; set; } = new();
 
     /// <summary>ES: Lo que reportó el atleta al cerrar el bloque.</summary>
@@ -98,10 +105,18 @@ public sealed class LiveSectionDto
     /// <summary>ES: "pendiente", "terminada" o "no_realizada".</summary>
     public string Status { get; set; } = "pendiente";
     public int? Hits { get; set; }
+    /// <summary>ES: Aciertos que contó el entrenador.</summary>
+    public int? CoachHits { get; set; }
     public DateTime? StartTime { get; set; }
     public DateTime? EndTime { get; set; }
     public int Seconds { get; set; }
     public bool Current { get; set; }
+}
+
+/// <summary>ES: Aciertos de una tanda contados por el entrenador. Null los borra.</summary>
+public sealed class CoachHitsDto
+{
+    public int? Hits { get; set; }
 }
 
 /// <summary>ES: Calificación del entrenador de un bloque. Todo en null la borra.</summary>

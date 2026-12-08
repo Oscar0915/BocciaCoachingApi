@@ -19,6 +19,12 @@ namespace BocciaCoaching.Services.Training
         Task<ResponseContract<TrainingPlayerDto>> SetPartRpeAsync(Guid athleteId, Guid partId, PartRpeDto dto, TimeZoneInfo zone, CancellationToken ct = default);
         Task<ResponseContract<TrainingPlayerDto>> UploadPartPhotoAsync(Guid athleteId, Guid partId, IFormFile file, TimeZoneInfo zone, CancellationToken ct = default);
         Task<ResponseContract<TrainingPlayerDto>> DeletePartPhotoAsync(Guid athleteId, Guid partId, TimeZoneInfo zone, CancellationToken ct = default);
+
+        /// <summary>
+        /// ES: Entrenador que conduce la sesión desde su dispositivo (el atleta no tiene uno). Sin ubicación
+        /// obligatoria ni ritmo mínimo; los aciertos quedan también como del entrenador. Null = el propio atleta.
+        /// </summary>
+        Guid? CoachActorId { get; set; }
     }
 
     /// <summary>
@@ -39,6 +45,9 @@ namespace BocciaCoaching.Services.Training
         private const int XpPerSection = 10;
         private const int XpPerSession = 50;
         private const int XpPerLevel = 500;
+
+        public Guid? CoachActorId { get; set; }
+        private bool ByCoach => CoachActorId != null;
 
         private static bool IsDone(string? status) => Norm(status) is "terminada" or "finalizada";
         private static bool IsCancelled(string? status) => Norm(status) == "cancelada";
@@ -249,7 +258,8 @@ namespace BocciaCoaching.Services.Training
 
                 // Ubicación: el equipo puede exigir que el atleta esté en el escenario.
                 var rules = await TeamSettingsAsync(session.Microcycle.Macrocycle!.TeamId, ct);
-                if (rules is { RequireLocation: true, VenueLatitude: { } vLat, VenueLongitude: { } vLng })
+                // Si la conduce el entrenador, él está con el atleta: no se exige la ubicación.
+                if (!ByCoach && rules is { RequireLocation: true, VenueLatitude: { } vLat, VenueLongitude: { } vLng })
                 {
                     if (dto.Latitude is not { } lat || dto.Longitude is not { } lng)
                         return ResponseContract<TrainingPlayerDto>.Invalid(
@@ -280,9 +290,21 @@ namespace BocciaCoaching.Services.Training
                 session.Status = "en_proceso";
                 session.StartTime = DateTime.Now;
                 session.UpdatedAt = DateTime.Now;
+                session.StartedByCoachId = CoachActorId;
                 await context.SaveChangesAsync(ct);
-                // Aviso al entrenador para que siga el entrenamiento en vivo.
-                await notifier.SessionStartedAsync(session.TrainingSessionId, ct);
+                if (ByCoach)
+                {
+                    // El atleta puede seguirla o retomarla desde su app donde la deje el entrenador.
+                    await notifier.NotifyAsync(athleteId, CoachActorId!.Value, Notifications.NotificationKinds.Training,
+                        "Tu entrenador inició tu sesión",
+                        "La están registrando desde su dispositivo. Si tienes el tuyo, puedes continuarla donde él la deje.",
+                        session.TrainingSessionId, ct, Notifications.NotificationTargets.AthleteTraining);
+                }
+                else
+                {
+                    // Aviso al entrenador para que siga el entrenamiento en vivo.
+                    await notifier.SessionStartedAsync(session.TrainingSessionId, ct);
+                }
             }
             else if (IsInProgress(session.Status) && session.StartTime is null)
             {
@@ -340,7 +362,7 @@ namespace BocciaCoaching.Services.Training
 
                 // Velocidad según el VPM: no se puede marcar como hecha antes del tiempo mínimo.
                 var min = MinSeconds(section.NumberOfThrows, rules);
-                if (dto.Done == true && min > 0 && elapsed < min)
+                if (!ByCoach && dto.Done == true && min > 0 && elapsed < min)
                     return ResponseContract<TrainingPlayerSectionDto>.Invalid(
                         $"Vas muy rápido: esta tanda de {section.NumberOfThrows} lanzamientos toma al menos {FormatDuration(min)} " +
                         $"según tu tiempo por bola. Faltan {FormatDuration(min - elapsed)}.");
@@ -349,6 +371,12 @@ namespace BocciaCoaching.Services.Training
                 section.StartTime = since;
                 section.EndTime = now;
                 section.Hits = dto.Done == true ? dto.Hits : null;
+                if (ByCoach && dto.Done == true && dto.Hits != null)
+                {
+                    // Los contó el entrenador.
+                    section.CoachHits = dto.Hits;
+                    section.CoachHitsAt = now;
+                }
             }
             section.UpdatedAt = now;
             await context.SaveChangesAsync(ct);
@@ -403,7 +431,7 @@ namespace BocciaCoaching.Services.Training
                 }
                 await context.SaveChangesAsync(ct);
                 // Aviso al entrenador con el resumen y la retroalimentación del atleta.
-                if (!alreadyDone) await notifier.SessionFinishedAsync(session.TrainingSessionId, ct);
+                if (!alreadyDone && !ByCoach) await notifier.SessionFinishedAsync(session.TrainingSessionId, ct);
 
                 var sections = session.Parts.SelectMany(p => p.Sections).ToList();
                 var done = sections.Where(s => Norm(s.Status) == Done).ToList();

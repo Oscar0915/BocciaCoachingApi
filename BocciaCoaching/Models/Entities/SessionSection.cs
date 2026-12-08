@@ -59,6 +59,10 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>Aciertos de la tanda que reporta el atleta (null = sin dato).</summary>
         public int? Hits { get; set; }
 
+        /// <summary>ES: Aciertos que contó el entrenador (en vivo o al conducir la sesión).</summary>
+        public int? CoachHits { get; set; }
+        public DateTime? CoachHitsAt { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.Now;
         public DateTime? UpdatedAt { get; set; }
     }

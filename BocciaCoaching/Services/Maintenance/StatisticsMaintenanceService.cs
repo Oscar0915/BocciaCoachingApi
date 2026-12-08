@@ -480,6 +480,10 @@ namespace BocciaCoaching.Services.Maintenance
             // Intensidad que espera el entrenador (calibración con el RPE del atleta).
             await EnsureColumnAsync("TrainingSession", "PlannedRpe", "int NULL", ct);
             await EnsureColumnAsync("TrainingSession", "PlannedRpeAt", "datetime(6) NULL", ct);
+            // Sesión conducida por el entrenador y aciertos que contó él.
+            await EnsureColumnAsync("TrainingSession", "StartedByCoachId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
+            await EnsureColumnAsync("SessionSection", "CoachHits", "int NULL", ct);
+            await EnsureColumnAsync("SessionSection", "CoachHitsAt", "datetime(6) NULL", ct);
             await EnsureColumnAsync("SessionPart", "AthleteRpe", "int NULL", ct);
             await EnsureColumnAsync("SessionPart", "RpeAt", "datetime(6) NULL", ct);
             await EnsureColumnAsync("SessionPart", "PhotoEvidence", "varchar(500) NULL", ct);

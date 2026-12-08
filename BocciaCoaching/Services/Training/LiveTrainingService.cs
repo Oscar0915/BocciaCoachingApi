@@ -13,6 +13,9 @@ namespace BocciaCoaching.Services.Training
         Task<ResponseContract<LiveTrainingDto>> GetAsync(Guid coachId, Guid sessionId, TimeZoneInfo zone, CancellationToken ct = default);
         Task<ResponseContract<LivePartDto>> RateAsync(Guid coachId, Guid partId, CoachPartRatingDto dto, CancellationToken ct = default);
         Task<ResponseContract<RatingComparisonDto>> ComparisonAsync(Guid coachId, Guid athleteId, DateTime? from, DateTime? to, CancellationToken ct = default);
+        Task<ResponseContract<LiveSectionDto>> SetCoachHitsAsync(Guid coachId, Guid sectionId, CoachHitsDto dto, CancellationToken ct = default);
+        /// <summary>ES: Atleta de la sesión, bloque o tanda, si es de los atletas del entrenador.</summary>
+        Task<Guid?> AthleteForAsync(Guid coachId, Guid? sessionId, Guid? partId, Guid? sectionId, CancellationToken ct = default);
         Task<ResponseContract<PlannedRpeDto>> SetPlannedRpeAsync(Guid coachId, Guid sessionId, PlannedRpeDto dto, CancellationToken ct = default);
         Task<ResponseContract<IntensityCalibrationDto>> CalibrationAsync(Guid coachId, Guid? athleteId, Guid? teamId, DateTime? from, DateTime? to, CancellationToken ct = default);
     }
@@ -28,8 +31,6 @@ namespace BocciaCoaching.Services.Training
         private const string Done = "terminada";
         private const string Skipped = "no_realizada";
         private static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(15);
-        private static readonly TimeSpan RecentFinished = TimeSpan.FromHours(12);
-        private static readonly TimeSpan StaleInProgress = TimeSpan.FromHours(20);
 
         private static string Norm(string? s) => (s ?? "").Trim().ToLowerInvariant();
         private static bool IsInProgress(string? s) => Norm(s) is "en_proceso" or "enproceso";
@@ -44,24 +45,18 @@ namespace BocciaCoaching.Services.Training
             var teams = await CoachTeamsAsync(coachId, ct);
             var now = DateTime.Now;
             var today = Today(zone);
-            var activeSince = now - StaleInProgress;
-            var finishedSince = now - RecentFinished;
 
+            // Solo las sesiones del día de hoy (de la semana en curso y luego por su día).
             var sessions = await Visible(coachId, teams)
-                .Where(s => ((s.Status == "en_proceso" || s.Status == "enproceso") && s.StartTime != null && s.StartTime >= activeSince) ||
-                            ((s.Status == "finalizada" || s.Status == "terminada") && s.EndTime != null && s.EndTime >= finishedSince) ||
-                            ((s.Status == "programada" || s.Status == "") &&
-                             s.Microcycle!.StartDate <= today && s.Microcycle.EndDate >= today))
+                .Where(s => s.Status != "cancelada" &&
+                            s.Microcycle!.StartDate <= today && s.Microcycle.StartDate >= today.AddDays(-6))
                 .Include(s => s.Parts).ThenInclude(p => p.Sections)
                 .Include(s => s.Microcycle!).ThenInclude(m => m.Macrocycle)
                 .AsSplitQuery()
                 .AsNoTracking()
                 .ToListAsync(ct);
 
-            // Las programadas solo cuentan si son de hoy.
-            sessions = sessions
-                .Where(s => !(Norm(s.Status) is "programada" or "") || DateOf(s) == today)
-                .ToList();
+            sessions = sessions.Where(s => DateOf(s) == today).ToList();
 
             var people = await PeopleAsync(sessions, ct);
             var list = sessions
@@ -216,6 +211,53 @@ namespace BocciaCoaching.Services.Training
                     .ToList(),
             };
             return ResponseContract<RatingComparisonDto>.Ok(result);
+        }
+
+        // ══════════════════════════════════════════════════════════════
+        // ACIERTOS CONTADOS POR EL ENTRENADOR
+        // ══════════════════════════════════════════════════════════════
+
+        public async Task<ResponseContract<LiveSectionDto>> SetCoachHitsAsync(
+            Guid coachId, Guid sectionId, CoachHitsDto dto, CancellationToken ct = default)
+        {
+            var teams = await CoachTeamsAsync(coachId, ct);
+            var section = await context.SessionSections
+                .Include(x => x.SessionPart!).ThenInclude(p => p.TrainingSession!).ThenInclude(s => s.Microcycle!).ThenInclude(m => m.Macrocycle)
+                .FirstOrDefaultAsync(x => x.SessionSectionId == sectionId &&
+                                          (x.SessionPart!.TrainingSession!.Microcycle!.Macrocycle!.CoachId == coachId ||
+                                           teams.Contains(x.SessionPart.TrainingSession.Microcycle.Macrocycle.TeamId)), ct);
+            if (section is null) return ResponseContract<LiveSectionDto>.NotFound("La tanda no existe o no es de tus atletas.");
+            var session = section.SessionPart!.TrainingSession!;
+            if (!IsInProgress(session.Status) && !IsFinished(session.Status))
+                return ResponseContract<LiveSectionDto>.Invalid("Podrás contar los aciertos cuando el atleta inicie la sesión.");
+            if (dto.Hits is { } h && (h < 0 || h > section.NumberOfThrows))
+                return ResponseContract<LiveSectionDto>.Invalid($"Los aciertos deben estar entre 0 y {section.NumberOfThrows}.");
+
+            section.CoachHits = dto.Hits;
+            section.CoachHitsAt = dto.Hits == null ? null : DateTime.Now;
+            await context.SaveChangesAsync(ct);
+            return ResponseContract<LiveSectionDto>.Ok(new LiveSectionDto
+            {
+                SessionSectionId = section.SessionSectionId,
+                Name = section.Name,
+                Throws = section.NumberOfThrows,
+                Status = Norm(section.Status) is Done or Skipped ? Norm(section.Status) : "pendiente",
+                Hits = section.Hits,
+                CoachHits = section.CoachHits,
+                StartTime = section.StartTime,
+                EndTime = section.EndTime,
+            }, dto.Hits == null ? "Aciertos borrados" : "Aciertos guardados");
+        }
+
+        public async Task<Guid?> AthleteForAsync(Guid coachId, Guid? sessionId, Guid? partId, Guid? sectionId, CancellationToken ct = default)
+        {
+            var teams = await CoachTeamsAsync(coachId, ct);
+            var q = Visible(coachId, teams);
+            if (sessionId is { } sid) q = q.Where(s => s.TrainingSessionId == sid);
+            else if (partId is { } pid) q = q.Where(s => s.Parts.Any(p => p.SessionPartId == pid));
+            else if (sectionId is { } xid) q = q.Where(s => s.Parts.Any(p => p.Sections.Any(x => x.SessionSectionId == xid)));
+            else return null;
+            return await q.Select(s => (Guid?)s.Microcycle!.Macrocycle!.AthleteId).FirstOrDefaultAsync(ct);
         }
 
         // ══════════════════════════════════════════════════════════════
@@ -546,6 +588,10 @@ namespace BocciaCoaching.Services.Training
             dto.Hits = withHits.Sum(x => x.Hits!.Value);
             dto.HitsThrows = withHits.Sum(x => x.NumberOfThrows);
             dto.Effectiveness = dto.HitsThrows > 0 ? Math.Round(dto.Hits * 100.0 / dto.HitsThrows, 1) : null;
+            var coachHits = sections.Where(x => x.CoachHits != null).ToList();
+            dto.CoachHits = coachHits.Sum(x => x.CoachHits!.Value);
+            dto.CoachHitsThrows = coachHits.Sum(x => x.NumberOfThrows);
+            dto.StartedByCoach = s.StartedByCoachId != null;
             dto.PartsTotal = s.Parts.Count;
             dto.PartsDone = s.Parts.Count(p => p.Sections.Count > 0 && p.Sections.All(x => !IsPending(x)));
             dto.PartsRated = ratedParts.Count(p => p.CoachRpe != null || p.CoachScore != null);
@@ -579,6 +625,8 @@ namespace BocciaCoaching.Services.Training
                 ThrowsDone = done.Sum(x => x.NumberOfThrows),
                 Hits = withHits.Sum(x => x.Hits!.Value),
                 HitsThrows = withHits.Sum(x => x.NumberOfThrows),
+                CoachHits = sections.Where(x => x.CoachHits != null).Sum(x => x.CoachHits!.Value),
+                CoachHitsThrows = sections.Where(x => x.CoachHits != null).Sum(x => x.NumberOfThrows),
                 Sections = sections.Select(x => new LiveSectionDto
                 {
                     SessionSectionId = x.SessionSectionId,
@@ -586,6 +634,7 @@ namespace BocciaCoaching.Services.Training
                     Throws = x.NumberOfThrows,
                     Status = Norm(x.Status) is Done or Skipped ? Norm(x.Status) : "pendiente",
                     Hits = x.Hits,
+                    CoachHits = x.CoachHits,
                     StartTime = x.StartTime,
                     EndTime = x.EndTime,
                     Seconds = x.StartTime != null && x.EndTime != null
