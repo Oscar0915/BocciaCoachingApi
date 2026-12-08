@@ -35,6 +35,13 @@ namespace BocciaCoaching.Controllers.V1
             Guid microcycleId, MicroPlanSaveDto dto, CancellationToken ct)
             => FromResult(await service.SaveAsync(User.GetUserId(), IsAdmin, microcycleId, dto, ct));
 
+        /// <summary>Alertas al planificar: bienestar del atleta e histórico de sus evaluaciones.</summary>
+        [HttpGet("athletes/{athleteId:guid}/planning-alerts")]
+        [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]
+        public async Task<ActionResult<ResponseContract<PlanningAlertsDto>>> Alerts(
+            Guid athleteId, [FromQuery] DateTime? date, CancellationToken ct)
+            => FromResult(await service.AlertsAsync(User.GetUserId(), IsAdmin, athleteId, date, ct));
+
         /// <summary>Plantillas del entrenador (las suyas o las de por defecto) para cada tipo de semana.</summary>
         [HttpGet("micro-templates")]
         [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]

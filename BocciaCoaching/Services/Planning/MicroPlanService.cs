@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BocciaCoaching.Data;
 using BocciaCoaching.Models.DTO.General;
+using BocciaCoaching.Models.DTO.Macrocycle;
 using BocciaCoaching.Models.DTO.Planning;
 using BocciaCoaching.Models.Entities;
 using BocciaCoaching.Utils;
@@ -25,6 +26,7 @@ namespace BocciaCoaching.Services.Planning
 
         Task<ResponseContract<MicroPlanDto>> PreviewAsync(Guid userId, bool isAdmin, Guid microcycleId, int? vpm, string? type, CancellationToken ct = default);
         Task<ResponseContract<MicroPlanSaveResultDto>> SaveAsync(Guid userId, bool isAdmin, Guid microcycleId, MicroPlanSaveDto dto, CancellationToken ct = default);
+        Task<ResponseContract<PlanningAlertsDto>> AlertsAsync(Guid userId, bool isAdmin, Guid athleteId, DateTime? date, CancellationToken ct = default);
     }
 
     /// <summary>
@@ -36,6 +38,7 @@ namespace BocciaCoaching.Services.Planning
         ApplicationDbContext context,
         ITechnicalCatalogService catalog,
         Notifications.INotifier notifier,
+        IPlanningAlertsService alerts,
         ILogger<MicroPlanService> logger) : IMicroPlanService
     {
         private const int MaxVpm = 5000;
@@ -438,7 +441,8 @@ namespace BocciaCoaching.Services.Planning
         private sealed record MicroInfo(
             Guid MicrocycleId, Guid MacrocycleId, int Number, DateTime StartDate, DateTime EndDate, string Type,
             string? PeriodName, string? MesocycleName, bool HasPeak,
-            string MacroName, Guid AthleteId, string AthleteName, Guid CoachId, Guid TeamId);
+            string MacroName, Guid AthleteId, string AthleteName, Guid CoachId, Guid TeamId,
+            string? TrainingDistribution);
 
         private Task<MicroInfo?> LoadMicroAsync(Guid microcycleId, CancellationToken ct) =>
             context.Microcycles.AsNoTracking()
@@ -446,7 +450,8 @@ namespace BocciaCoaching.Services.Planning
                 .Select(m => new MicroInfo(
                     m.MicrocycleId, m.MacrocycleId, m.Number, m.StartDate, m.EndDate, m.Type,
                     m.PeriodName, m.MesocycleName, m.HasPeakPerformance,
-                    m.Macrocycle!.Name, m.Macrocycle.AthleteId, m.Macrocycle.AthleteName, m.Macrocycle.CoachId, m.Macrocycle.TeamId))
+                    m.Macrocycle!.Name, m.Macrocycle.AthleteId, m.Macrocycle.AthleteName, m.Macrocycle.CoachId, m.Macrocycle.TeamId,
+                    m.TrainingDistribution))
                 .FirstOrDefaultAsync(ct);
 
         public async Task<ResponseContract<MicroPlanDto>> PreviewAsync(
@@ -501,6 +506,24 @@ namespace BocciaCoaching.Services.Planning
                     ? vpm.Value
                     : (int)(Math.Round(baseVpm * stageFactor * progression / 10.0) * 10);
 
+                // ── Cargas planificadas en el macrociclo para esta semana ──
+                // La distribución de la semana manda: con la prueba de tiempo, los lanzamientos al
+                // 100 % y el reparto por componente salen de ella (lo mismo que muestra el macro).
+                var macroLoad = MacroLoad(micro.TrainingDistribution, vpmInfo);
+                double[]? macroShares = null;
+                if (macroLoad != null)
+                {
+                    var dist = ParseDistribution(micro.TrainingDistribution)!;
+                    macroShares = new[] { dist.FisicaEspecial, dist.Tecnica, dist.Tactica };
+                    if (macroLoad.Throws is > 0 && vpm is not (> 0 and <= MaxVpm))
+                    {
+                        finalVpm = Math.Min(MaxVpm, macroLoad.Throws.Value);
+                        stageLabel = "Según el macrociclo";
+                        stageFactor = 1;
+                        progression = 1;
+                    }
+                }
+
                 // ── Plantilla ──
                 var typeKey = Normalize(string.IsNullOrWhiteSpace(type) ? micro.Type : type);
                 if (!TypeKeys.Contains(typeKey)) typeKey = "ordinario";
@@ -513,6 +536,7 @@ namespace BocciaCoaching.Services.Planning
                 // Nombres de componentes y ejercicios definidos por el administrador.
                 var template = (await catalog.GetNamesAsync(ct)).Apply(custom.TryGetValue(typeKey, out var c) ? c : Default(typeKey));
                 var (tilt, focus) = MesocycleFocus(meso?.Type);
+                if (macroShares != null) focus = "Reparto de la distribución del macrociclo para esta semana";
 
                 // ── Notas de contexto ──
                 var notes = new List<string>();
@@ -567,11 +591,12 @@ namespace BocciaCoaching.Services.Planning
                         note = "Día de evaluación";
                     }
 
-                    var built = BuildDay(dayKey, date, percent, td, template, tilt, finalVpm, blocked, note);
+                    var built = BuildDay(dayKey, date, percent, td, template, tilt, finalVpm, blocked, note, macroShares);
                     // Con la prueba de tiempo, la duración sale de lo que tarda el atleta en cada bola
-                    // más los minutos de física general, teórica y psicológica.
+                    // más los minutos de física general, teórica y psicológica (los del macro si los hay).
                     if (vpmInfo?.SecondsPerBall is > 0 && built.Throws > 0)
-                        built.Duration = SessionDuration(built.Throws, vpmInfo.SecondsPerBall.Value, vpmInfo.NonThrowMinutes);
+                        built.Duration = SessionDuration(built.Throws, vpmInfo.SecondsPerBall.Value,
+                            macroLoad?.NonThrowMinutes ?? vpmInfo.NonThrowMinutes);
                     days.Add(built);
                 }
 
@@ -629,6 +654,9 @@ namespace BocciaCoaching.Services.Planning
                     Days = days,
                     WeekThrows = days.Sum(d => d.Throws),
                     Existing = existing,
+                    MacroLoad = macroLoad,
+                    // Alertas para la fecha de la semana (o hoy si ya empezó).
+                    Alerts = await alerts.ForAthleteAsync(micro.AthleteId, start < DateTime.Today ? DateTime.Today : start, ct),
                 };
                 return ResponseContract<MicroPlanDto>.Ok(plan, "Plan del microciclo");
             }
@@ -641,12 +669,20 @@ namespace BocciaCoaching.Services.Planning
 
         private static MicroPlanDayDto BuildDay(
             string dayKey, DateTime date, double percent, MicroTemplateDayDto td, MicroTemplateDto template,
-            double[] tilt, int vpm, bool blocked, string? note)
+            double[] tilt, int vpm, bool blocked, string? note, double[]? macroShares = null)
         {
             var throws = (int)Math.Round(vpm * percent, MidpointRounding.AwayFromZero);
 
             var shares = ComponentKeys.Select((k, i) =>
                 Math.Max(0, td.Components.FirstOrDefault(c => c.Key == k)?.Percent ?? 0) * tilt[i]).ToArray();
+            if (macroShares != null && macroShares.Sum() > 0)
+            {
+                // Física especial → propulsión, técnica → SAREMAS+, táctica → 2x1 y escenarios
+                // (repartida entre los dos como en la plantilla del día).
+                var tactical = shares[2] + shares[3];
+                var twoByOne = tactical > 0 ? shares[2] / tactical : 0.5;
+                shares = new[] { macroShares[0], macroShares[1], macroShares[2] * twoByOne, macroShares[2] * (1 - twoByOne) };
+            }
             var sum = shares.Sum();
             var percents = shares.Select(s => sum > 0 ? s / sum : 0).ToArray();
             var componentThrows = Distribute(throws, percents);
@@ -764,7 +800,9 @@ namespace BocciaCoaching.Services.Planning
                     var total = sections.Sum(s => s.Throws);
                     if (total <= 0) continue;
 
-                    var sameDay = existing.Where(s => Normalize(s.DayOfWeek) == dayKey).ToList();
+                    var sameDay = dto.Append
+                        ? new List<TrainingSession>()
+                        : existing.Where(s => Normalize(s.DayOfWeek) == dayKey).ToList();
                     if (sameDay.Any(s => Normalize(s.Status) != "programada"))
                     {
                         result.Skipped.Add($"{label}: ya tiene una sesión iniciada o terminada.");
@@ -861,6 +899,74 @@ namespace BocciaCoaching.Services.Planning
         // ══════════════════════════════════════════════════════════════
         // PERMISOS
         // ══════════════════════════════════════════════════════════════
+
+        // ══════════════════════════════════════════════════════════════
+        // CARGAS DEL MACROCICLO Y ALERTAS
+        // ══════════════════════════════════════════════════════════════
+
+        private static TrainingDistributionDto? ParseDistribution(string? json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            try
+            {
+                var d = JsonSerializer.Deserialize<TrainingDistributionDto>(json, JsonOptions);
+                if (d == null) return null;
+                var sum = d.FisicaGeneral + d.FisicaEspecial + d.Tecnica + d.Tactica + d.Teorica + d.Psicologica;
+                return sum > 0 ? d : null;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// ES: Convierte la distribución de la semana en una sesión al 100 % con la misma regla del
+        /// detalle del macrociclo: minutos = % × sesión de referencia; lanzamientos = minutos × 60 /
+        /// segundos por bola.
+        /// </summary>
+        private static MicroPlanMacroLoadDto? MacroLoad(string? json, AthleteVpmDto? vpm)
+        {
+            var d = ParseDistribution(json);
+            if (d == null) return null;
+            var session = vpm?.SessionMinutes is > 0 ? vpm.SessionMinutes.Value : DefaultSessionMinutes;
+            var spb = vpm?.SecondsPerBall is > 0 ? vpm.SecondsPerBall : null;
+
+            int? Throws(double share) => spb == null ? null : (int)Math.Round(share * session * 60 / spb.Value);
+            int Minutes(double share) => (int)Math.Round(share * session);
+
+            var items = new List<MicroPlanMacroItemDto>
+            {
+                new() { Key = "fisicaGeneral", Label = "Física general", Percent = d.FisicaGeneral, Minutes = Minutes(d.FisicaGeneral) },
+                new() { Key = "fisicaEspecial", Label = "Física especial", Percent = d.FisicaEspecial, Minutes = Minutes(d.FisicaEspecial), Throws = Throws(d.FisicaEspecial), Components = { Propulsion } },
+                new() { Key = "tecnica", Label = "Técnica", Percent = d.Tecnica, Minutes = Minutes(d.Tecnica), Throws = Throws(d.Tecnica), Components = { Saremas } },
+                new() { Key = "tactica", Label = "Táctica", Percent = d.Tactica, Minutes = Minutes(d.Tactica), Throws = Throws(d.Tactica), Components = { TwoByOne, Scenarios } },
+                new() { Key = "teorica", Label = "Teórica", Percent = d.Teorica, Minutes = Minutes(d.Teorica) },
+                new() { Key = "psicologica", Label = "Psicológica", Percent = d.Psicologica, Minutes = Minutes(d.Psicologica) },
+            };
+            var throwShare = d.FisicaEspecial + d.Tecnica + d.Tactica;
+            return new MicroPlanMacroLoadDto
+            {
+                Matches = spb != null && throwShare > 0,
+                SessionMinutes = session,
+                SecondsPerBall = spb,
+                Throws = spb == null || throwShare <= 0 ? null : Throws(throwShare),
+                NonThrowMinutes = Minutes(d.FisicaGeneral) + Minutes(d.Teorica) + Minutes(d.Psicologica),
+                Note = spb == null
+                    ? "Haz la prueba de tiempo de 10 bolas para que los lanzamientos salgan exactos del macrociclo. Mientras tanto se usa el VPM del atleta con el reparto del macro."
+                    : null,
+                Items = items,
+            };
+        }
+
+        public async Task<ResponseContract<PlanningAlertsDto>> AlertsAsync(
+            Guid userId, bool isAdmin, Guid athleteId, DateTime? date, CancellationToken ct = default)
+        {
+            if (!isAdmin && userId != athleteId && !await CanManageAthleteAsync(userId, athleteId, ct))
+                return ResponseContract<PlanningAlertsDto>.Forbidden("Solo los entrenadores del atleta pueden ver sus alertas.");
+            var data = await alerts.ForAthleteAsync(athleteId, date ?? DateTime.Today, ct);
+            return ResponseContract<PlanningAlertsDto>.Ok(data, "Alertas de planificación");
+        }
 
         private async Task<bool> CanManageMacroAsync(Guid userId, MicroInfo micro, CancellationToken ct) =>
             micro.CoachId == userId || await IsCoachOfTeamAsync(userId, micro.TeamId, ct);

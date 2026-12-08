@@ -112,6 +112,46 @@ public sealed class MicroPlanDto
 
     /// <summary>ES: Sesiones que ya existen en la semana (para avisar antes de reemplazarlas).</summary>
     public List<MicroPlanExistingDto> Existing { get; set; } = new();
+
+    /// <summary>ES: Cargas que el macrociclo planificó para esta semana y cómo se aplicaron.</summary>
+    public MicroPlanMacroLoadDto? MacroLoad { get; set; }
+
+    /// <summary>ES: Alertas por el estado de salud y las evaluaciones del atleta.</summary>
+    public PlanningAlertsDto? Alerts { get; set; }
+}
+
+/// <summary>
+/// ES: Distribución del macrociclo para la semana (6 componentes) convertida a una sesión al 100 %:
+/// minutos para física general, teórica y psicológica; lanzamientos para física especial (propulsión),
+/// técnica (SAREMAS+) y táctica (2x1 y escenarios).
+/// </summary>
+public sealed class MicroPlanMacroLoadDto
+{
+    /// <summary>ES: true si el VPM y el reparto salen del macrociclo (hay prueba de tiempo).</summary>
+    public bool Matches { get; set; }
+    public int SessionMinutes { get; set; }
+    public double? SecondsPerBall { get; set; }
+
+    /// <summary>ES: Lanzamientos al 100 % según el macrociclo (null sin prueba de tiempo).</summary>
+    public int? Throws { get; set; }
+
+    /// <summary>ES: Minutos de física general, teórica y psicológica por sesión.</summary>
+    public int NonThrowMinutes { get; set; }
+    public string? Note { get; set; }
+    public List<MicroPlanMacroItemDto> Items { get; set; } = new();
+}
+
+public sealed class MicroPlanMacroItemDto
+{
+    /// <summary>ES: fisicaGeneral | fisicaEspecial | tecnica | tactica | teorica | psicologica</summary>
+    public string Key { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public double Percent { get; set; }
+    public int? Minutes { get; set; }
+    public int? Throws { get; set; }
+
+    /// <summary>ES: Componentes de la sesión a los que corresponde (propulsion, saremas, 2x1, escenarios).</summary>
+    public List<string> Components { get; set; } = new();
 }
 
 /// <summary>ES: En qué parte del macrociclo está la semana.</summary>
@@ -223,6 +263,9 @@ public sealed class MicroPlanSaveDto
 
     /// <summary>ES: Reemplazar las sesiones programadas (no iniciadas) de esos días.</summary>
     public bool ReplaceExisting { get; set; }
+
+    /// <summary>ES: Agregar la sesión aunque el día ya tenga otras (nueva sesión de un día).</summary>
+    public bool Append { get; set; }
     public List<MicroPlanSaveDayDto> Days { get; set; } = new();
 }
 
