@@ -454,6 +454,20 @@ namespace BocciaCoaching.Services.Maintenance
                     INDEX `IX_AthleteAchievement_Coach` (`CoachId`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+            // Equipo o club con el que el atleta ganó el logro.
+            await EnsureColumnAsync("AthleteAchievement", "TeamId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
+            await EnsureColumnAsync("AthleteAchievement", "TeamName", "varchar(150) NULL", ct);
+            // Logros registrados antes de este cambio: se toma el equipo del
+            // entrenador marcado (si el atleta sigue en él). Solo los anteriores,
+            // para no cambiar los que el atleta deje sin equipo a propósito.
+            await context.Database.ExecuteSqlRawAsync("""
+                UPDATE `AthleteAchievement` a
+                JOIN `Team` t ON t.`CoachId` = a.`CoachId`
+                JOIN `TeamUser` tu ON tu.`TeamId` = t.`TeamId` AND tu.`UserId` = a.`AthleteId`
+                SET a.`TeamId` = t.`TeamId`, a.`TeamName` = LEFT(t.`NameTeam`, 150)
+                WHERE a.`TeamId` IS NULL AND a.`TeamName` IS NULL AND a.`CoachId` IS NOT NULL
+                  AND a.`CreatedAt` < '2026-12-08';
+                """, ct);
             await EnsureColumnAsync("SaremasEvaluation", "TemplateId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
             await EnsureColumnAsync("SaremasEvaluation", "TemplateName", "varchar(120) NULL", ct);
             await EnsureColumnAsync("SaremasEvaluation", "PlanJson", "text NULL", ct);

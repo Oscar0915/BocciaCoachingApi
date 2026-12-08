@@ -63,6 +63,16 @@ namespace BocciaCoaching.Models.Entities
         [MaxLength(150)]
         public string? CoachName { get; set; }
 
+        /// <summary>
+        /// ES: Equipo de la app con el que compitió (opcional). El logro es del
+        /// atleta: se sigue viendo aunque cambie de equipo o el equipo se borre.
+        /// </summary>
+        public Guid? TeamId { get; set; }
+
+        /// <summary>ES: Equipo, club o selección con el que compitió (copia del nombre o texto libre).</summary>
+        [MaxLength(150)]
+        public string? TeamName { get; set; }
+
         [MaxLength(1000)]
         public string? Notes { get; set; }
 
@@ -92,7 +102,34 @@ namespace BocciaCoaching.Models.DTO.Achievements
         public Guid? CoachId { get; set; }
         public string? CoachName { get; set; }
         public string? CoachImage { get; set; }
+        /// <summary>ES: Equipo de la app con el que compitió (opcional).</summary>
+        public Guid? TeamId { get; set; }
+        /// <summary>ES: Equipo, club o selección con el que compitió.</summary>
+        public string? TeamName { get; set; }
         public string? Notes { get; set; }
+    }
+
+    /// <summary>ES: Medallas del atleta con un equipo o club (vista transversal).</summary>
+    public class AchievementTeamTallyDto
+    {
+        public Guid? TeamId { get; set; }
+        /// <summary>ES: Nombre del equipo o "Sin equipo registrado".</summary>
+        public string Name { get; set; } = string.Empty;
+        /// <summary>ES: El atleta sigue en ese equipo.</summary>
+        public bool Current { get; set; }
+        public int Gold { get; set; }
+        public int Silver { get; set; }
+        public int Bronze { get; set; }
+        public int Tournaments { get; set; }
+    }
+
+    /// <summary>ES: Equipo o club que el atleta puede asociar a un logro.</summary>
+    public class AchievementTeamDto
+    {
+        public Guid? TeamId { get; set; }
+        public string Name { get; set; } = string.Empty;
+        /// <summary>ES: true = equipo actual de la app; false = usado en logros anteriores.</summary>
+        public bool Current { get; set; }
     }
 
     /// <summary>ES: Logros y resumen (medallero) de un atleta.</summary>
@@ -105,6 +142,8 @@ namespace BocciaCoaching.Models.DTO.Achievements
         public int Bronze { get; set; }
         public int Tournaments { get; set; }
         public Dictionary<string, int> ByLevel { get; set; } = new();
+        /// <summary>ES: Medallas por equipo o club, de todos los equipos en los que ha estado.</summary>
+        public List<AchievementTeamTallyDto> ByTeam { get; set; } = new();
         public List<AchievementDto> Items { get; set; } = new();
     }
 
@@ -125,6 +164,8 @@ namespace BocciaCoaching.Models.DTO.Achievements
         public string Name { get; set; } = string.Empty;
         public string? Image { get; set; }
         public string? TeamName { get; set; }
+        /// <summary>ES: true = entrenador de un equipo actual; false = de logros anteriores.</summary>
+        public bool Current { get; set; } = true;
     }
 }
 
@@ -136,6 +177,7 @@ namespace BocciaCoaching.Services.Achievements
         Task<ResponseContract<AchievementDto>> SaveAsync(Guid athleteId, Guid? id, AchievementDto dto, CancellationToken ct = default);
         Task<ResponseContract<bool>> DeleteAsync(Guid athleteId, Guid id, CancellationToken ct = default);
         Task<ResponseContract<List<AchievementCoachDto>>> CoachesAsync(Guid athleteId, CancellationToken ct = default);
+        Task<ResponseContract<List<AchievementTeamDto>>> TeamsAsync(Guid athleteId, CancellationToken ct = default);
         Task<ResponseContract<List<MedalTallyDto>>> MedalsAsync(Guid requesterId, IReadOnlyCollection<Guid> athleteIds, bool isAdmin, CancellationToken ct = default);
     }
 
@@ -168,9 +210,22 @@ namespace BocciaCoaching.Services.Achievements
                 .Select(u => new { u.UserId, u.FirstName, u.LastName, u.Image })
                 .ToDictionaryAsync(u => u.UserId, ct);
 
+            // Nombre vigente de los equipos que aún existen (si los renombraron).
+            var teamIds = rows.Where(r => r.TeamId != null).Select(r => r.TeamId!.Value).Distinct().ToList();
+            var teamNames = await context.Teams.AsNoTracking()
+                .Where(t => teamIds.Contains(t.TeamId))
+                .Select(t => new { t.TeamId, t.NameTeam })
+                .ToDictionaryAsync(t => t.TeamId, t => t.NameTeam, ct);
+            var currentTeams = await context.TeamsUsers.AsNoTracking()
+                .Where(tu => tu.UserId == athleteId)
+                .Select(tu => tu.TeamId)
+                .ToListAsync(ct);
+
             var items = rows.Select(r =>
             {
                 var dto = ToDto(r);
+                if (r.TeamId is { } tid && teamNames.TryGetValue(tid, out var tn) && !string.IsNullOrWhiteSpace(tn))
+                    dto.TeamName = tn.Trim();
                 if (r.CoachId is { } cid && coaches.TryGetValue(cid, out var c))
                 {
                     dto.CoachName = $"{c.FirstName} {c.LastName}".Trim();
@@ -188,6 +243,25 @@ namespace BocciaCoaching.Services.Achievements
                 Bronze = rows.Count(r => r.Medal == "bronce"),
                 Tournaments = rows.Count,
                 ByLevel = Levels.ToDictionary(l => l, l => rows.Count(r => r.Level == l)),
+                ByTeam = items
+                    .GroupBy(i => i.TeamId?.ToString() ?? (i.TeamName ?? string.Empty).Trim().ToLowerInvariant())
+                    .Select(g =>
+                    {
+                        var first = g.First();
+                        return new AchievementTeamTallyDto
+                        {
+                            TeamId = first.TeamId,
+                            Name = string.IsNullOrWhiteSpace(first.TeamName) ? "Sin equipo registrado" : first.TeamName!.Trim(),
+                            Current = first.TeamId is { } t && currentTeams.Contains(t),
+                            Gold = g.Count(i => i.Medal == "oro"),
+                            Silver = g.Count(i => i.Medal == "plata"),
+                            Bronze = g.Count(i => i.Medal == "bronce"),
+                            Tournaments = g.Count(),
+                        };
+                    })
+                    .OrderByDescending(t => t.Gold).ThenByDescending(t => t.Silver).ThenByDescending(t => t.Bronze)
+                    .ThenByDescending(t => t.Tournaments)
+                    .ToList(),
                 Items = items,
             });
         }
@@ -211,11 +285,24 @@ namespace BocciaCoaching.Services.Achievements
             string? coachName = Clean(dto.CoachName, 150);
             if (dto.CoachId is { } cid && cid != Guid.Empty)
             {
+                // Entrenadores de sus equipos actuales o de logros anteriores (otros equipos).
                 var allowed = (await CoachesAsync(athleteId, ct)).Data?.FirstOrDefault(c => c.CoachId == cid);
                 if (allowed == null)
-                    return ResponseContract<AchievementDto>.Invalid("Ese entrenador no está en ninguno de tus equipos. Escribe su nombre.");
+                    return ResponseContract<AchievementDto>.Invalid("Ese entrenador no está en tus equipos. Escribe su nombre.");
                 coachId = cid;
                 coachName = allowed.Name;
+            }
+
+            // Equipo o club: de la app (actual o de logros anteriores) o solo el nombre.
+            Guid? teamId = null;
+            string? teamName = Clean(dto.TeamName, 150);
+            if (dto.TeamId is { } tid && tid != Guid.Empty)
+            {
+                var team = (await TeamsAsync(athleteId, ct)).Data?.FirstOrDefault(t => t.TeamId == tid);
+                if (team == null)
+                    return ResponseContract<AchievementDto>.Invalid("Ese equipo no está entre los tuyos. Escribe su nombre.");
+                teamId = tid;
+                teamName = Clean(team.Name, 150);
             }
 
             AthleteAchievement? a;
@@ -244,6 +331,8 @@ namespace BocciaCoaching.Services.Achievements
             a.Position = dto.Position;
             a.CoachId = coachId;
             a.CoachName = coachName;
+            a.TeamId = teamId;
+            a.TeamName = teamName;
             a.Notes = Clean(dto.Notes, 1000);
             await context.SaveChangesAsync(ct);
 
@@ -279,8 +368,72 @@ namespace BocciaCoaching.Services.Achievements
             return ResponseContract<bool>.Ok(true, "Logro eliminado");
         }
 
-        /// <summary>ES: Entrenadores de los equipos del atleta (dueños y entrenadores miembros).</summary>
+        /// <summary>
+        /// ES: Entrenadores que el atleta puede asociar a un logro: los de sus equipos
+        /// actuales y los que ya marcó en logros con otros equipos.
+        /// </summary>
         public async Task<ResponseContract<List<AchievementCoachDto>>> CoachesAsync(Guid athleteId, CancellationToken ct = default)
+        {
+            var current = await CurrentCoachesAsync(athleteId, ct);
+            var known = current.Select(c => c.CoachId).ToHashSet();
+
+            var past = await context.AthleteAchievements.AsNoTracking()
+                .Where(a => a.AthleteId == athleteId && a.CoachId != null)
+                .OrderByDescending(a => a.EventDate)
+                .Select(a => new { CoachId = a.CoachId!.Value, a.TeamName })
+                .ToListAsync(ct);
+            var pastIds = past.Select(p => p.CoachId).Where(id => !known.Contains(id)).Distinct().ToList();
+            var users = await context.Users.AsNoTracking()
+                .Where(u => pastIds.Contains(u.UserId))
+                .Select(u => new { u.UserId, u.FirstName, u.LastName, u.Image })
+                .ToListAsync(ct);
+
+            var list = current.Concat(users.Select(u => new AchievementCoachDto
+                {
+                    CoachId = u.UserId,
+                    Name = $"{u.FirstName} {u.LastName}".Trim(),
+                    Image = u.Image,
+                    TeamName = past.FirstOrDefault(p => p.CoachId == u.UserId)?.TeamName,
+                    Current = false,
+                }))
+                .ToList();
+            return ResponseContract<List<AchievementCoachDto>>.Ok(list);
+        }
+
+        /// <summary>
+        /// ES: Equipos que el atleta puede asociar a un logro: sus equipos actuales y
+        /// los equipos o clubes que ya usó en logros anteriores.
+        /// </summary>
+        public async Task<ResponseContract<List<AchievementTeamDto>>> TeamsAsync(Guid athleteId, CancellationToken ct = default)
+        {
+            var current = await context.TeamsUsers.AsNoTracking()
+                .Where(tu => tu.UserId == athleteId)
+                .Select(tu => new { tu.TeamId, tu.Team!.NameTeam })
+                .ToListAsync(ct);
+            var list = current
+                .GroupBy(t => t.TeamId)
+                .Select(g => new AchievementTeamDto { TeamId = g.Key, Name = (g.First().NameTeam ?? "Equipo").Trim(), Current = true })
+                .OrderBy(t => t.Name)
+                .ToList();
+
+            var past = await context.AthleteAchievements.AsNoTracking()
+                .Where(a => a.AthleteId == athleteId && (a.TeamId != null || a.TeamName != null))
+                .OrderByDescending(a => a.EventDate)
+                .Select(a => new { a.TeamId, a.TeamName })
+                .ToListAsync(ct);
+            foreach (var p in past)
+            {
+                var name = (p.TeamName ?? string.Empty).Trim();
+                if (p.TeamId is { } id ? list.Any(t => t.TeamId == id)
+                    : name.Length == 0 || list.Any(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                list.Add(new AchievementTeamDto { TeamId = p.TeamId, Name = name.Length == 0 ? "Equipo" : name, Current = false });
+            }
+            return ResponseContract<List<AchievementTeamDto>>.Ok(list);
+        }
+
+        /// <summary>ES: Entrenadores de los equipos actuales del atleta (dueños y entrenadores miembros).</summary>
+        private async Task<List<AchievementCoachDto>> CurrentCoachesAsync(Guid athleteId, CancellationToken ct)
         {
             var teamIds = await context.TeamsUsers.AsNoTracking()
                 .Where(tu => tu.UserId == athleteId)
@@ -319,7 +472,7 @@ namespace BocciaCoaching.Services.Achievements
                 .OrderBy(c => c.Name)
                 .ToList();
 
-            return ResponseContract<List<AchievementCoachDto>>.Ok(list);
+            return list;
         }
 
         /// <summary>
@@ -370,8 +523,9 @@ namespace BocciaCoaching.Services.Achievements
 
         private async Task<bool> CoachesAthleteAsync(Guid coachId, Guid athleteId, CancellationToken ct)
         {
-            var coachList = await CoachesAsync(athleteId, ct);
-            return coachList.Data?.Any(c => c.CoachId == coachId) ?? false;
+            // Solo sus entrenadores actuales (no los de equipos anteriores).
+            var coachList = await CurrentCoachesAsync(athleteId, ct);
+            return coachList.Any(c => c.CoachId == coachId);
         }
 
         private static string? Normalize(string? value, string[] allowed)
@@ -404,6 +558,8 @@ namespace BocciaCoaching.Services.Achievements
             Position = a.Position,
             CoachId = a.CoachId,
             CoachName = a.CoachName,
+            TeamId = a.TeamId,
+            TeamName = a.TeamName,
             Notes = a.Notes,
         };
     }

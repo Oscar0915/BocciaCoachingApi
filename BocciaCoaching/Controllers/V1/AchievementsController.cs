@@ -24,6 +24,11 @@ namespace BocciaCoaching.Controllers.V1
         public async Task<ActionResult<ResponseContract<List<AchievementCoachDto>>>> Coaches(CancellationToken ct)
             => FromResult(await service.CoachesAsync(User.GetUserId(), ct));
 
+        /// <summary>Equipos actuales y los usados en logros anteriores, para asociarlos a un logro.</summary>
+        [HttpGet("teams")]
+        public async Task<ActionResult<ResponseContract<List<AchievementTeamDto>>>> Teams(CancellationToken ct)
+            => FromResult(await service.TeamsAsync(User.GetUserId(), ct));
+
         [HttpPost]
         public async Task<ActionResult<ResponseContract<AchievementDto>>> Create(AchievementDto dto, CancellationToken ct)
             => FromResult(await service.SaveAsync(User.GetUserId(), null, dto, ct));
