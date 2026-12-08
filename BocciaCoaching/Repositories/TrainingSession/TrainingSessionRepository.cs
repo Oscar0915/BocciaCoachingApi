@@ -32,7 +32,7 @@ namespace BocciaCoaching.Repositories.TrainingSession
 
         public async Task<List<TrainingSessionEntity>> GetByMicrocycleAsync(Guid microcycleId)
         {
-            return await _context.TrainingSessions
+            return await _context.TrainingSessions.AsNoTracking()
                 .Include(s => s.Parts)
                     .ThenInclude(p => p.Sections)
                 .Where(s => s.MicrocycleId == microcycleId)
@@ -142,12 +142,12 @@ namespace BocciaCoaching.Repositories.TrainingSession
 
         public async Task<bool> MicrocycleExistsAsync(Guid microcycleId)
         {
-            return await _context.Microcycles.AnyAsync(m => m.MicrocycleId == microcycleId);
+            return await _context.Microcycles.AsNoTracking().AnyAsync(m => m.MicrocycleId == microcycleId);
         }
 
         public async Task<List<TrainingSessionEntity>> GetByAthleteAndDateRangeAsync(Guid athleteId, DateTime startDate, DateTime endDate)
         {
-            return await _context.TrainingSessions
+            return await _context.TrainingSessions.AsNoTracking()
                 .Include(s => s.Parts)
                     .ThenInclude(p => p.Sections)
                 .Include(s => s.Microcycle)
@@ -164,7 +164,7 @@ namespace BocciaCoaching.Repositories.TrainingSession
 
         public async Task<bool> SessionBelongsToAthleteAsync(Guid sessionId, Guid athleteId)
         {
-            return await _context.TrainingSessions
+            return await _context.TrainingSessions.AsNoTracking()
                 .Include(s => s.Microcycle)
                     .ThenInclude(m => m!.Macrocycle)
                 .AnyAsync(s => s.TrainingSessionId == sessionId

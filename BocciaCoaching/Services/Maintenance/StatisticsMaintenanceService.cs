@@ -486,6 +486,19 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("SessionSection", "CoachHitsAt", "datetime(6) NULL", ct);
             // Hora programada (varias sesiones el mismo día).
             await EnsureColumnAsync("TrainingSession", "ScheduledTime", "varchar(5) NULL", ct);
+
+            // Índices para las consultas más frecuentes (agenda, en vivo, racha, evaluaciones).
+            // Las claves foráneas ya tienen índice en InnoDB; estos cubren los filtros compuestos.
+            await EnsureIndexAsync("TrainingSession", "IX_TrainingSession_Micro_Day", "(`MicrocycleId`, `DayOfWeek`, `Status`)", ct);
+            await EnsureIndexAsync("TrainingSession", "IX_TrainingSession_Status_Start", "(`Status`, `StartTime`)", ct);
+            await EnsureIndexAsync("Microcycle", "IX_Microcycle_Macro_Dates", "(`MacrocycleId`, `StartDate`, `EndDate`)", ct);
+            await EnsureIndexAsync("Macrocycle", "IX_Macrocycle_Athlete", "(`AthleteId`, `StartDate`)", ct);
+            await EnsureIndexAsync("Macrocycle", "IX_Macrocycle_Coach", "(`CoachId`)", ct);
+            await EnsureIndexAsync("Macrocycle", "IX_Macrocycle_Team", "(`TeamId`)", ct);
+            await EnsureIndexAsync("TeamUser", "IX_TeamUser_User_Team", "(`UserId`, `TeamId`, `Status`)", ct);
+            await EnsureIndexAsync("SaremasThrow", "IX_SaremasThrow_Eval_Athlete", "(`SaremasEvalId`, `AthleteId`)", ct);
+            await EnsureIndexAsync("EvaluationDetailStrength", "IX_EvalDetailStrength_Assess_Athlete", "(`AssessStrengthId`, `AthleteId`)", ct);
+            await EnsureIndexAsync("EvaluationDetailDirection", "IX_EvalDetailDirection_Assess_Athlete", "(`AssessDirectionId`, `AthleteId`)", ct);
             await EnsureColumnAsync("SessionPart", "AthleteRpe", "int NULL", ct);
             await EnsureColumnAsync("SessionPart", "RpeAt", "datetime(6) NULL", ct);
             await EnsureColumnAsync("SessionPart", "PhotoEvidence", "varchar(500) NULL", ct);

@@ -23,7 +23,7 @@ namespace BocciaCoaching.Repositories.MicrocycleType
 
         public async Task<List<Models.Entities.MicrocycleType>> GetAllAsync()
         {
-            return await _context.MicrocycleTypes
+            return await _context.MicrocycleTypes.AsNoTracking()
                 .Include(m => m.DayConfigs)
                 .Where(m => m.Status)
                 .OrderBy(m => m.Name)
@@ -56,7 +56,7 @@ namespace BocciaCoaching.Repositories.MicrocycleType
 
         public async Task<List<MicrocycleTypeDayDefault>> GetCoachDaysAsync(Guid coachId, Guid microcycleTypeId)
         {
-            return await _context.MicrocycleTypeDayDefaults
+            return await _context.MicrocycleTypeDayDefaults.AsNoTracking()
                 .Where(d => d.CoachId == coachId && d.MicrocycleTypeId == microcycleTypeId)
                 .ToListAsync();
         }
@@ -85,13 +85,13 @@ namespace BocciaCoaching.Repositories.MicrocycleType
 
         public async Task<CoachMicrocycleTypeDistribution?> GetCoachDistributionAsync(Guid coachId, Guid microcycleTypeId)
         {
-            return await _context.CoachMicrocycleTypeDistributions
+            return await _context.CoachMicrocycleTypeDistributions.AsNoTracking()
                 .FirstOrDefaultAsync(d => d.CoachId == coachId && d.MicrocycleTypeId == microcycleTypeId);
         }
 
         public async Task<List<CoachMicrocycleTypeDistribution>> GetAllCoachDistributionsAsync(Guid coachId)
         {
-            return await _context.CoachMicrocycleTypeDistributions
+            return await _context.CoachMicrocycleTypeDistributions.AsNoTracking()
                 .Include(d => d.MicrocycleType)
                 .Where(d => d.CoachId == coachId)
                 .ToListAsync();
@@ -131,7 +131,7 @@ namespace BocciaCoaching.Repositories.MicrocycleType
 
         public async Task<Dictionary<string, int>> GetBuiltTypeSummaryAsync()
         {
-            return await _context.Microcycles
+            return await _context.Microcycles.AsNoTracking()
                 .Where(m => !string.IsNullOrEmpty(m.Type))
                 .GroupBy(m => m.Type)
                 .Select(g => new { TypeName = g.Key, Count = g.Count() })

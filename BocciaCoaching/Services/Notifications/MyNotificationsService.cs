@@ -107,6 +107,7 @@ namespace BocciaCoaching.Services.Notifications
             ResponseContract<UnreadCountDto>.Ok(new UnreadCountDto
             {
                 UnreadCount = await Inbox(userId).CountAsync(m => m.ReadAt == null, ct),
+                LatestAt = await Inbox(userId).MaxAsync(m => (DateTime?)m.CreatedAt, ct),
             });
 
         public async Task<ResponseContract<UnreadCountDto>> MarkReadAsync(Guid userId, Guid id, CancellationToken ct = default)

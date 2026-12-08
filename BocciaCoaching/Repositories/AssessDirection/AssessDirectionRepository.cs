@@ -16,7 +16,7 @@ namespace BocciaCoaching.Repositories.AssessDirection
         // Nuevo: consulta para saber si existe una evaluación activa
         public async Task<bool> HasActiveAssessmentAsync()
         {
-            return await _context.AssessDirections.AnyAsync(a => a.State == "A");
+            return await _context.AssessDirections.AsNoTracking().AnyAsync(a => a.State == "A");
         }
 
         // Crear evaluación de forma atómica solo si no hay evaluación activa en el mismo team
@@ -294,7 +294,7 @@ namespace BocciaCoaching.Repositories.AssessDirection
         {
             try
             {
-                var listEvaluationDetail = await _context.EvaluationDetailDirections
+                var listEvaluationDetail = await _context.EvaluationDetailDirections.AsNoTracking()
                     .Where(e => e.AssessDirectionId == evaluationDetail.AssessDirectionId
                                 && e.AthleteId == evaluationDetail.AthleteId)
                     .ToListAsync();
@@ -311,7 +311,7 @@ namespace BocciaCoaching.Repositories.AssessDirection
         {
             try
             {
-                var assessment = await _context.AssessDirections
+                var assessment = await _context.AssessDirections.AsNoTracking()
                     .FirstOrDefaultAsync(a => a.AssessDirectionId == assessDirectionId);
                 return assessment?.CoachId;
             }
@@ -512,15 +512,25 @@ namespace BocciaCoaching.Repositories.AssessDirection
                     .OrderByDescending(a => a.EvaluationDate)
                     .ToListAsync();
 
+                // Conteos de todas las evaluaciones en dos consultas (antes, dos por evaluación).
+                var ids = evaluations.Select(e => e.AssessDirectionId).ToList();
+                var athleteCounts = await _context.AthletesToEvaluatedDirection.AsNoTracking()
+                    .Where(a => ids.Contains(a.AssessDirectionId))
+                    .GroupBy(a => a.AssessDirectionId)
+                    .Select(g => new { g.Key, N = g.Count() })
+                    .ToDictionaryAsync(x => x.Key, x => x.N);
+                var throwCounts = await _context.EvaluationDetailDirections.AsNoTracking()
+                    .Where(d => ids.Contains(d.AssessDirectionId))
+                    .GroupBy(d => d.AssessDirectionId)
+                    .Select(g => new { g.Key, N = g.Count() })
+                    .ToDictionaryAsync(x => x.Key, x => x.N);
+
                 var summaries = new List<DirectionEvaluationSummaryDto>();
 
                 foreach (var eval in evaluations)
                 {
-                    var athletesCount = await _context.AthletesToEvaluatedDirection
-                        .CountAsync(ate => ate.AssessDirectionId == eval.AssessDirectionId);
-
-                    var throwsCount = await _context.EvaluationDetailDirections
-                        .CountAsync(eds => eds.AssessDirectionId == eval.AssessDirectionId);
+                    var athletesCount = athleteCounts.GetValueOrDefault(eval.AssessDirectionId);
+                    var throwsCount = throwCounts.GetValueOrDefault(eval.AssessDirectionId);
 
                     summaries.Add(new DirectionEvaluationSummaryDto
                     {
@@ -559,7 +569,7 @@ namespace BocciaCoaching.Repositories.AssessDirection
         {
             try
             {
-                var statistics = await _context.DirectionStatistics
+                var statistics = await _context.DirectionStatistics.AsNoTracking()
                     .Include(s => s.Athlete)
                     .Where(s => s.AssessDirectionId == assessDirectionId)
                     .ToListAsync();
@@ -777,7 +787,7 @@ namespace BocciaCoaching.Repositories.AssessDirection
         /// </summary>
         public async Task<CoachHasDirectionEvaluationsDto> CoachHasEvaluationsAsync(Guid coachId)
         {
-            var totalEvaluations = await _context.AssessDirections
+            var totalEvaluations = await _context.AssessDirections.AsNoTracking()
                 .Where(a => a.CoachId == coachId)
                 .CountAsync();
 

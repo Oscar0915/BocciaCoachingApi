@@ -22,7 +22,7 @@ namespace BocciaCoaching.Repositories
 
         public async Task<IEnumerable<Subscription>> GetAllAsync()
         {
-            return await _context.Subscriptions
+            return await _context.Subscriptions.AsNoTracking()
                 .Include(s => s.User)
                 .Include(s => s.SubscriptionType)
                 .OrderByDescending(s => s.CreatedAt)
@@ -40,7 +40,7 @@ namespace BocciaCoaching.Repositories
 
         public async Task<Subscription?> GetByUserIdAsync(Guid userId)
         {
-            return await _context.Subscriptions
+            return await _context.Subscriptions.AsNoTracking()
                 .Include(s => s.SubscriptionType)
                 .Include(s => s.Payments)
                 .Where(s => s.UserId == userId)
@@ -50,7 +50,7 @@ namespace BocciaCoaching.Repositories
 
         public async Task<Subscription?> GetActiveByUserIdAsync(Guid userId)
         {
-            return await _context.Subscriptions
+            return await _context.Subscriptions.AsNoTracking()
                 .Include(s => s.SubscriptionType)
                 .Include(s => s.Payments)
                 .FirstOrDefaultAsync(s => s.UserId == userId && s.Status == "active");
@@ -58,7 +58,7 @@ namespace BocciaCoaching.Repositories
 
         public async Task<IEnumerable<Subscription>> GetByUserIdAllAsync(Guid userId)
         {
-            return await _context.Subscriptions
+            return await _context.Subscriptions.AsNoTracking()
                 .Include(s => s.SubscriptionType)
                 .Include(s => s.Payments)
                 .Where(s => s.UserId == userId)
@@ -68,7 +68,7 @@ namespace BocciaCoaching.Repositories
 
         public async Task<Subscription?> GetByStripeSubscriptionIdAsync(string stripeSubscriptionId)
         {
-            return await _context.Subscriptions
+            return await _context.Subscriptions.AsNoTracking()
                 .Include(s => s.User)
                 .Include(s => s.SubscriptionType)
                 .FirstOrDefaultAsync(s => s.StripeSubscriptionId == stripeSubscriptionId);
@@ -102,13 +102,13 @@ namespace BocciaCoaching.Repositories
 
         public async Task<bool> HasActiveSubscriptionAsync(Guid userId)
         {
-            return await _context.Subscriptions
+            return await _context.Subscriptions.AsNoTracking()
                 .AnyAsync(s => s.UserId == userId && s.Status == "active");
         }
 
         public async Task<IEnumerable<Subscription>> GetExpiringSubscriptionsAsync(DateTime date)
         {
-            return await _context.Subscriptions
+            return await _context.Subscriptions.AsNoTracking()
                 .Include(s => s.User)
                 .Include(s => s.SubscriptionType)
                 .Where(s => s.Status == "active" && 
@@ -123,7 +123,7 @@ namespace BocciaCoaching.Repositories
 
         public async Task<IEnumerable<SubscriptionType>> GetAllSubscriptionTypesAsync()
         {
-            return await _context.SubscriptionTypes
+            return await _context.SubscriptionTypes.AsNoTracking()
                 .Where(st => st.IsActive)
                 .OrderBy(st => st.PriceInCents)
                 .ToListAsync();
@@ -131,19 +131,19 @@ namespace BocciaCoaching.Repositories
 
         public async Task<SubscriptionType?> GetSubscriptionTypeByIdAsync(Guid id)
         {
-            return await _context.SubscriptionTypes
+            return await _context.SubscriptionTypes.AsNoTracking()
                 .FirstOrDefaultAsync(st => st.SubscriptionTypeId == id && st.IsActive);
         }
 
         public async Task<SubscriptionType?> GetDefaultSubscriptionTypeAsync()
         {
-            return await _context.SubscriptionTypes
+            return await _context.SubscriptionTypes.AsNoTracking()
                 .FirstOrDefaultAsync(st => st.IsDefault && st.IsActive);
         }
 
         public async Task<SubscriptionType?> GetSubscriptionTypeByNameAsync(string name)
         {
-            return await _context.SubscriptionTypes
+            return await _context.SubscriptionTypes.AsNoTracking()
                 .FirstOrDefaultAsync(st => st.Name.ToLower() == name.ToLower() && st.IsActive);
         }
 
@@ -180,7 +180,7 @@ namespace BocciaCoaching.Repositories
 
         public async Task<IEnumerable<Payment>> GetPaymentsByUserIdAsync(Guid userId)
         {
-            return await _context.Payments
+            return await _context.Payments.AsNoTracking()
                 .Include(p => p.Subscription)
                 .ThenInclude(s => s!.SubscriptionType)
                 .Where(p => p.UserId == userId)
@@ -190,7 +190,7 @@ namespace BocciaCoaching.Repositories
 
         public async Task<IEnumerable<Payment>> GetPaymentsBySubscriptionIdAsync(Guid subscriptionId)
         {
-            return await _context.Payments
+            return await _context.Payments.AsNoTracking()
                 .Where(p => p.SubscriptionId == subscriptionId)
                 .OrderByDescending(p => p.PaymentDate)
                 .ToListAsync();
@@ -198,7 +198,7 @@ namespace BocciaCoaching.Repositories
 
         public async Task<Payment?> GetPaymentByIdAsync(Guid id)
         {
-            return await _context.Payments
+            return await _context.Payments.AsNoTracking()
                 .Include(p => p.User)
                 .Include(p => p.Subscription)
                 .ThenInclude(s => s!.SubscriptionType)
@@ -207,7 +207,7 @@ namespace BocciaCoaching.Repositories
 
         public async Task<Payment?> GetPaymentByStripePaymentIntentIdAsync(string stripePaymentIntentId)
         {
-            return await _context.Payments
+            return await _context.Payments.AsNoTracking()
                 .Include(p => p.User)
                 .Include(p => p.Subscription)
                 .FirstOrDefaultAsync(p => p.StripePaymentIntentId == stripePaymentIntentId);
@@ -231,7 +231,7 @@ namespace BocciaCoaching.Repositories
 
         public async Task<IEnumerable<Payment>> GetPaymentsByDateRangeAsync(DateTime startDate, DateTime endDate)
         {
-            return await _context.Payments
+            return await _context.Payments.AsNoTracking()
                 .Include(p => p.User)
                 .Include(p => p.Subscription)
                 .ThenInclude(s => s!.SubscriptionType)

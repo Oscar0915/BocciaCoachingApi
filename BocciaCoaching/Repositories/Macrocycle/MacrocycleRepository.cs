@@ -275,7 +275,7 @@ namespace BocciaCoaching.Repositories.Macrocycle
 
         public async Task<List<MacrocycleSummaryDto>> GetCoachMacrocyclesAsync(Guid coachId)
         {
-            return await _context.Macrocycles
+            return await _context.Macrocycles.AsNoTracking()
                 .Include(m => m.Coach)
                 .Include(m => m.Team)
                 .Where(m => m.CoachId == coachId)
@@ -338,7 +338,7 @@ namespace BocciaCoaching.Repositories.Macrocycle
 
         public async Task<HashSet<Guid>> GetMicrocycleIdsWithSessionsAsync(Guid macrocycleId)
         {
-            var ids = await _context.TrainingSessions
+            var ids = await _context.TrainingSessions.AsNoTracking()
                 .Where(t => t.Microcycle != null && t.Microcycle.MacrocycleId == macrocycleId)
                 .Select(t => t.MicrocycleId)
                 .Distinct()
@@ -382,7 +382,7 @@ namespace BocciaCoaching.Repositories.Macrocycle
 
         public async Task<List<MicrocycleDay>> GetMicycleDaysAsync(Guid microcycleId)
         {
-            return await _context.MicrocycleDays
+            return await _context.MicrocycleDays.AsNoTracking()
                 .Where(d => d.MicrocycleId == microcycleId)
                 .OrderBy(d => d.DayOfWeek)
                 .ToListAsync();

@@ -348,13 +348,24 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                     .OrderByDescending(e => e.EvaluationDate)
                     .ToListAsync();
 
+                // Conteos de todas las evaluaciones en dos consultas (antes, dos por evaluación).
+                var ids = evaluations.Select(e => e.SaremasEvaluationId).ToList();
+                var athleteCounts = await _context.SaremasAthleteEvaluations.AsNoTracking()
+                    .Where(a => ids.Contains(a.SaremasEvalId))
+                    .GroupBy(a => a.SaremasEvalId)
+                    .Select(g => new { g.Key, N = g.Count() })
+                    .ToDictionaryAsync(x => x.Key, x => x.N);
+                var throwCounts = await _context.SaremasThrows.AsNoTracking()
+                    .Where(t => ids.Contains(t.SaremasEvalId))
+                    .GroupBy(t => t.SaremasEvalId)
+                    .Select(g => new { g.Key, N = g.Count() })
+                    .ToDictionaryAsync(x => x.Key, x => x.N);
+
                 var result = new List<SaremasEvaluationSummaryDto>();
                 foreach (var e in evaluations)
                 {
-                    var athleteCount = await _context.SaremasAthleteEvaluations
-                        .CountAsync(a => a.SaremasEvalId == e.SaremasEvaluationId);
-                    var throwCount = await _context.SaremasThrows
-                        .CountAsync(t => t.SaremasEvalId == e.SaremasEvaluationId);
+                    var athleteCount = athleteCounts.GetValueOrDefault(e.SaremasEvaluationId);
+                    var throwCount = throwCounts.GetValueOrDefault(e.SaremasEvaluationId);
 
                     result.Add(new SaremasEvaluationSummaryDto
                     {
@@ -478,7 +489,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
         {
             try
             {
-                var throws = await _context.SaremasThrows
+                var throws = await _context.SaremasThrows.AsNoTracking()
                     .Where(t => t.SaremasEvalId == saremasEvalId && t.Status)
                     .ToListAsync();
 
@@ -611,11 +622,16 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                     .OrderByDescending(e => e.EvaluationDate)
                     .ToListAsync();
 
+                var throwCounts = await _context.SaremasThrows.AsNoTracking()
+                    .Where(t => t.AthleteId == athleteId && evalIds.Contains(t.SaremasEvalId))
+                    .GroupBy(t => t.SaremasEvalId)
+                    .Select(g => new { g.Key, N = g.Count() })
+                    .ToDictionaryAsync(x => x.Key, x => x.N);
+
                 var items = new List<SaremasHistoryItemDto>();
                 foreach (var e in evaluations)
                 {
-                    var throwCount = await _context.SaremasThrows
-                        .CountAsync(t => t.SaremasEvalId == e.SaremasEvaluationId && t.AthleteId == athleteId);
+                    var throwCount = throwCounts.GetValueOrDefault(e.SaremasEvaluationId);
 
                     items.Add(new SaremasHistoryItemDto
                     {
@@ -647,7 +663,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
 
         public async Task<List<SaremasThrow>> GetAllThrowsForAthleteAsync(Guid saremasEvalId, Guid athleteId)
         {
-            return await _context.SaremasThrows
+            return await _context.SaremasThrows.AsNoTracking()
                 .Where(t => t.SaremasEvalId == saremasEvalId && t.AthleteId == athleteId)
                 .OrderBy(t => t.ThrowNumber)
                 .ToListAsync();
@@ -655,7 +671,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
 
         public async Task<Guid?> GetCoachIdByEvaluationAsync(Guid saremasEvalId)
         {
-            var evaluation = await _context.SaremasEvaluations
+            var evaluation = await _context.SaremasEvaluations.AsNoTracking()
                 .FirstOrDefaultAsync(e => e.SaremasEvaluationId == saremasEvalId);
             return evaluation?.CoachId;
         }
@@ -686,7 +702,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
         /// </summary>
         public async Task<CoachHasSaremasEvaluationsDto> CoachHasEvaluationsAsync(Guid coachId)
         {
-            var totalEvaluations = await _context.SaremasEvaluations
+            var totalEvaluations = await _context.SaremasEvaluations.AsNoTracking()
                 .Where(a => a.CoachId == coachId)
                 .CountAsync();
 

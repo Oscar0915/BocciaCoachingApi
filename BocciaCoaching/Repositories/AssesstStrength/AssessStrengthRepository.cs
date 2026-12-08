@@ -389,7 +389,7 @@ namespace BocciaCoaching.Repositories.AssesstStrength
         {
             try
             {
-                var listEvaluationDetail = await _context.EvaluationDetailStrengths
+                var listEvaluationDetail = await _context.EvaluationDetailStrengths.AsNoTracking()
                     .Where(e => e.AssessStrengthId == evaluationDetail.AssessStrengthId
                                 && e.AthleteId == evaluationDetail.AthleteId)
                     .ToListAsync();
@@ -405,7 +405,7 @@ namespace BocciaCoaching.Repositories.AssesstStrength
         // Nuevo: implementación para consultar si existe evaluación activa
         public async Task<bool> HasActiveAssessmentAsync()
         {
-            return await _context.AssessStrengths.AnyAsync(a => a.State == "A");
+            return await _context.AssessStrengths.AsNoTracking().AnyAsync(a => a.State == "A");
         }
 
         /// <summary>
@@ -417,7 +417,7 @@ namespace BocciaCoaching.Repositories.AssesstStrength
         {
             try
             {
-                var assessment = await _context.AssessStrengths
+                var assessment = await _context.AssessStrengths.AsNoTracking()
                     .FirstOrDefaultAsync(a => a.AssessStrengthId == assessStrengthId);
 
                 return assessment?.CoachId;
@@ -664,15 +664,25 @@ namespace BocciaCoaching.Repositories.AssesstStrength
                     .OrderByDescending(a => a.EvaluationDate)
                     .ToListAsync();
 
+                // Conteos de todas las evaluaciones en dos consultas (antes, dos por evaluación).
+                var ids = evaluations.Select(e => e.AssessStrengthId).ToList();
+                var athleteCounts = await _context.AthletesToEvaluated.AsNoTracking()
+                    .Where(a => ids.Contains(a.AssessStrengthId))
+                    .GroupBy(a => a.AssessStrengthId)
+                    .Select(g => new { g.Key, N = g.Count() })
+                    .ToDictionaryAsync(x => x.Key, x => x.N);
+                var throwCounts = await _context.EvaluationDetailStrengths.AsNoTracking()
+                    .Where(d => ids.Contains(d.AssessStrengthId))
+                    .GroupBy(d => d.AssessStrengthId)
+                    .Select(g => new { g.Key, N = g.Count() })
+                    .ToDictionaryAsync(x => x.Key, x => x.N);
+
                 var summaries = new List<EvaluationSummaryDto>();
 
                 foreach (var eval in evaluations)
                 {
-                    var athletesCount = await _context.AthletesToEvaluated
-                        .CountAsync(ate => ate.AssessStrengthId == eval.AssessStrengthId);
-
-                    var throwsCount = await _context.EvaluationDetailStrengths
-                        .CountAsync(eds => eds.AssessStrengthId == eval.AssessStrengthId);
+                    var athletesCount = athleteCounts.GetValueOrDefault(eval.AssessStrengthId);
+                    var throwsCount = throwCounts.GetValueOrDefault(eval.AssessStrengthId);
 
                     summaries.Add(new EvaluationSummaryDto
                     {
@@ -717,7 +727,7 @@ namespace BocciaCoaching.Repositories.AssesstStrength
             try
             {
                 // Una fila por atleta (puede haber duplicados si se reenvió el lanzamiento 36).
-                var statistics = (await _context.StrengthStatistics
+                var statistics = (await _context.StrengthStatistics.AsNoTracking()
                     .Include(s => s.Athlete)
                     .Where(s => s.AssessStrengthId == assessStrengthId)
                     .ToListAsync())
@@ -929,7 +939,7 @@ namespace BocciaCoaching.Repositories.AssesstStrength
         /// </summary>
         public async Task<CoachHasEvaluationsDto> CoachHasEvaluationsAsync(Guid coachId)
         {
-            var totalEvaluations = await _context.AssessStrengths
+            var totalEvaluations = await _context.AssessStrengths.AsNoTracking()
                 .Where(a => a.CoachId == coachId)
                 .CountAsync();
 

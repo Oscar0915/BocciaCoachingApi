@@ -4,6 +4,7 @@ using BocciaCoaching.Models.DTO.Session;
 using BocciaCoaching.Models.Entities;
 using BocciaCoaching.Utils;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace BocciaCoaching.Services.Training
 {
@@ -27,8 +28,14 @@ namespace BocciaCoaching.Services.Training
     /// por bloque (RPE observado y calidad de ejecución) y comparación con lo que reportó el atleta.
     /// El entrenador ve las sesiones de los macrociclos que creó y de los equipos que entrena.
     /// </summary>
-    public sealed class LiveTrainingService(ApplicationDbContext context, TimeProvider timeProvider) : ILiveTrainingService
+    public sealed class LiveTrainingService(
+        ApplicationDbContext context,
+        TimeProvider timeProvider,
+        IMemoryCache cache) : ILiveTrainingService
     {
+        /// <summary>ES: Los equipos del entrenador se consultan en cada sondeo (cada pocos segundos): se guardan 60 s.</summary>
+        private static readonly TimeSpan TeamsCacheTtl = TimeSpan.FromSeconds(60);
+
         private const string Done = "terminada";
         private const string Skipped = "no_realizada";
         private static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(15);
@@ -535,14 +542,20 @@ namespace BocciaCoaching.Services.Training
         // UTILIDADES
         // ══════════════════════════════════════════════════════════════
 
-        /// <summary>ES: Equipos que entrena (como dueño o como entrenador miembro).</summary>
-        private Task<List<Guid>> CoachTeamsAsync(Guid coachId, CancellationToken ct) =>
-            context.Teams.AsNoTracking()
+        /// <summary>ES: Equipos que entrena (como dueño o como entrenador miembro). En caché 60 s.</summary>
+        private async Task<List<Guid>> CoachTeamsAsync(Guid coachId, CancellationToken ct)
+        {
+            var key = $"live:coach-teams:{coachId}";
+            if (cache.TryGetValue(key, out List<Guid>? cached) && cached != null) return cached;
+            var teams = await context.Teams.AsNoTracking()
                 .Where(t => t.CoachId == coachId ||
                             context.TeamsUsers.Any(c => c.TeamId == t.TeamId && c.UserId == coachId && c.Status &&
                                                         c.User!.UserRoles!.Any(ur => ur.RolId == RoleIds.Coach)))
                 .Select(t => t.TeamId)
                 .ToListAsync(ct);
+            cache.Set(key, teams, TeamsCacheTtl);
+            return teams;
+        }
 
         private IQueryable<TrainingSession> Visible(Guid coachId, List<Guid> teams) =>
             context.TrainingSessions.Where(s => s.Microcycle!.Macrocycle!.CoachId == coachId ||

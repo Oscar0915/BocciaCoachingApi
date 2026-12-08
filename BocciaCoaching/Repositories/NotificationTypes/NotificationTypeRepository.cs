@@ -125,7 +125,7 @@ namespace BocciaCoaching.Repositories.NotificationTypes
         // Obtener mensaje por id (incluye relaciones)
         public async Task<NotificationMessage?> GetMessageByIdAsync(Guid id)
         {
-            return await _context.NotificationMessage
+            return await _context.NotificationMessage.AsNoTracking()
                 .Include(nm => nm.Sender)
                 .Include(nm => nm.Receiver)
                 .Include(nm => nm.NotificationType)
@@ -135,7 +135,7 @@ namespace BocciaCoaching.Repositories.NotificationTypes
 
         public async Task<IEnumerable<NotificationMessage>> GetMessagesByCoachAsync(Guid coachId)
         {
-            return await _context.NotificationMessage
+            return await _context.NotificationMessage.AsNoTracking()
                 .Where(m => m.ReceiverId == coachId)
                 .Include(m => m.NotificationType)
                 .Include(m => m.Receiver)
@@ -146,7 +146,7 @@ namespace BocciaCoaching.Repositories.NotificationTypes
 
         public async Task<IEnumerable<NotificationMessage>> GetMessagesByAthleteAsync(Guid athleteId)
         {
-            return await _context.NotificationMessage
+            return await _context.NotificationMessage.AsNoTracking()
                 .Where(m => m.ReceiverId == athleteId)
                 .Include(m => m.NotificationType)
                 .Include(m => m.Sender)

@@ -103,9 +103,23 @@ builder.Services.AddSingleton<BocciaCoaching.Services.Push.PushNotificationInter
 builder.Services.AddHostedService<BocciaCoaching.Services.Push.PushDispatcher>();
 builder.Services.AddScoped<BocciaCoaching.Services.Push.IPushTokenService, BocciaCoaching.Services.Push.PushTokenService>();
 
-builder.Services.AddDbContext<ApplicationDbContext>((sp, options) =>
+// Pool de DbContext: reutiliza instancias entre peticiones en vez de construir una por request.
+builder.Services.AddDbContextPool<ApplicationDbContext>((sp, options) =>
     options.UseMySql(connectionString, mySqlServerVersion)
         .AddInterceptors(sp.GetRequiredService<BocciaCoaching.Services.Push.PushNotificationInterceptor>()));
+
+// Compresión de respuestas (Brotli/gzip): el JSON de estadísticas, planificación y el catálogo
+// geográfico (~1 MB) viaja 5-10 veces más pequeño. Incluye HTTPS porque la API solo responde por HTTPS.
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProvider>();
+    options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
+});
+builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProviderOptions>(o =>
+    o.Level = System.IO.Compression.CompressionLevel.Fastest);
+builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o =>
+    o.Level = System.IO.Compression.CompressionLevel.Fastest);
 
 // Configurar EmailSettings
 builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("EmailSettings"));
@@ -349,6 +363,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseResponseCompression();
 
 // Servir archivos estáticos (wwwroot)
 app.UseStaticFiles();

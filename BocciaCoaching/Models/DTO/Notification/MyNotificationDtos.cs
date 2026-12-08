@@ -39,5 +39,7 @@ namespace BocciaCoaching.Models.DTO.Notification
     public sealed class UnreadCountDto
     {
         public int UnreadCount { get; set; }
+        /// <summary>ES: Fecha de la notificación más reciente (la app recarga la lista solo si cambia).</summary>
+        public DateTime? LatestAt { get; set; }
     }
 }

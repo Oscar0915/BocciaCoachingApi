@@ -258,12 +258,12 @@ namespace BocciaCoaching.Services
                 if (user == null)
                     return ResponseContract<SaremasAthleteEvolutionDto>.Fail("Atleta no encontrado");
 
-                var evalIds = await _context.SaremasAthleteEvaluations
+                var evalIds = await _context.SaremasAthleteEvaluations.AsNoTracking()
                     .Where(a => a.AthleteId == athleteId)
                     .Select(a => a.SaremasEvalId)
                     .ToListAsync();
 
-                var completedEvals = await _context.SaremasEvaluations
+                var completedEvals = await _context.SaremasEvaluations.AsNoTracking()
                     .Where(e => evalIds.Contains(e.SaremasEvaluationId) && e.State == "Completed" && e.TotalScore.HasValue)
                     .OrderBy(e => e.EvaluationDate)
                     .ToListAsync();
@@ -306,7 +306,7 @@ namespace BocciaCoaching.Services
         {
             try
             {
-                var macrocycle = await _context.Macrocycles
+                var macrocycle = await _context.Macrocycles.AsNoTracking()
                     .Include(m => m.Events)
                     .Include(m => m.Microcycles)
                     .Include(m => m.Periods)
@@ -380,18 +380,18 @@ namespace BocciaCoaching.Services
                     .GroupBy(d => d.AssessDirectionId).Select(g => g.First()).ToList();
 
                 // SAREMAS+
-                var saremasAthleteEvals = await _context.SaremasAthleteEvaluations
+                var saremasAthleteEvals = await _context.SaremasAthleteEvaluations.AsNoTracking()
                     .Where(a => a.AthleteId == athleteId)
                     .Select(a => a.SaremasEvalId)
                     .ToListAsync();
 
-                var saremasCompleted = await _context.SaremasEvaluations
+                var saremasCompleted = await _context.SaremasEvaluations.AsNoTracking()
                     .Where(e => saremasAthleteEvals.Contains(e.SaremasEvaluationId) && e.State == "Completed")
                     .OrderByDescending(e => e.EvaluationDate)
                     .ToListAsync();
 
                 // Macrocycle
-                var activeMacrocycle = await _context.Macrocycles
+                var activeMacrocycle = await _context.Macrocycles.AsNoTracking()
                     .Include(m => m.Microcycles)
                     .Where(m => m.AthleteId == athleteId && m.StartDate <= DateTime.Now && m.EndDate >= DateTime.Now)
                     .FirstOrDefaultAsync();
