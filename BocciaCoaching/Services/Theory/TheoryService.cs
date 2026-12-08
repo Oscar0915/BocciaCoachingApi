@@ -418,7 +418,8 @@ namespace BocciaCoaching.Services.Theory
                 await notifier.NotifyAsync(a.AthleteId, userId, NotificationKinds.Evaluation,
                     "Tu cuestionario fue calificado",
                     $"{quiz.Title}: obtuviste {Math.Round(a.Percent)} % ({FormatScore(a.Score)} de {FormatScore(a.MaxScore)} puntos).",
-                    a.QuizAttemptId, ct);
+                    a.QuizAttemptId, ct,
+                    a.SessionPartId is { } partId ? NotificationTargets.QuizPart(partId) : NotificationTargets.AthleteTraining);
 
             var names = await NamesAsync(new[] { a.AthleteId }, ct);
             return ResponseContract<QuizAttemptDto>.Ok(ToDto(a, quiz, names.GetValueOrDefault(a.AthleteId), withAnswers: true), "Calificación guardada");
@@ -527,7 +528,10 @@ namespace BocciaCoaching.Services.Theory
                     attempt.Status == "pending_review"
                         ? $"{quiz.Title}: {Math.Round(attempt.Percent)} % en las preguntas automáticas. Califica las preguntas abiertas."
                         : $"{quiz.Title}: {Math.Round(attempt.Percent)} % ({FormatScore(attempt.Score)} de {FormatScore(attempt.MaxScore)} puntos).",
-                    quiz.QuizId, ct);
+                    quiz.QuizId, ct,
+                    attempt.Status == "pending_review"
+                        ? NotificationTargets.QuizAttempt(attempt.QuizAttemptId)
+                        : NotificationTargets.QuizResults(quiz.QuizId));
             }
 
             return ResponseContract<QuizAttemptDto>.Ok(ToDto(attempt, quiz, null, withAnswers: true),

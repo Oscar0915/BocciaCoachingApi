@@ -60,6 +60,7 @@ namespace BocciaCoaching.Services.Notifications
                     TypeName = m.NotificationType.Name,
                     m.NotificationTypeId,
                     m.ReferenceId,
+                    m.Target,
                     m.SenderId,
                     SenderFirst = m.Sender.FirstName,
                     SenderLast = m.Sender.LastName,
@@ -88,6 +89,7 @@ namespace BocciaCoaching.Services.Notifications
                         Message = r.Message ?? string.Empty,
                         TypeName = r.TypeName,
                         ReferenceId = r.ReferenceId,
+                        Target = r.Target,
                         SenderId = r.SenderId,
                         SenderName = $"{r.SenderFirst} {r.SenderLast}".Trim() is { Length: > 0 } n ? n : null,
                         // Las fotos de perfil en base64 pueden ser enormes: solo se envían rutas o URLs.
@@ -191,7 +193,8 @@ namespace BocciaCoaching.Services.Notifications
                     accepted
                         ? $"{athlete} aceptó la invitación y ya hace parte de {team}."
                         : $"{athlete} no aceptó la invitación a {team}.",
-                    invitation.ReferenceId, ct);
+                    invitation.ReferenceId, ct,
+                    invitation.ReferenceId is { } teamRef ? NotificationTargets.Team(teamRef) : null);
             }
             catch (Exception e)
             {

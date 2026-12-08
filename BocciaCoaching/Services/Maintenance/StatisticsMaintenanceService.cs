@@ -307,6 +307,7 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("NotificationMessage", "CreatedAt", "datetime(6) NULL", ct);
             await EnsureColumnAsync("NotificationMessage", "ReadAt", "datetime(6) NULL", ct);
             await EnsureColumnAsync("NotificationMessage", "HiddenAt", "datetime(6) NULL", ct);
+            await EnsureColumnAsync("NotificationMessage", "Target", "varchar(200) NULL", ct);
             await context.Database.ExecuteSqlRawAsync("""
                 INSERT IGNORE INTO `NotificationType` (`NotificationTypeId`, `Name`, `Description`, `Status`, `CreatedAt`) VALUES
                 ('00000000-0000-0000-0000-0000000000B3', 'Entrenamiento', 'Sesiones programadas, canceladas o pendientes', 1, '2026-12-04'),

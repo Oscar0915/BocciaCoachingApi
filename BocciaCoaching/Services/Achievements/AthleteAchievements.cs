@@ -262,7 +262,8 @@ namespace BocciaCoaching.Services.Achievements
                     _ => "participación",
                 };
                 await notifier.NotifyAsync(notifyId, athleteId, NotificationKinds.General, "Te reconocieron en un logro",
-                    $"{athleteName} registró su {what} en {tournament} y te marcó como su entrenador.", a.AthleteAchievementId, ct);
+                    $"{athleteName} registró su {what} en {tournament} y te marcó como su entrenador.", a.AthleteAchievementId, ct,
+                    NotificationTargets.Achievements(athleteId));
             }
 
             var result = ToDto(a);

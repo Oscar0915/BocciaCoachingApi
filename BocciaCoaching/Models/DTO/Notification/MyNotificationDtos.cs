@@ -11,6 +11,9 @@ namespace BocciaCoaching.Models.DTO.Notification
         public string Message { get; set; } = string.Empty;
         public string? TypeName { get; set; }
         public Guid? ReferenceId { get; set; }
+
+        /// <summary>ES: Pantalla de la app a la que lleva ("pantalla" o "pantalla:id").</summary>
+        public string? Target { get; set; }
         public Guid SenderId { get; set; }
         public string? SenderName { get; set; }
         public string? SenderImage { get; set; }

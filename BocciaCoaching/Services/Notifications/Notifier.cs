@@ -13,8 +13,9 @@ namespace BocciaCoaching.Services.Notifications
     /// </summary>
     public interface INotifier
     {
+        /// <param name="target">ES: Pantalla de la app a la que lleva ("pantalla" o "pantalla:id").</param>
         Task NotifyAsync(Guid receiverId, Guid senderId, string kind, string title, string message,
-            Guid? referenceId = null, CancellationToken ct = default);
+            Guid? referenceId = null, CancellationToken ct = default, string? target = null);
 
         /// <summary>ES: El entrenador programó sesiones de un microciclo → al atleta.</summary>
         Task SessionsPlannedAsync(Guid microcycleId, Guid coachId, int count, CancellationToken ct = default);
@@ -29,20 +30,34 @@ namespace BocciaCoaching.Services.Notifications
         Task MacrocycleAssignedAsync(Guid macrocycleId, Guid coachId, bool updated, CancellationToken ct = default);
     }
 
+    /// <summary>ES: Pantallas de la app a las que llevan las notificaciones.</summary>
+    public static class NotificationTargets
+    {
+        public const string AthleteTraining = "athlete-training";
+        public const string AthleteCalendar = "athlete-calendar";
+        public const string MyEvaluations = "my-evaluations";
+        public static string TrainingSession(Guid id) => $"training-session:{id}";
+        public static string Achievements(Guid athleteId) => $"achievements:{athleteId}";
+        public static string QuizPart(Guid partId) => $"quiz-part:{partId}";
+        public static string QuizAttempt(Guid attemptId) => $"quiz-attempt:{attemptId}";
+        public static string QuizResults(Guid quizId) => $"quiz-results:{quizId}";
+        public static string Team(Guid teamId) => $"team:{teamId}";
+    }
+
     public sealed class Notifier(IServiceScopeFactory scopes, ILogger<Notifier> logger) : INotifier
     {
         /// <summary>ES: Ventana en la que un aviso igual (mismo destinatario, tipo y referencia) se actualiza en vez de repetirse.</summary>
         private static readonly TimeSpan DedupeWindow = TimeSpan.FromMinutes(10);
 
         public async Task NotifyAsync(Guid receiverId, Guid senderId, string kind, string title, string message,
-            Guid? referenceId = null, CancellationToken ct = default)
+            Guid? referenceId = null, CancellationToken ct = default, string? target = null)
         {
             if (receiverId == Guid.Empty || senderId == Guid.Empty) return;
             try
             {
                 using var scope = scopes.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-                await AddAsync(db, receiverId, senderId, kind, title, message, referenceId, ct);
+                await AddAsync(db, receiverId, senderId, kind, title, message, referenceId, ct, target);
                 await db.SaveChangesAsync(ct);
             }
             catch (Exception e)
@@ -52,7 +67,7 @@ namespace BocciaCoaching.Services.Notifications
         }
 
         private static async Task AddAsync(ApplicationDbContext db, Guid receiverId, Guid senderId, string kind,
-            string title, string message, Guid? referenceId, CancellationToken ct)
+            string title, string message, Guid? referenceId, CancellationToken ct, string? target = null)
         {
             var now = DateTime.UtcNow;
             var since = now - DedupeWindow;
@@ -66,6 +81,7 @@ namespace BocciaCoaching.Services.Notifications
             {
                 recent.Title = Trim(title, 150);
                 recent.Message = message;
+                recent.Target = target;
                 recent.CreatedAt = now;
                 return;
             }
@@ -79,6 +95,7 @@ namespace BocciaCoaching.Services.Notifications
                 Title = Trim(title, 150),
                 Message = message,
                 ReferenceId = referenceId,
+                Target = target,
                 Status = true,
                 CreatedAt = now,
             });
@@ -99,7 +116,7 @@ namespace BocciaCoaching.Services.Notifications
                     "Nuevas sesiones de entrenamiento",
                     $"{coach} programó {(count == 1 ? "1 sesión" : $"{count} sesiones")} para la semana del {micro.StartDate:dd/MM} " +
                     $"(semana {micro.Number}). Revisa tu calendario.",
-                    micro.MicrocycleId, ct);
+                    micro.MicrocycleId, ct, NotificationTargets.AthleteTraining);
             }, ct);
         }
 
@@ -122,7 +139,7 @@ namespace BocciaCoaching.Services.Notifications
                 await AddAsync(db, s.AthleteId, s.CoachId, NotificationKinds.Training,
                     "Sesión cancelada",
                     $"Tu entrenador canceló la sesión del {DayLabel(s.DayOfWeek)} {date:dd/MM}.",
-                    sessionId, ct);
+                    sessionId, ct, NotificationTargets.AthleteTraining);
             }, ct);
         }
 
@@ -152,7 +169,7 @@ namespace BocciaCoaching.Services.Notifications
                     text += $" «{Trim(s.AthleteFeedback.Trim(), 160)}»";
 
                 await AddAsync(db, macro.CoachId, macro.AthleteId, NotificationKinds.Feedback,
-                    $"{athlete} terminó su sesión", text, sessionId, ct);
+                    $"{athlete} terminó su sesión", text, sessionId, ct, NotificationTargets.TrainingSession(sessionId));
             }, ct);
         }
 
@@ -168,7 +185,7 @@ namespace BocciaCoaching.Services.Notifications
                 await AddAsync(db, m.AthleteId, coachId, NotificationKinds.Planning,
                     updated ? "Tu macrociclo se actualizó" : "Tienes un nuevo macrociclo",
                     $"{m.Name}: del {m.StartDate:dd/MM/yyyy} al {m.EndDate:dd/MM/yyyy}. Revisa tus competencias y tu plan de la temporada.",
-                    macrocycleId, ct);
+                    macrocycleId, ct, NotificationTargets.AthleteCalendar);
             }, ct);
         }
 

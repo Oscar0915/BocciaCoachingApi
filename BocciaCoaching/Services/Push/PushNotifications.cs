@@ -35,7 +35,8 @@ namespace BocciaCoaching.Models.Entities
 namespace BocciaCoaching.Services.Push
 {
     /// <summary>ES: Aviso pendiente de enviar como push.</summary>
-    public sealed record PushItem(Guid ReceiverId, string Title, string Body, string? Kind, Guid? ReferenceId, Guid NotificationId);
+    public sealed record PushItem(Guid ReceiverId, string Title, string Body, string? Kind, Guid? ReferenceId, Guid NotificationId,
+        string? Target = null);
 
     /// <summary>ES: Cola en memoria entre el guardado de una notificación y su envío push.</summary>
     public sealed class PushQueue
@@ -107,7 +108,7 @@ namespace BocciaCoaching.Services.Push
             {
                 var title = string.IsNullOrWhiteSpace(n.Title) ? "Boccia Coaching" : n.Title!;
                 queue.Enqueue(new PushItem(n.ReceiverId, title, n.Message ?? string.Empty, n.Kind, n.ReferenceId,
-                    n.NotificationMessageId));
+                    n.NotificationMessageId, n.Target));
             }
         }
     }
@@ -180,6 +181,8 @@ namespace BocciaCoaching.Services.Push
                 ["notificationId"] = item.NotificationId.ToString(),
                 ["kind"] = item.Kind ?? string.Empty,
                 ["referenceId"] = item.ReferenceId?.ToString() ?? string.Empty,
+                // Pantalla de la app a la que lleva al tocarla.
+                ["target"] = item.Target ?? string.Empty,
             };
             var webLink = configuration["Push:WebLink"];
 
@@ -214,11 +217,38 @@ namespace BocciaCoaching.Services.Push
                         Badge = "/icons/notification-badge-96.png",
                         Tag = item.ReferenceId?.ToString(),
                     },
-                    FcmOptions = string.IsNullOrWhiteSpace(webLink) ? null : new WebpushFcmOptions { Link = webLink },
+                    // El enlace lleva el destino para que la app web abra su pantalla.
+                    FcmOptions = BuildWebLink(webLink, data) is { } link ? new WebpushFcmOptions { Link = link } : null,
                 },
             };
 
             var result = await messaging.SendEachForMulticastAsync(message, ct);
+            await HandleFailuresAsync(db, result, tokens, ct);
+        }
+
+        /// <summary>
+        /// Enlace web de la notificación con su destino en la consulta
+        /// (<c>?nid=&amp;nk=&amp;nr=&amp;nt=</c>); la app lo lee al abrir.
+        /// </summary>
+        internal static string? BuildWebLink(string? baseLink, IReadOnlyDictionary<string, string> data)
+        {
+            if (string.IsNullOrWhiteSpace(baseLink)) return null;
+            var parts = new List<string>();
+            foreach (var (param, key) in new[] { ("nid", "notificationId"), ("nk", "kind"), ("nr", "referenceId"), ("nt", "target") })
+            {
+                if (data.TryGetValue(key, out var v) && !string.IsNullOrEmpty(v))
+                    parts.Add($"{param}={Uri.EscapeDataString(v)}");
+            }
+            var link = baseLink.Trim();
+            if (parts.Count == 0) return link;
+            var hash = link.IndexOf('#');
+            var fragment = hash >= 0 ? link[hash..] : string.Empty;
+            if (hash >= 0) link = link[..hash];
+            return link + (link.Contains('?') ? "&" : "?") + string.Join("&", parts) + fragment;
+        }
+
+        private async Task HandleFailuresAsync(ApplicationDbContext db, BatchResponse result, IReadOnlyList<string> tokens, CancellationToken ct)
+        {
             if (result.FailureCount == 0) return;
 
             var invalid = new List<string>();

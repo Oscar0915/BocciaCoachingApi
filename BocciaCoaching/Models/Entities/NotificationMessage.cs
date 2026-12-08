@@ -71,6 +71,13 @@ namespace BocciaCoaching.Models.Entities
         [MaxLength(30)]
         public string? Kind { get; set; }
 
+        /// <summary>
+        /// ES: Pantalla de la app a la que lleva la notificación: "pantalla" o "pantalla:id"
+        /// (p. ej. "training-session:{id}", "achievements:{atletaId}", "athlete-training").
+        /// </summary>
+        [MaxLength(200)]
+        public string? Target { get; set; }
+
         /// <summary>ES: Fecha de creación (UTC).</summary>
         public DateTime? CreatedAt { get; set; }
 
