@@ -995,28 +995,51 @@ namespace BocciaCoaching.Services
                 });
             }
 
-            // Un mesociclo por cada bloque continuo (misma etapa y mismo tipo de bloque).
-            var number = 1;
-            for (var i = 0; i < ordered.Count;)
+            // Mesociclos de 4 semanas; el tipo es el bloque que predomina en esas semanas.
+            foreach (var (number, first, last, weekIdx) in FourWeekBlocks(ordered.Count))
             {
-                var block = plan.Weeks[i];
-                var j = i;
-                while (j + 1 < ordered.Count && plan.Weeks[j + 1].Stage == block.Stage && plan.Weeks[j + 1].Block == block.Block) j++;
+                var type = Predominant(weekIdx.Select(w => plan.Weeks[w].Block));
                 mesocycles.Add(new Mesocycle
                 {
                     MacrocycleId = macrocycleId,
                     Number = number,
-                    Name = $"Meso {number} – {BlockPeriodization.BlockLabel(block.Block)}",
-                    Type = block.Block,
-                    StartDate = ordered[i].StartDate,
-                    EndDate = ordered[j].EndDate,
-                    Weeks = j - i + 1,
-                    Objective = BlockPeriodization.Objective(block.Block)
+                    Name = $"Meso {number} – {BlockPeriodization.BlockLabel(type)}",
+                    Type = type,
+                    StartDate = ordered[first].StartDate,
+                    EndDate = ordered[last].EndDate,
+                    Weeks = last - first + 1,
+                    Objective = BlockPeriodization.Objective(type)
                 });
-                number++;
-                i = j + 1;
             }
             return (periods, mesocycles);
+        }
+
+        /// <summary>Semanas por mesociclo: siempre bloques de 4 (el último puede ser menor).</summary>
+        public const int WeeksPerMesocycle = 4;
+
+        /// <summary>
+        /// ES: Parte las semanas del macrociclo en mesociclos consecutivos de 4 semanas.
+        /// Devuelve (número, primera semana, última semana, índices de semanas).
+        /// </summary>
+        private static IEnumerable<(int Number, int First, int Last, List<int> Weeks)> FourWeekBlocks(int weekCount)
+        {
+            var number = 1;
+            for (var i = 0; i < weekCount; i += WeeksPerMesocycle)
+            {
+                var last = Math.Min(i + WeeksPerMesocycle, weekCount) - 1;
+                yield return (number++, i, last, Enumerable.Range(i, last - i + 1).ToList());
+            }
+        }
+
+        /// <summary>ES: El valor que más se repite (si empatan, el primero que aparece).</summary>
+        private static string Predominant(IEnumerable<string> values)
+        {
+            var list = values.ToList();
+            return list
+                .GroupBy(v => v)
+                .OrderByDescending(g => g.Count())
+                .ThenBy(g => list.IndexOf(g.Key))
+                .First().Key;
         }
 
         public async Task<ResponseContract<MacrocycleResponseDto>> ChangePlanningModel(ChangePlanningModelDto dto)
@@ -1173,38 +1196,31 @@ namespace BocciaCoaching.Services
             var mesocycles = new List<Mesocycle>();
             if (!microcycles.Any()) return mesocycles;
 
-            int mesoNumber = 1;
-            int blockSize = 4;
+            var ordered = microcycles.OrderBy(m => m.StartDate).ToList();
 
-            foreach (var period in periods)
+            // Etapa de cada semana (la que contiene su lunes).
+            var periodOfWeek = ordered
+                .Select(m => periods.FirstOrDefault(p => m.StartDate.Date >= p.StartDate.Date && m.StartDate.Date <= p.EndDate.Date)?.Type
+                             ?? periods.LastOrDefault()?.Type ?? "preparatorioGeneral")
+                .ToList();
+
+            // Mesociclos de 4 semanas; el tipo sale de la etapa que predomina en esas semanas.
+            var seenPeriods = new HashSet<string>();
+            foreach (var (number, first, last, weekIdx) in FourWeekBlocks(ordered.Count))
             {
-                var periodMicros = microcycles
-                    .Where(m => m.StartDate >= period.StartDate && m.StartDate <= period.EndDate)
-                    .OrderBy(m => m.Number)
-                    .ToList();
-
-                if (!periodMicros.Any()) continue;
-
-                // Split into blocks of ~4 weeks
-                for (int i = 0; i < periodMicros.Count; i += blockSize)
+                var periodType = Predominant(weekIdx.Select(w => periodOfWeek[w]));
+                var mesoType = GetMesocycleType(periodType, number, seenPeriods.Add(periodType));
+                mesocycles.Add(new Mesocycle
                 {
-                    var block = periodMicros.Skip(i).Take(blockSize).ToList();
-                    var mesoType = GetMesocycleType(period.Type, mesoNumber, i == 0);
-
-                    mesocycles.Add(new Mesocycle
-                    {
-                        MacrocycleId = macrocycleId,
-                        Number = mesoNumber,
-                        Name = $"Meso {mesoNumber} – {BocciaCoaching.Services.Planning.PlanningNames.MesoName(mesoType, CapitalizeFirst(mesoType))}",
-                        Type = mesoType,
-                        StartDate = block.First().StartDate,
-                        EndDate = block.Last().EndDate,
-                        Weeks = block.Count,
-                        Objective = GetMesocycleObjective(mesoType)
-                    });
-
-                    mesoNumber++;
-                }
+                    MacrocycleId = macrocycleId,
+                    Number = number,
+                    Name = $"Meso {number} – {BocciaCoaching.Services.Planning.PlanningNames.MesoName(mesoType, CapitalizeFirst(mesoType))}",
+                    Type = mesoType,
+                    StartDate = ordered[first].StartDate,
+                    EndDate = ordered[last].EndDate,
+                    Weeks = last - first + 1,
+                    Objective = GetMesocycleObjective(mesoType)
+                });
             }
 
             return mesocycles;
