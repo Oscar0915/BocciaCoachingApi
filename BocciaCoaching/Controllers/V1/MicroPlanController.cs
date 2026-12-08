@@ -25,8 +25,8 @@ namespace BocciaCoaching.Controllers.V1
         /// </summary>
         [HttpGet("microcycles/{microcycleId:guid}/plan")]
         public async Task<ActionResult<ResponseContract<MicroPlanDto>>> Preview(
-            Guid microcycleId, [FromQuery] int? vpm, [FromQuery] string? type, CancellationToken ct)
-            => FromResult(await service.PreviewAsync(User.GetUserId(), IsAdmin, microcycleId, vpm, type, ct));
+            Guid microcycleId, [FromQuery] int? vpm, [FromQuery] string? type, [FromQuery] string? day, CancellationToken ct)
+            => FromResult(await service.PreviewAsync(User.GetUserId(), IsAdmin, microcycleId, vpm, type, ct, day));
 
         /// <summary>Crea las sesiones de la semana con el plan (posiblemente editado).</summary>
         [HttpPost("microcycles/{microcycleId:guid}/plan")]

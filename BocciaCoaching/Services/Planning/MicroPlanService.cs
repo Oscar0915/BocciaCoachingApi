@@ -24,7 +24,7 @@ namespace BocciaCoaching.Services.Planning
         Task<ResponseContract<AthleteThrowTimeDto>> SaveThrowTimeTestAsync(Guid userId, bool isAdmin, Guid athleteId, SaveThrowTimeTestDto dto, CancellationToken ct = default);
         Task<ResponseContract<AthleteThrowTimeDto>> SaveSessionReferenceAsync(Guid userId, bool isAdmin, Guid athleteId, SessionReferenceDto dto, CancellationToken ct = default);
 
-        Task<ResponseContract<MicroPlanDto>> PreviewAsync(Guid userId, bool isAdmin, Guid microcycleId, int? vpm, string? type, CancellationToken ct = default);
+        Task<ResponseContract<MicroPlanDto>> PreviewAsync(Guid userId, bool isAdmin, Guid microcycleId, int? vpm, string? type, CancellationToken ct = default, string? day = null);
         Task<ResponseContract<MicroPlanSaveResultDto>> SaveAsync(Guid userId, bool isAdmin, Guid microcycleId, MicroPlanSaveDto dto, CancellationToken ct = default);
         Task<ResponseContract<PlanningAlertsDto>> AlertsAsync(Guid userId, bool isAdmin, Guid athleteId, DateTime? date, CancellationToken ct = default);
     }
@@ -455,7 +455,7 @@ namespace BocciaCoaching.Services.Planning
                 .FirstOrDefaultAsync(ct);
 
         public async Task<ResponseContract<MicroPlanDto>> PreviewAsync(
-            Guid userId, bool isAdmin, Guid microcycleId, int? vpm, string? type, CancellationToken ct = default)
+            Guid userId, bool isAdmin, Guid microcycleId, int? vpm, string? type, CancellationToken ct = default, string? day = null)
         {
             try
             {
@@ -594,6 +594,23 @@ namespace BocciaCoaching.Services.Planning
                     var built = BuildDay(dayKey, date, percent, td, template, tilt, finalVpm, blocked, note, macroShares);
                     // Con la prueba de tiempo, la duración sale de lo que tarda el atleta en cada bola
                     // más los minutos de física general, teórica y psicológica (los del macro si los hay).
+                    if (vpmInfo?.SecondsPerBall is > 0 && built.Throws > 0)
+                        built.Duration = SessionDuration(built.Throws, vpmInfo.SecondsPerBall.Value,
+                            macroLoad?.NonThrowMinutes ?? vpmInfo.NonThrowMinutes);
+                    days.Add(built);
+                }
+
+                // Nueva sesión del domingo: se planifica como el sábado de la plantilla.
+                if (Normalize(day) == "domingo")
+                {
+                    var sunday = start.AddDays(6);
+                    var td = template.Days.FirstOrDefault(d => Normalize(d.Day) == "sabado") ?? Default(typeKey).Days[^1];
+                    var blocked = events.Any(e => Normalize(e.Type) is "competencia" or "descanso"
+                                                  && e.StartDate.Date <= sunday && e.EndDate.Date >= sunday);
+                    var built = BuildDay("sabado", sunday, blocked ? 0 : td.Percent, td, template, tilt, finalVpm,
+                        blocked, blocked ? "Hay una competencia o un descanso programado" : null, macroShares);
+                    built.Day = "domingo";
+                    built.Label = "Domingo";
                     if (vpmInfo?.SecondsPerBall is > 0 && built.Throws > 0)
                         built.Duration = SessionDuration(built.Throws, vpmInfo.SecondsPerBall.Value,
                             macroLoad?.NonThrowMinutes ?? vpmInfo.NonThrowMinutes);
