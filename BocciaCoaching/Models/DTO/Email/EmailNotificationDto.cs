@@ -17,6 +17,12 @@ namespace BocciaCoaching.Models.DTO.Email
         public string TeamName { get; set; } = string.Empty;
         public string CoachName { get; set; } = string.Empty;
         public string InvitationLink { get; set; } = string.Empty;
+        /// <summary>ES: false = aún no tiene cuenta: el correo le pide crearla con este mismo correo.</summary>
+        public bool HasAccount { get; set; } = true;
+        /// <summary>ES: Mensaje personal del entrenador (opcional).</summary>
+        public string? Message { get; set; }
+        /// <summary>ES: Hasta cuándo vale la invitación (solo para cuentas nuevas).</summary>
+        public DateTime? ExpiresAt { get; set; }
     }
 
     public class GeneralNotificationEmailDto

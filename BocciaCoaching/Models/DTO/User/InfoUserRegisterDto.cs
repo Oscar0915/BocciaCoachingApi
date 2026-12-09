@@ -21,6 +21,8 @@
         public string Password { get; set; }
         public Guid Rol { get; set; }
         public string? Category { get; set;}
+        /// <summary>ES: Código del enlace de invitación a un equipo (opcional): la invitación pasa a sus notificaciones.</summary>
+        public string? InviteToken { get; set; }
 
     }
 }

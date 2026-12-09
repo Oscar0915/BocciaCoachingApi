@@ -31,12 +31,39 @@ namespace BocciaCoaching.Services.Email
         public static EmailContent TeamInvitation(TeamInvitationEmailDto dto)
         {
             var subject = $"Invitación al equipo {dto.TeamName}";
-            var html = Render("¡Te invitaron a un equipo!",
-            [
-                Paragraph($"Hola <b>{E(dto.AthleteName)}</b>,"),
+            var hello = string.IsNullOrWhiteSpace(dto.AthleteName) ? "Hola," : $"Hola <b>{E(dto.AthleteName)}</b>,";
+            var personal = string.IsNullOrWhiteSpace(dto.Message) ? null : Box($"“{E(dto.Message)}”<br>— {E(dto.CoachName)}");
+
+            if (!dto.HasAccount)
+            {
+                // Aún no tiene cuenta: crearla con este mismo correo hace que la invitación le aparezca en la app.
+                var blocks = new List<string>
+                {
+                    Paragraph(hello),
+                    Paragraph($"El entrenador <b>{E(dto.CoachName)}</b> te invitó a unirte al equipo <b>{E(dto.TeamName)}</b> en Boccia Coaching, la app para planificar tus entrenamientos, evaluaciones y estadísticas de boccia."),
+                };
+                if (personal is not null) blocks.Add(personal);
+                blocks.Add(Paragraph("<b>¿Cómo te unes?</b><br>" +
+                                     "1. Crea tu cuenta gratis como <b>Deportista</b> con este mismo correo: <b>" + E(dto.ToEmail) + "</b>.<br>" +
+                                     "2. Al entrar, verás la invitación en tus notificaciones.<br>" +
+                                     "3. Acéptala y ya harás parte del equipo."));
+                blocks.Add(Note("Puedes crear la cuenta con el botón (en la web) o desde la app Boccia Coaching en tu celular." +
+                                (dto.ExpiresAt is { } exp ? $" La invitación vence el {exp.AddHours(-5):dd/MM/yyyy}." : string.Empty) +
+                                " Si no esperabas este correo, ignóralo."));
+                var newHtml = Render("¡Te invitaron a un equipo!", blocks,
+                    new Button("Crear mi cuenta", dto.InvitationLink), preheader: $"{dto.CoachName} te invitó a {dto.TeamName}");
+                return new EmailContent(subject, newHtml, ToPlainText(newHtml));
+            }
+
+            var existing = new List<string>
+            {
+                Paragraph(hello),
                 Paragraph($"El entrenador <b>{E(dto.CoachName)}</b> te invitó a unirte al equipo <b>{E(dto.TeamName)}</b> en Boccia Coaching."),
-                Paragraph("Acepta la invitación para ver tus sesiones, evaluaciones y estadísticas."),
-            ], new Button("Aceptar invitación", dto.InvitationLink), preheader: subject);
+            };
+            if (personal is not null) existing.Add(personal);
+            existing.Add(Paragraph("Acepta la invitación desde tus notificaciones en la app para ver tus sesiones, evaluaciones y estadísticas."));
+            var html = Render("¡Te invitaron a un equipo!", existing,
+                new Button("Ver invitación", dto.InvitationLink), preheader: subject);
             return new EmailContent(subject, html, ToPlainText(html));
         }
 

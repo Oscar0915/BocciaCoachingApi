@@ -513,6 +513,33 @@ namespace BocciaCoaching.Services.Maintenance
                     INDEX `IX_BocciaBallCalibration_Ball` (`BocciaBallId`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+            // Invitaciones a equipos enviadas a correos que aún no tienen cuenta.
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `TeamEmailInvitation` (
+                    `TeamEmailInvitationId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `TeamId`        char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CoachId`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Email`         varchar(150) NOT NULL,
+                    `Name`          varchar(100) NULL,
+                    `Message`       varchar(300) NULL,
+                    `Token`         varchar(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    `CreatedAt`     datetime(6) NOT NULL,
+                    `ExpiresAt`     datetime(6) NOT NULL,
+                    `LastSentAt`    datetime(6) NOT NULL,
+                    `SentCount`     int NOT NULL DEFAULT 1,
+                    `ClaimedAt`     datetime(6) NULL,
+                    `ClaimedUserId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `CancelledAt`   datetime(6) NULL,
+                    PRIMARY KEY (`TeamEmailInvitationId`),
+                    UNIQUE INDEX `UX_TeamEmailInvitation_Token` (`Token`),
+                    INDEX `IX_TeamEmailInvitation_Email` (`Email`, `ClaimedAt`),
+                    INDEX `IX_TeamEmailInvitation_Team` (`TeamId`, `ClaimedAt`),
+                    INDEX `IX_TeamEmailInvitation_Coach` (`CoachId`, `LastSentAt`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            // Invitaciones pendientes de un equipo (lista del entrenador).
+            await EnsureIndexAsync("NotificationMessage", "IX_NotificationMessage_Type_Ref", "(`NotificationTypeId`, `ReferenceId`)", ct);
+
             // La distancia pasó de metros a centímetros: renombra la columna y convierte lo guardado.
             var hadMeters = await context.Database
                 .SqlQueryRaw<int>(

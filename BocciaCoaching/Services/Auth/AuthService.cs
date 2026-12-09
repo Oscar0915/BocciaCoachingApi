@@ -5,6 +5,7 @@ using BocciaCoaching.Models.DTO.User;
 using BocciaCoaching.Models.Entities;
 using BocciaCoaching.Repositories.Auth;
 using BocciaCoaching.Services.Interfaces;
+using BocciaCoaching.Services.Notifications;
 using BocciaCoaching.Utils;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
@@ -50,6 +51,7 @@ namespace BocciaCoaching.Services.Auth
     public sealed class AuthService(
         IAuthRepository authRepository,
         IUserService userService,
+        ITeamInvitationService teamInvitations,
         IEmailService emailService,
         ITokenService tokenService,
         IMemoryCache cache,
@@ -273,6 +275,9 @@ namespace BocciaCoaching.Services.Auth
                 return ResponseContract<LoginResponseDto>.Unauthorized(DisabledAccountMessage);
 
             await authRepository.RecordLoginAsync(user.UserId, cancellationToken);
+            // Invitaciones a equipos enviadas a su correo antes de tener cuenta (p. ej. cuenta creada
+            // desde el back office): pasan a sus notificaciones. No falla nunca el inicio de sesión.
+            await teamInvitations.ClaimPendingAsync(user.UserId, user.Email, null, cancellationToken);
             user.MustChangePassword = subject.MustChangePassword;
             user.Tokens = await IssueTokensAsync(subject, ipAddress, cancellationToken);
             return ResponseContract<LoginResponseDto>.Ok(user, "Inicio de sesión exitoso");

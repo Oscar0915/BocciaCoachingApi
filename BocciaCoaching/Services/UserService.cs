@@ -5,6 +5,7 @@ using BocciaCoaching.Models.DTO.User;
 using BocciaCoaching.Models.DTO.User.Atlhete;
 using BocciaCoaching.Repositories.Interfaces;
 using BocciaCoaching.Services.Interfaces;
+using BocciaCoaching.Services.Notifications;
 using BocciaCoaching.Utils;
 using FirebaseAdmin.Auth;
 using System.Security.Cryptography;
@@ -16,15 +17,18 @@ namespace BocciaCoaching.Services
         private readonly IUserRepository _repository;
         private readonly INotificationService _notificationService;
         private readonly IFirebaseAuthenticationService _firebaseAuthenticationService;
+        private readonly ITeamInvitationService _teamInvitations;
 
         public UserService(
             IUserRepository repository,
             INotificationService notificationService,
-            IFirebaseAuthenticationService firebaseAuthenticationService)
+            IFirebaseAuthenticationService firebaseAuthenticationService,
+            ITeamInvitationService teamInvitations)
         {
             _repository = repository;
             _notificationService = notificationService;
             _firebaseAuthenticationService = firebaseAuthenticationService;
+            _teamInvitations = teamInvitations;
         }
 
         public async Task<ResponseContract<bool>> AddUser(InfoUserRegisterDto userDto)
@@ -33,7 +37,11 @@ namespace BocciaCoaching.Services
             if (userDto.Rol != RoleIds.Coach && userDto.Rol != RoleIds.Athlete)
                 return ResponseContract<bool>.Fail("El rol debe ser entrenador o atleta");
 
-            return await _repository.AddUser(userDto);
+            var result = await _repository.AddUser(userDto);
+            // Invitaciones a equipos que le enviaron a este correo (o la del enlace): pasan a sus notificaciones.
+            if (result.Success)
+                await _teamInvitations.ClaimForNewAccountAsync(userDto.Email, userDto.InviteToken);
+            return result;
         }
 
         
@@ -86,7 +94,7 @@ namespace BocciaCoaching.Services
             if (!verification.Success)
                 return ResponseContract<bool>.Fail(verification.Message);
 
-            return await _repository.AddUser(new InfoUserRegisterDto
+            var result = await _repository.AddUser(new InfoUserRegisterDto
             {
                 Email = verification.Data.Email,
                 Name = request.Name.Trim(),
@@ -96,6 +104,9 @@ namespace BocciaCoaching.Services
                 // El esquema exige un hash; esta clave aleatoria no se entrega al cliente.
                 Password = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
             });
+            if (result.Success)
+                await _teamInvitations.ClaimForNewAccountAsync(verification.Data.Email, request.InviteToken);
+            return result;
         }
 
         private async Task<ResponseContract<FirebaseIdentity>> VerifyGoogleIdentity(string idToken)

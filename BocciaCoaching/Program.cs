@@ -297,6 +297,8 @@ builder.Services.AddScoped<BocciaCoaching.Services.Training.ITrainingRulesServic
 // Notificaciones: avisos automáticos (singleton: crea su propio scope) y bandeja del usuario.
 builder.Services.AddSingleton<BocciaCoaching.Services.Notifications.INotifier, BocciaCoaching.Services.Notifications.Notifier>();
 builder.Services.AddScoped<BocciaCoaching.Services.Notifications.IMyNotificationsService, BocciaCoaching.Services.Notifications.MyNotificationsService>();
+// Invitaciones a equipos por correo (también a quien aún no tiene cuenta).
+builder.Services.AddScoped<BocciaCoaching.Services.Notifications.ITeamInvitationService, BocciaCoaching.Services.Notifications.TeamInvitationService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Theory.ITheoryService, BocciaCoaching.Services.Theory.TheoryService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Agenda.ICoachAgendaService, BocciaCoaching.Services.Agenda.CoachAgendaService>();
 builder.Services.AddScoped<BocciaCoaching.Services.SaremasDesign.ISaremasTemplateService, BocciaCoaching.Services.SaremasDesign.SaremasTemplateService>();
