@@ -19,6 +19,9 @@ namespace BocciaCoaching.Services.Maintenance
     public interface IStatisticsMaintenanceService
     {
         Task<StatisticsMaintenanceResult> RunAsync(CancellationToken ct = default);
+
+        /// <summary>ES: Solo crea tablas, columnas e índices que falten (rápido e idempotente).</summary>
+        Task EnsureSchemaAsync(CancellationToken ct = default);
     }
 
     /// <summary>
@@ -59,6 +62,8 @@ namespace BocciaCoaching.Services.Maintenance
             return result;
         }
 
+        public async Task EnsureSchemaAsync(CancellationToken ct = default) => await EnsureTablesAsync(ct);
+
         // ── Tablas ────────────────────────────────────────────────────────
 
         private async Task<bool> TableExistsAsync(string table, CancellationToken ct)
@@ -72,6 +77,9 @@ namespace BocciaCoaching.Services.Maintenance
         private async Task<bool> EnsureTablesAsync(CancellationToken ct)
         {
             var created = false;
+            // Columnas que usan consultas frecuentes (resumen, usuarios del back office): primero, para que
+            // un fallo más abajo no las deje sin crear.
+            await EnsureColumnAsync("User", "DeletedAt", "datetime(6) NULL", ct);
             if (!await TableExistsAsync("AthletesToEvaluated", ct))
             {
                 await context.Database.ExecuteSqlRawAsync("""
@@ -598,8 +606,6 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("User", "PantsSize", "varchar(10) NULL", ct);
             await EnsureColumnAsync("User", "ShoeSize", "varchar(6) NULL", ct);
             await EnsureColumnAsync("User", "SizeNotes", "varchar(300) NULL", ct);
-            // Cuentas eliminadas desde el back office (datos personales borrados).
-            await EnsureColumnAsync("User", "DeletedAt", "datetime(6) NULL", ct);
             // Tokens de notificaciones push (Firebase Cloud Messaging).
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `UserPushToken` (
@@ -638,11 +644,19 @@ namespace BocciaCoaching.Services.Maintenance
                     table, column)
                 .SingleAsync(ct);
             if (count > 0) return;
-            // table/column/definition son constantes de este archivo, no datos del usuario.
+            try
+            {
+                // table/column/definition son constantes de este archivo, no datos del usuario.
 #pragma warning disable EF1002
-            await context.Database.ExecuteSqlRawAsync($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition}", ct);
+                await context.Database.ExecuteSqlRawAsync($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition}", ct);
 #pragma warning restore EF1002
-            logger.LogInformation("Columna {Table}.{Column} creada", table, column);
+                logger.LogInformation("Columna {Table}.{Column} creada", table, column);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Una columna que falla no debe impedir crear las demás.
+                logger.LogError(ex, "Mantenimiento: no se pudo crear la columna {Table}.{Column}", table, column);
+            }
         }
 
         /// <summary>ES: Amplía una columna de texto si hoy es más corta que <paramref name="length"/>.</summary>
@@ -668,10 +682,18 @@ namespace BocciaCoaching.Services.Maintenance
                     table, index)
                 .SingleAsync(ct);
             if (count > 0) return;
+            try
+            {
 #pragma warning disable EF1002
-            await context.Database.ExecuteSqlRawAsync($"CREATE INDEX `{index}` ON `{table}` {columns}", ct);
+                await context.Database.ExecuteSqlRawAsync($"CREATE INDEX `{index}` ON `{table}` {columns}", ct);
 #pragma warning restore EF1002
-            logger.LogInformation("Índice {Table}.{Index} creado", table, index);
+                logger.LogInformation("Índice {Table}.{Index} creado", table, index);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Un índice que falla (p. ej. tabla bloqueada) no debe impedir el resto del mantenimiento.
+                logger.LogError(ex, "Mantenimiento: no se pudo crear el índice {Table}.{Index}", table, index);
+            }
         }
 
         // ── División política ─────────────────────────────────────────────
@@ -860,12 +882,34 @@ namespace BocciaCoaching.Services.Maintenance
     {
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
+            // 1. Esquema (tablas, columnas, índices): siempre, y lo antes posible, porque las consultas
+            //    nuevas dependen de él. Se reintenta si la base de datos aún no responde.
+            for (var attempt = 1; attempt <= 3 && !stoppingToken.IsCancellationRequested; attempt++)
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(attempt == 1 ? 1 : 15), stoppingToken);
+                    using var scope = scopeFactory.CreateScope();
+                    await scope.ServiceProvider.GetRequiredService<IStatisticsMaintenanceService>().EnsureSchemaAsync(stoppingToken);
+                    logger.LogInformation("Mantenimiento: esquema verificado (intento {Attempt}).", attempt);
+                    break;
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "Mantenimiento: no se pudo verificar el esquema (intento {Attempt} de 3).", attempt);
+                }
+            }
+
+            // 2. Recalcular estadísticas: opcional (Maintenance:RecalculateStatisticsOnStartup).
             if (!configuration.GetValue("Maintenance:RecalculateStatisticsOnStartup", true))
                 return;
 
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
                 using var scope = scopeFactory.CreateScope();
                 var service = scope.ServiceProvider.GetRequiredService<IStatisticsMaintenanceService>();
                 await service.RunAsync(stoppingToken);

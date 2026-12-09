@@ -2029,6 +2029,9 @@ namespace BocciaCoaching.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<DateTime?>("DisabledAt")
                         .HasColumnType("datetime(6)");
 
