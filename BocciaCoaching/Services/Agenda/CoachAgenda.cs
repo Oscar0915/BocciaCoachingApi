@@ -93,6 +93,10 @@ namespace BocciaCoaching.Models.DTO.Agenda
         public string Type { get; set; } = string.Empty;
         public DateTime StartDate { get; set; }
         public DateTime EndDate { get; set; }
+        /// <summary>ES: Días (1 = lunes … 7 = domingo) en que el atleta dijo que NO puede entrenar.</summary>
+        public List<int> UnavailableDays { get; set; } = new();
+        /// <summary>ES: Máximo de sesiones por día que indicó el atleta (índice 0 = lunes). Vacío si no la definió.</summary>
+        public List<int> MaxSessionsPerDay { get; set; } = new();
     }
 
     public sealed class CoachAgendaDto
@@ -120,7 +124,9 @@ namespace BocciaCoaching.Services.Agenda
         Task<ResponseContract<bool>> DeleteActivityAsync(Guid coachId, Guid id, CancellationToken ct = default);
     }
 
-    public sealed class CoachAgendaService(ApplicationDbContext context) : ICoachAgendaService
+    public sealed class CoachAgendaService(
+        ApplicationDbContext context,
+        BocciaCoaching.Services.Training.IAthleteAvailabilityService availability) : ICoachAgendaService
     {
         private static readonly string[] Types = { "reunion", "viaje", "competencia", "administrativo", "formacion", "personal", "otro" };
 
@@ -207,6 +213,15 @@ namespace BocciaCoaching.Services.Agenda
                     EndDate = m.EndDate,
                 }).OrderBy(m => m.AthleteName).ThenBy(m => m.StartDate).ToList(),
             };
+            // Disponibilidad de los atletas (días en que no pueden entrenar), para marcarlos en la agenda.
+            var availabilityByAthlete = await availability.ManyAsync(micros.Select(m => m.AthleteId), ct);
+            foreach (var mi in result.Microcycles)
+            {
+                if (!availabilityByAthlete.TryGetValue(mi.AthleteId, out var a) || !a.IsSet) continue;
+                mi.UnavailableDays = a.Days.Where(d => !d.Available).Select(d => d.DayOfWeek).ToList();
+                mi.MaxSessionsPerDay = a.Days.OrderBy(d => d.DayOfWeek).Select(d => d.MaxSessions).ToList();
+            }
+
             foreach (var s in sessions)
             {
                 var m = microById[s.MicrocycleId];
