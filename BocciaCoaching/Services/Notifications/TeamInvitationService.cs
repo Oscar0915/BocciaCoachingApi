@@ -50,6 +50,8 @@ namespace BocciaCoaching.Services.Notifications
         private static readonly TimeSpan ResendCooldown = TimeSpan.FromMinutes(2);
         /// <summary>ES: Máximo de correos de invitación a cuentas nuevas por entrenador en 24 h (anti-spam).</summary>
         private const int DailyEmailLimit = 60;
+        /// <summary>ES: URL de la app web si no hay App:WebUrl configurada.</summary>
+        private const string DefaultWebUrl = "https://app-bocciacoaching.onrender.com/";
 
         // ── Invitar ─────────────────────────────────────────────────────
 
@@ -515,7 +517,9 @@ namespace BocciaCoaching.Services.Notifications
         /// <summary>ES: Enlace a la app web con parámetros en la consulta (respeta un #fragmento si lo hay).</summary>
         private string WebLink(params (string Key, string Value)[] query)
         {
-            var baseLink = (configuration["App:WebUrl"] ?? configuration["Push:WebLink"] ?? "https://app.bocciacoaching.com").Trim();
+            // App:WebUrl (Render o appsettings) → Push:WebLink → URL actual de la app web. Se ignoran valores vacíos.
+            var baseLink = new[] { configuration["App:WebUrl"], configuration["Push:WebLink"], DefaultWebUrl }
+                .First(v => !string.IsNullOrWhiteSpace(v))!.Trim();
             var hash = baseLink.IndexOf('#');
             var fragment = hash >= 0 ? baseLink[hash..] : string.Empty;
             var path = hash >= 0 ? baseLink[..hash] : baseLink;
