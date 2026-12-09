@@ -110,6 +110,7 @@ namespace BocciaCoaching.Data
         public DbSet<BocciaBall> BocciaBalls { get; set; }
         public DbSet<BocciaBallCalibration> BocciaBallCalibrations { get; set; }
         public DbSet<TeamEmailInvitation> TeamEmailInvitations { get; set; }
+        public DbSet<AthleteAvailability> AthleteAvailabilities { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

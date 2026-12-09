@@ -521,6 +521,16 @@ namespace BocciaCoaching.Services.Maintenance
                     INDEX `IX_BocciaBallCalibration_Ball` (`BocciaBallId`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+            // Días y franjas en que cada atleta puede entrenar (guía para el entrenador).
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `AthleteAvailability` (
+                    `AthleteId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `DaysJson`  text NOT NULL,
+                    `Notes`     varchar(300) NULL,
+                    `UpdatedAt` datetime(6) NOT NULL,
+                    PRIMARY KEY (`AthleteId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             // Invitaciones a equipos enviadas a correos que aún no tienen cuenta.
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `TeamEmailInvitation` (
