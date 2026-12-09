@@ -178,6 +178,12 @@ namespace BocciaCoaching.Models.Entities
         [MaxLength(250)]
         public string? DisabledReason { get; set; }
 
+        /// <summary>
+        /// ES: Cuenta eliminada desde el back office (UTC). Sus datos personales se borraron y el correo
+        /// quedó libre; las evaluaciones y entrenamientos se conservan anónimos para los históricos.
+        /// </summary>
+        public DateTime? DeletedAt { get; set; }
+
         public DateTime CreatedAt { get ; set ; }
         public DateTime? UpdatedAt { get ; set ; }
     }

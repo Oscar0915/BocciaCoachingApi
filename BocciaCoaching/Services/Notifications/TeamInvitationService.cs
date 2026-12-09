@@ -172,6 +172,21 @@ namespace BocciaCoaching.Services.Notifications
                 return ResponseContract<List<TeamPendingInvitationDto>>.NotFound("El equipo no existe o no es tuyo.");
             var now = DateTime.UtcNow;
 
+            // Si alguno de los correos ya creó su cuenta, su invitación pasa ahora a sus notificaciones.
+            var pendingEmails = await context.TeamEmailInvitations.AsNoTracking()
+                .Where(i => i.TeamId == teamId && i.ClaimedAt == null && i.CancelledAt == null)
+                .Select(i => i.Email)
+                .ToListAsync(ct);
+            if (pendingEmails.Count > 0)
+            {
+                var accounts = await context.Users.AsNoTracking()
+                    .Where(u => u.Email != null && pendingEmails.Contains(u.Email.ToLower()))
+                    .Select(u => new { u.UserId, u.Email })
+                    .ToListAsync(ct);
+                foreach (var a in accounts)
+                    await ClaimPendingAsync(a.UserId, a.Email, null, ct);
+            }
+
             var byEmail = await context.TeamEmailInvitations.AsNoTracking()
                 .Where(i => i.TeamId == teamId && i.ClaimedAt == null && i.CancelledAt == null)
                 .Select(i => new TeamPendingInvitationDto
@@ -358,53 +373,93 @@ namespace BocciaCoaching.Services.Notifications
         public async Task<int> ClaimPendingAsync(Guid userId, string? email, string? token = null, CancellationToken ct = default)
         {
             if (userId == Guid.Empty) return 0;
+            List<TeamEmailInvitation> invitations;
+            string? address;
             try
             {
-                var address = NormalizeEmail(email) ?? NormalizeEmail(await context.Users.AsNoTracking()
+                address = NormalizeEmail(email) ?? NormalizeEmail(await context.Users.AsNoTracking()
                     .Where(u => u.UserId == userId).Select(u => u.Email).FirstOrDefaultAsync(ct));
                 token = string.IsNullOrWhiteSpace(token) ? null : token.Trim();
                 if (address is null && token is null) return 0;
 
                 var now = DateTime.UtcNow;
-                var invitations = await context.TeamEmailInvitations.AsNoTracking()
-                    .Where(i => i.ClaimedAt == null && i.CancelledAt == null && i.ExpiresAt > now &&
-                                ((address != null && i.Email == address) || (token != null && i.Token == token)))
+                var inviteType = WellKnownIds.NotificationTypeTeamInvitation;
+                invitations = await context.TeamEmailInvitations.AsNoTracking()
+                    .Where(i => i.CancelledAt == null &&
+                                (
+                                    // Pendientes de su correo o del enlace.
+                                    (i.ClaimedAt == null && i.ExpiresAt > now &&
+                                     ((address != null && i.Email == address) || (token != null && i.Token == token))) ||
+                                    // Ya asignadas a esta cuenta pero sin notificación (un intento anterior falló).
+                                    (i.ClaimedUserId == userId &&
+                                     !context.NotificationMessage.Any(m => m.ReceiverId == userId && m.ReferenceId == i.TeamId &&
+                                                                          m.NotificationTypeId == inviteType && m.CreatedAt >= i.CreatedAt))
+                                ))
                     .ToListAsync(ct);
-                if (invitations.Count == 0) return 0;
-
-                var claimed = 0;
-                foreach (var inv in invitations)
-                {
-                    // Marca primero con condición: si dos peticiones llegan a la vez, solo una la convierte.
-                    var won = await context.TeamEmailInvitations
-                        .Where(i => i.TeamEmailInvitationId == inv.TeamEmailInvitationId && i.ClaimedAt == null)
-                        .ExecuteUpdateAsync(s => s
-                            .SetProperty(i => i.ClaimedAt, now)
-                            .SetProperty(i => i.ClaimedUserId, userId), ct);
-                    if (won == 0 || inv.CoachId == userId || await IsMemberAsync(inv.TeamId, userId, ct)) continue;
-
-                    var team = await context.Teams.AsNoTracking().Where(t => t.TeamId == inv.TeamId)
-                        .Select(t => t.NameTeam).FirstOrDefaultAsync(ct);
-                    if (team is null) continue; // el equipo ya no existe
-                    var teamName = string.IsNullOrWhiteSpace(team) ? "el equipo" : team;
-                    var coachName = await Notifier.NameAsync(context, inv.CoachId, ct) ?? "Tu entrenador";
-                    await PutInInboxAsync(inv.TeamId, inv.CoachId, userId, teamName, coachName, inv.Message, now, ct);
-                    claimed++;
-
-                    var athlete = await Notifier.NameAsync(context, userId, ct) ?? inv.Email;
-                    await notifier.NotifyAsync(inv.CoachId, userId, NotificationKinds.Team,
-                        $"{athlete} creó su cuenta",
-                        $"{athlete} ya tiene cuenta y recibió tu invitación a {teamName}. Te avisaremos cuando la acepte.",
-                        inv.TeamId, ct, NotificationTargets.Team(inv.TeamId));
-                }
-                return claimed;
             }
             catch (Exception e)
             {
-                logger.LogWarning(e, "No se pudieron reclamar las invitaciones por correo del usuario {UserId}", userId);
+                logger.LogError(e, "Invitaciones por correo: no se pudieron buscar las del usuario {UserId}", userId);
                 return 0;
             }
+            if (invitations.Count == 0) return 0;
+
+            var claimed = 0;
+            foreach (var inv in invitations)
+            {
+                try
+                {
+                    var now = DateTime.UtcNow;
+                    var alreadyMine = inv.ClaimedUserId == userId;
+                    var teamExists = await context.Teams.AsNoTracking().AnyAsync(t => t.TeamId == inv.TeamId, ct);
+                    if (!teamExists || inv.CoachId == userId || await IsMemberAsync(inv.TeamId, userId, ct))
+                    {
+                        // Nada que notificar: solo se cierra para que no se vuelva a procesar.
+                        if (!alreadyMine) await MarkClaimedAsync(inv.TeamEmailInvitationId, userId, now, ct);
+                        continue;
+                    }
+
+                    // Primero la notificación y después se marca como reclamada: si algo falla,
+                    // la invitación sigue pendiente y se reintenta al iniciar sesión o abrir notificaciones.
+                    var team = await context.Teams.AsNoTracking().Where(t => t.TeamId == inv.TeamId)
+                        .Select(t => t.NameTeam).FirstOrDefaultAsync(ct);
+                    var teamName = string.IsNullOrWhiteSpace(team) ? "el equipo" : team!;
+                    var coachName = await Notifier.NameAsync(context, inv.CoachId, ct) ?? "Tu entrenador";
+                    var notificationId = await PutInInboxAsync(inv.TeamId, inv.CoachId, userId, teamName, coachName, inv.Message, now, ct);
+                    if (!alreadyMine && await MarkClaimedAsync(inv.TeamEmailInvitationId, userId, now, ct) == 0)
+                        logger.LogInformation("Invitación {Id} ya reclamada por otra petición", inv.TeamEmailInvitationId);
+                    claimed++;
+                    logger.LogInformation("Invitación por correo {Id} al equipo {TeamId} → notificación {NotificationId} del usuario {UserId}",
+                        inv.TeamEmailInvitationId, inv.TeamId, notificationId, userId);
+
+                    if (!alreadyMine)
+                    {
+                        var athlete = await Notifier.NameAsync(context, userId, ct) ?? inv.Email;
+                        await notifier.NotifyAsync(inv.CoachId, userId, NotificationKinds.Team,
+                            $"{athlete} creó su cuenta",
+                            $"{athlete} ya tiene cuenta y recibió tu invitación a {teamName}. Te avisaremos cuando la acepte.",
+                            inv.TeamId, ct, NotificationTargets.Team(inv.TeamId));
+                    }
+                }
+                catch (Exception e)
+                {
+                    logger.LogError(e, "Invitaciones por correo: no se pudo pasar la invitación {Id} al usuario {UserId}",
+                        inv.TeamEmailInvitationId, userId);
+                    // Si quedó en el contexto una notificación sin guardar, se descarta para no arrastrar el error.
+                    foreach (var entry in context.ChangeTracker.Entries<NotificationMessage>().Where(x => x.State == EntityState.Added).ToList())
+                        entry.State = EntityState.Detached;
+                }
+            }
+            return claimed;
         }
+
+        /// <summary>ES: Marca la invitación como reclamada por [userId] (solo si seguía pendiente).</summary>
+        private Task<int> MarkClaimedAsync(Guid invitationId, Guid userId, DateTime now, CancellationToken ct) =>
+            context.TeamEmailInvitations
+                .Where(i => i.TeamEmailInvitationId == invitationId && i.ClaimedAt == null)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(i => i.ClaimedAt, now)
+                    .SetProperty(i => i.ClaimedUserId, userId), ct);
 
         public async Task<int> ClaimForNewAccountAsync(string email, string? token, CancellationToken ct = default)
         {

@@ -27,6 +27,7 @@ namespace BocciaCoaching.Services.Notifications
         ApplicationDbContext context,
         ITeamService teams,
         INotifier notifier,
+        ITeamInvitationService teamInvitations,
         ILogger<MyNotificationsService> logger) : IMyNotificationsService
     {
         private IQueryable<NotificationMessage> Inbox(Guid userId) =>
@@ -37,6 +38,9 @@ namespace BocciaCoaching.Services.Notifications
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
+            // Red de seguridad: invitaciones a equipos enviadas a su correo antes de tener cuenta que
+            // aún no estén en su bandeja (p. ej. si falló al registrarse). Solo al abrir la primera página.
+            if (page == 1) await teamInvitations.ClaimPendingAsync(userId, null, null, ct);
             var q = Inbox(userId).AsNoTracking();
             if (unreadOnly) q = q.Where(m => m.ReadAt == null);
             if (!string.IsNullOrWhiteSpace(kind))

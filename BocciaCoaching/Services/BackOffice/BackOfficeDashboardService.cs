@@ -23,12 +23,14 @@ namespace BocciaCoaching.Services.BackOffice
             var since = now.AddDays(-30);
             var dueLimit = ColombianCalendar.AddBusinessDays(today, 3);
 
+            // Las cuentas eliminadas no cuentan como usuarios.
+            var users = context.Users.Where(u => u.DeletedAt == null);
             var dto = new BackOfficeDashboardDto
             {
-                TotalUsers = await context.Users.CountAsync(cancellationToken),
-                DisabledUsers = await context.Users.CountAsync(u => u.DisabledAt != null, cancellationToken),
-                NewUsersLast30Days = await context.Users.CountAsync(u => u.CreatedAt >= since, cancellationToken),
-                ActiveUsersLast30Days = await context.Users.CountAsync(u => u.LastLoginAt >= since, cancellationToken),
+                TotalUsers = await users.CountAsync(cancellationToken),
+                DisabledUsers = await users.CountAsync(u => u.DisabledAt != null, cancellationToken),
+                NewUsersLast30Days = await users.CountAsync(u => u.CreatedAt >= since, cancellationToken),
+                ActiveUsersLast30Days = await users.CountAsync(u => u.LastLoginAt >= since, cancellationToken),
 
                 OpenPqrs = await context.Pqrs.CountAsync(p => p.Status == PqrsStatus.Radicada || p.Status == PqrsStatus.EnTramite, cancellationToken),
                 OverduePqrs = await context.Pqrs.CountAsync(p => (p.Status == PqrsStatus.Radicada || p.Status == PqrsStatus.EnTramite) && p.DueDate < today, cancellationToken),
@@ -41,7 +43,7 @@ namespace BocciaCoaching.Services.BackOffice
                 UnassignedTickets = await context.SupportTickets.CountAsync(t => t.AssignedToId == null && t.Status != TicketStatus.Resuelto && t.Status != TicketStatus.Cerrado, cancellationToken)
             };
 
-            var roles = await context.UserRoles.GroupBy(ur => ur.RolId).Select(g => new { g.Key, Count = g.Select(x => x.UserId).Distinct().Count() }).ToListAsync(cancellationToken);
+            var roles = await context.UserRoles.Where(ur => ur.User!.DeletedAt == null).GroupBy(ur => ur.RolId).Select(g => new { g.Key, Count = g.Select(x => x.UserId).Distinct().Count() }).ToListAsync(cancellationToken);
             dto.UsersByRole = roles.ToDictionary(r => AuthRoles.FromRoleId(r.Key) ?? r.Key.ToString(), r => r.Count);
 
             var pqrsByStatus = await context.Pqrs.GroupBy(p => p.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(cancellationToken);

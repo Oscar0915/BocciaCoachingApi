@@ -537,6 +537,7 @@ namespace BocciaCoaching.Services.Maintenance
                     INDEX `IX_TeamEmailInvitation_Coach` (`CoachId`, `LastSentAt`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+            await EnsureIndexAsync("TeamEmailInvitation", "IX_TeamEmailInvitation_ClaimedUser", "(`ClaimedUserId`)", ct);
             // Invitaciones pendientes de un equipo (lista del entrenador).
             await EnsureIndexAsync("NotificationMessage", "IX_NotificationMessage_Type_Ref", "(`NotificationTypeId`, `ReferenceId`)", ct);
 
@@ -597,6 +598,8 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("User", "PantsSize", "varchar(10) NULL", ct);
             await EnsureColumnAsync("User", "ShoeSize", "varchar(6) NULL", ct);
             await EnsureColumnAsync("User", "SizeNotes", "varchar(300) NULL", ct);
+            // Cuentas eliminadas desde el back office (datos personales borrados).
+            await EnsureColumnAsync("User", "DeletedAt", "datetime(6) NULL", ct);
             // Tokens de notificaciones push (Firebase Cloud Messaging).
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `UserPushToken` (

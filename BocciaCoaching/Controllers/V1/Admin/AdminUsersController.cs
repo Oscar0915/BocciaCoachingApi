@@ -14,7 +14,7 @@ namespace BocciaCoaching.Controllers.V1.Admin
     [Route("api/v1/admin/users")]
     [Tags("Back office · Usuarios")]
     [Authorize(Roles = AuthRoles.Admin)]
-    public sealed class AdminUsersController(IAdminUserService service) : ApiControllerBase
+    public sealed class AdminUsersController(IAdminUserService service, IAdminUserDeletionService deletion) : ApiControllerBase
     {
         private const string GetByIdRoute = "AdminGetUserById";
         private Guid ActorId => User.GetUserId();
@@ -73,5 +73,18 @@ namespace BocciaCoaching.Controllers.V1.Admin
         [HttpPost("{userId:guid}/revoke-sessions")]
         public async Task<ActionResult<ResponseContract<bool>>> RevokeSessions(Guid userId, CancellationToken ct)
             => FromResult(await service.RevokeSessionsAsync(ActorId, userId, ct));
+
+        /// <summary>Qué pasará al eliminar la cuenta: equipos, suscripción y lo que impide eliminarla.</summary>
+        [HttpGet("{userId:guid}/deletion-preview")]
+        public async Task<ActionResult<ResponseContract<AdminUserDeletionPreviewDto>>> DeletionPreview(Guid userId, CancellationToken ct)
+            => FromResult(await deletion.PreviewAsync(ActorId, userId, ct));
+
+        /// <summary>
+        /// Elimina la cuenta: borra sus datos personales, cierra sesiones, lo saca de sus equipos y libera
+        /// el correo. Las evaluaciones y entrenamientos quedan anónimos. Hay que confirmar con su correo.
+        /// </summary>
+        [HttpDelete("{userId:guid}")]
+        public async Task<ActionResult<ResponseContract<bool>>> Delete(Guid userId, [FromBody] AdminDeleteUserDto request, CancellationToken ct)
+            => FromResult(await deletion.DeleteAsync(ActorId, userId, request, ct));
     }
 }

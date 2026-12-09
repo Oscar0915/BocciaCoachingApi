@@ -29,7 +29,8 @@ namespace BocciaCoaching.Repositories.Admin
     {
         public async Task<PagedResult<AdminUserListItemDto>> SearchAsync(AdminUserQuery query, CancellationToken cancellationToken = default)
         {
-            var users = context.Users.AsNoTracking();
+            // Las cuentas eliminadas no aparecen en la bandeja (sus datos personales ya no existen).
+            var users = context.Users.AsNoTracking().Where(u => u.DeletedAt == null);
 
             if (!string.IsNullOrWhiteSpace(query.Search))
             {
@@ -120,7 +121,7 @@ namespace BocciaCoaching.Repositories.Admin
                     x.Seniority, x.BirthDate, x.Gender, x.DocumentType, x.Phone, x.EmergencyContactName,
                     x.EmergencyContactPhone, x.DominantHand, x.SportAssistant, x.Club,
                     x.HeightCm, x.WeightKg, x.ShirtSize, x.JacketSize, x.PantsSize, x.ShoeSize, x.SizeNotes,
-                    x.Status, x.DisabledAt, x.DisabledReason, x.MustChangePassword, x.LastLoginAt,
+                    x.Status, x.DisabledAt, x.DisabledReason, x.DeletedAt, x.MustChangePassword, x.LastLoginAt,
                     x.CreatedAt, x.UpdatedAt,
                     RoleIds = x.UserRoles!.Select(ur => ur.RolId).ToList(),
                     ActiveSessions = context.RefreshTokens.Count(t => t.UserId == x.UserId && t.RevokedAt == null && t.ExpiresAt > now),
@@ -169,6 +170,7 @@ namespace BocciaCoaching.Repositories.Admin
                 IsActive = u.DisabledAt == null,
                 DisabledAt = u.DisabledAt,
                 DisabledReason = u.DisabledReason,
+                DeletedAt = u.DeletedAt,
                 MustChangePassword = u.MustChangePassword,
                 LastLoginAt = u.LastLoginAt,
                 CreatedAt = u.CreatedAt,

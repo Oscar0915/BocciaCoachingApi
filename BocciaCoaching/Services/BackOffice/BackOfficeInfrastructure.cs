@@ -159,6 +159,12 @@ namespace BocciaCoaching.Services.BackOffice
             $"Hola {E(name)},",
             "Un administrador desactivó tu cuenta. Si crees que es un error, contáctanos.");
 
+        public Task AccountDeletedAsync(string? email, string? name) => SendAsync(email, name,
+            "Tu cuenta de Boccia Coaching fue eliminada",
+            $"Hola {E(name)},",
+            "Un administrador eliminó tu cuenta de Boccia Coaching y borró tus datos personales. Ya no podrás iniciar sesión con ella.",
+            "Si quieres volver a usar la app, puedes crear una cuenta nueva con este mismo correo. Si crees que es un error, contáctanos.");
+
         public Task PasswordResetByAdminAsync(string? email, string? name) => SendAsync(email, name,
             "Tu contraseña fue restablecida",
             $"Hola {E(name)},",

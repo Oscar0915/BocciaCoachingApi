@@ -85,6 +85,8 @@ namespace BocciaCoaching.Models.DTO.Admin
         public bool? Status { get; set; }
         public DateTime? DisabledAt { get; set; }
         public string? DisabledReason { get; set; }
+        /// <summary>ES: Cuenta eliminada (datos personales borrados).</summary>
+        public DateTime? DeletedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
 
         /// <summary>Sesiones abiertas (refresh tokens vigentes).</summary>
