@@ -21,7 +21,7 @@ namespace BocciaCoaching.Services.Geo
         /// <summary>ES: Cómo se llama el primer nivel en ese país (Departamento, Estado, Provincia...).</summary>
         public string? SubdivisionLabel { get; set; }
         /// <summary>ES: Tiene municipios en el catálogo (Colombia: DIVIPOLA; Brasil: IBGE; Argentina: localidades INDEC;
-        /// Chile: comunas CUT; Perú: distritos INEI).</summary>
+        /// Chile: comunas CUT; Perú: distritos INEI; Venezuela: municipios INE).</summary>
         public bool HasMunicipalities { get; set; }
         /// <summary>ES: Cómo se llama el segundo nivel en ese país (Municipio, Localidad...).</summary>
         public string? MunicipalityLabel { get; set; }
@@ -42,12 +42,15 @@ namespace BocciaCoaching.Services.Geo
         public string? Cut { get; set; }
         /// <summary>ES: Código INEI del departamento, 2 dígitos (solo Perú: 15 = Lima).</summary>
         public string? Inei { get; set; }
+        /// <summary>ES: Código INE de la entidad federal, 2 dígitos (solo Venezuela: 01 = Distrito Capital).</summary>
+        public string? Ine { get; set; }
     }
 
     /// <summary>ES: Municipio: DIVIPOLA del DANE en Colombia (5 dígitos, 23001), IBGE en Brasil (7 dígitos, 3550308),
     /// localidad censal del INDEC en Argentina (8 dígitos, 82084270 = Rosario) o comuna de Chile ("CL" + CUT de
     /// 5 dígitos, CL13101 = Santiago; el prefijo evita choques con DIVIPOLA, p. ej. 05101) o distrito de Perú
-    /// ("PE" + ubigeo INEI de 6 dígitos, PE150122 = Miraflores).</summary>
+    /// ("PE" + ubigeo INEI de 6 dígitos, PE150122 = Miraflores) o municipio de Venezuela ("VE" + código INE de
+    /// 4 dígitos, VE0101 = Libertador).</summary>
     public sealed class GeoMunicipality
     {
         public string Code { get; set; } = string.Empty;
@@ -140,6 +143,8 @@ namespace BocciaCoaching.Services.Geo
     /// <item>Comunas de Chile: Códigos Únicos Territoriales de la SUBDERE 2018 (346, código CL + CUT).</item>
     /// <item>Distritos de Perú: ubigeo del INEI 2025 (1.891, código PE + ubigeo). Los de la provincia de Lima van en
     /// Lima Metropolitana (PE-LMA) y el resto del departamento en Lima (PE-LIM).</item>
+    /// <item>Municipios de Venezuela: INE (335, código VE + entidad + municipio). El nombre lleva la capital
+    /// cuando es distinta, para encontrarlos por la ciudad: "Iribarren (Barquisimeto)".</item>
     /// </list>
     /// </summary>
     public sealed class GeoCatalog : IGeoCatalog
@@ -173,6 +178,9 @@ namespace BocciaCoaching.Services.Geo
             ["lima metropolitana"] = "PE-LMA", ["lima metropolitana y callao"] = "PE-LMA", ["lima provincias"] = "PE-LIM",
             ["lima region"] = "PE-LIM", ["region lima"] = "PE-LIM", ["el callao"] = "PE-CAL",
             ["provincia constitucional del callao"] = "PE-CAL", ["ancash"] = "PE-ANC",
+            // Venezuela.
+            ["caracas"] = "VE-A", ["dtto capital"] = "VE-A", ["vargas"] = "VE-X", ["estado vargas"] = "VE-X",
+            ["isla de margarita"] = "VE-O", ["margarita"] = "VE-O",
         };
 
         private static IGeoCatalog? _current;
@@ -275,7 +283,7 @@ namespace BocciaCoaching.Services.Geo
             IEnumerable<GeoSubdivision> pool = countryCode != null ? SubdivisionsOf(countryCode) : _file.Subdivisions;
             var list = pool as IList<GeoSubdivision> ?? pool.ToList();
             // Código corto ("COR") o DANE ("23").
-            var byShort = list.Where(s => Normalize(s.Code.Split('-').Last()) == n || s.Dane == n || s.Ibge == n || s.Cut == n || s.Inei == n).ToList();
+            var byShort = list.Where(s => Normalize(s.Code.Split('-').Last()) == n || s.Dane == n || s.Ibge == n || s.Cut == n || s.Inei == n || s.Ine == n).ToList();
             if (byShort.Count == 1) return byShort[0];
             var byName = list.Where(s => StripPrefixes(Normalize(s.Name)) == n).ToList();
             return byName.Count == 1 ? byName[0] : null;
@@ -293,8 +301,14 @@ namespace BocciaCoaching.Services.Geo
                 ? MunicipalitiesOf(subdivisionCode)
                 : _file.Municipalities.Where(m => countryCode == null ||
                                                   (Subdivision(m.Subdivision)?.Country.Equals(countryCode, StringComparison.OrdinalIgnoreCase) ?? false));
-            var matches = pool.Where(m => Normalize(m.Name) == n).Take(2).ToList();
-            return matches.Count == 1 ? matches[0] : null;
+            var list = pool as IList<GeoMunicipality> ?? pool.ToList();
+            var matches = list.Where(m => Normalize(m.Name) == n).Take(2).ToList();
+            if (matches.Count == 1) return matches[0];
+            if (matches.Count > 1) return null;
+            // Nombre entre paréntesis: la ciudad capital ("Iribarren (Barquisimeto)") o la provincia.
+            var byAlt = list.Where(m => m.Name.EndsWith(')') && m.Name.Contains('(') &&
+                                        Normalize(m.Name[(m.Name.LastIndexOf('(') + 1)..^1]) == n).Take(2).ToList();
+            return byAlt.Count == 1 ? byAlt[0] : null;
         }
 
         public (GeoPlace? Place, string? Error) Resolve(string? countryCode, string? subdivisionCode, string? municipalityCode, string? city)
@@ -310,7 +324,7 @@ namespace BocciaCoaching.Services.Geo
             if (municipalityCode != null)
             {
                 mun = Municipality(municipalityCode);
-                if (mun == null) return (null, "El municipio, comuna o localidad no existe en el catálogo (DIVIPOLA / IBGE / INDEC / CUT / INEI).");
+                if (mun == null) return (null, "El municipio, comuna o localidad no existe en el catálogo (DIVIPOLA / IBGE / INDEC / CUT / INEI / INE).");
                 if (subdivisionCode != null && !mun.Subdivision.Equals(subdivisionCode, StringComparison.OrdinalIgnoreCase))
                     return (null, "El municipio no pertenece al departamento elegido.");
                 subdivisionCode = mun.Subdivision;
