@@ -23,6 +23,8 @@
         public string? Category { get; set;}
         /// <summary>ES: Código del enlace de invitación a un equipo (opcional): la invitación pasa a sus notificaciones.</summary>
         public string? InviteToken { get; set; }
+        /// <summary>ES: Aceptó los términos y la política de tratamiento de datos (Ley 1581).</summary>
+        public bool AcceptTerms { get; set; }
 
     }
 }

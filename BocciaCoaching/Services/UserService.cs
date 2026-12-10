@@ -1,4 +1,5 @@
-﻿using BocciaCoaching.Models.DTO.Auth;
+﻿using BocciaCoaching.Infrastructure.Auth;
+using BocciaCoaching.Models.DTO.Auth;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.DTO.Notification;
 using BocciaCoaching.Models.DTO.User;
@@ -36,6 +37,22 @@ namespace BocciaCoaching.Services
             // El registro público solo permite entrenador o atleta: nadie puede auto-asignarse Admin.
             if (userDto.Rol != RoleIds.Coach && userDto.Rol != RoleIds.Athlete)
                 return ResponseContract<bool>.Fail("El rol debe ser entrenador o atleta");
+
+            userDto.Email = (userDto.Email ?? string.Empty).Trim();
+            userDto.Name = (userDto.Name ?? string.Empty).Trim();
+            if (!IsValidEmail(userDto.Email))
+                return ResponseContract<bool>.Fail("El correo electrónico no es válido");
+            if (userDto.Name.Length < 2)
+                return ResponseContract<bool>.Fail("El nombre es requerido");
+
+            var passwordError = PasswordPolicy.Validate(userDto.Password);
+            if (passwordError != null)
+                return ResponseContract<bool>.Fail(passwordError);
+
+            var category = NormalizeRegistrationCategory(userDto.Category, userDto.Rol);
+            if (!category.Success)
+                return ResponseContract<bool>.Fail(category.Message);
+            userDto.Category = category.Data;
 
             var result = await _repository.AddUser(userDto);
             // Invitaciones a equipos que le enviaron a este correo (o la del enlace): pasan a sus notificaciones.
@@ -90,6 +107,10 @@ namespace BocciaCoaching.Services
             if (request.Rol != RoleIds.Coach && request.Rol != RoleIds.Athlete)
                 return ResponseContract<bool>.Fail("El rol debe ser entrenador o atleta");
 
+            var category = NormalizeRegistrationCategory(request.Category, request.Rol);
+            if (!category.Success)
+                return ResponseContract<bool>.Fail(category.Message);
+
             var verification = await VerifyGoogleIdentity(request.IdToken);
             if (!verification.Success)
                 return ResponseContract<bool>.Fail(verification.Message);
@@ -101,12 +122,40 @@ namespace BocciaCoaching.Services
                 Region = request.Region,
                 CountryCode = request.CountryCode,
                 Rol = request.Rol,
+                Category = category.Data,
+                AcceptTerms = request.AcceptTerms,
                 // El esquema exige un hash; esta clave aleatoria no se entrega al cliente.
                 Password = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
             });
             if (result.Success)
                 await _teamInvitations.ClaimForNewAccountAsync(verification.Data.Email, request.InviteToken);
             return result;
+        }
+
+        private static readonly string[] KnownCategories = ["BC1", "BC2", "BC3", "BC4"];
+
+        private static bool IsValidEmail(string email) =>
+            email.Length <= 254 &&
+            System.Text.RegularExpressions.Regex.IsMatch(email, @"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$");
+
+        /// <summary>
+        /// ES: Categoría del registro. El atleta compite en una sola (BC1…BC4); el entrenador puede
+        /// indicar varias ("BC1,BC3") o ninguna. Devuelve null cuando no se indicó ninguna.
+        /// </summary>
+        private static ResponseContract<string?> NormalizeRegistrationCategory(string? raw, Guid rol)
+        {
+            var tokens = (raw ?? string.Empty)
+                .Split(new[] { ',', ';', ' ', '/' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(t => t.Trim().ToUpperInvariant())
+                .Distinct()
+                .ToList();
+            if (tokens.Count == 0)
+                return ResponseContract<string?>.Ok(null);
+            if (tokens.Any(t => !KnownCategories.Contains(t)))
+                return ResponseContract<string?>.Fail("La categoría debe ser BC1, BC2, BC3 o BC4.");
+            if (rol == RoleIds.Athlete && tokens.Count > 1)
+                return ResponseContract<string?>.Fail("Un atleta compite en una sola categoría.");
+            return ResponseContract<string?>.Ok(string.Join(",", tokens.OrderBy(t => Array.IndexOf(KnownCategories, t))));
         }
 
         private async Task<ResponseContract<FirebaseIdentity>> VerifyGoogleIdentity(string idToken)

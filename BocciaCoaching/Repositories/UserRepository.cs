@@ -40,6 +40,8 @@ namespace BocciaCoaching.Repositories
                     CountryCode = place.CountryCode,
                     FirstName = string.IsNullOrWhiteSpace(userDto.Name) ? DefaultName : userDto.Name,
                     Dni = new Guid().ToString(),
+                    Category = string.IsNullOrWhiteSpace(userDto.Category) ? null : userDto.Category,
+                    TermsAcceptedAt = userDto.AcceptTerms ? DateTime.UtcNow : null,
                 };
 
                 await context.Users.AddAsync(user);

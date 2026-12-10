@@ -277,6 +277,49 @@ public class UserServiceSecurityTests
         _repository.Verify(r => r.AddUser(It.IsAny<InfoUserRegisterDto>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData("corta1")]
+    [InlineData("solamenteletras")]
+    [InlineData("1234567890")]
+    public async Task AddUser_ConContrasenaQueNoCumpleLaPolitica_SeRechaza(string password)
+    {
+        var result = await CreateService().AddUser(new InfoUserRegisterDto
+        {
+            Email = "a@b.com", Name = "Ana", Password = password, Rol = RoleIds.Athlete, Category = "BC1"
+        });
+
+        result.Success.Should().BeFalse();
+        _repository.Verify(r => r.AddUser(It.IsAny<InfoUserRegisterDto>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AddUser_AtletaConVariasCategorias_SeRechaza()
+    {
+        var result = await CreateService().AddUser(new InfoUserRegisterDto
+        {
+            Email = "a@b.com", Name = "Ana", Password = "clave-segura1", Rol = RoleIds.Athlete, Category = "BC1,BC2"
+        });
+
+        result.Success.Should().BeFalse();
+        _repository.Verify(r => r.AddUser(It.IsAny<InfoUserRegisterDto>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AddUser_Valido_NormalizaYGuarda()
+    {
+        _repository.Setup(r => r.AddUser(It.IsAny<InfoUserRegisterDto>()))
+            .ReturnsAsync(ResponseContract<bool>.Ok(true));
+
+        var result = await CreateService().AddUser(new InfoUserRegisterDto
+        {
+            Email = "  ana@correo.com ", Name = " Ana ", Password = "clave-segura1", Rol = RoleIds.Athlete, Category = "bc2"
+        });
+
+        result.Success.Should().BeTrue();
+        _repository.Verify(r => r.AddUser(It.Is<InfoUserRegisterDto>(d =>
+            d.Email == "ana@correo.com" && d.Name == "Ana" && d.Category == "BC2")), Times.Once);
+    }
+
     [Fact]
     public async Task UpdatePassword_SoloConEmail_SeRechaza()
     {

@@ -112,6 +112,8 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("User", "VerifiedAt", "datetime(6) NULL", ct);
             await EnsureColumnAsync("User", "VerifiedRole", "varchar(12) NULL", ct);
             await EnsureColumnAsync("User", "VerifiedSummary", "varchar(200) NULL", ct);
+            // Registro: constancia de la aceptación de términos y tratamiento de datos (Ley 1581).
+            await EnsureColumnAsync("User", "TermsAcceptedAt", "datetime(6) NULL", ct);
             // Macro único por atleta (los demás quedan archivados) y nivel de los equipos.
             await EnsureColumnAsync("Macrocycle", "ArchivedAt", "datetime(6) NULL", ct);
             await EnsureColumnAsync("Macrocycle", "PendingEditorId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
