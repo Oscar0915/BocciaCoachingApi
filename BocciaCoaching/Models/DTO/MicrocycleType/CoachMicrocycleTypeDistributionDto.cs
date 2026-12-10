@@ -15,7 +15,7 @@ namespace BocciaCoaching.Models.DTO.MicrocycleType
         /// <summary>Porcentaje de Física General (0.0 a 1.0)</summary>
         public double FisicaGeneral { get; set; }
 
-        /// <summary>Porcentaje de Física Especial (0.0 a 1.0)</summary>
+        /// <summary>Porcentaje de Física Específica (0.0 a 1.0)</summary>
         public double FisicaEspecial { get; set; }
 
         /// <summary>Porcentaje de Técnica (0.0 a 1.0)</summary>
@@ -46,7 +46,7 @@ namespace BocciaCoaching.Models.DTO.MicrocycleType
         /// <summary>Porcentaje de Física General (0.0 a 1.0)</summary>
         public double FisicaGeneral { get; set; }
 
-        /// <summary>Porcentaje de Física Especial (0.0 a 1.0)</summary>
+        /// <summary>Porcentaje de Física Específica (0.0 a 1.0)</summary>
         public double FisicaEspecial { get; set; }
 
         /// <summary>Porcentaje de Técnica (0.0 a 1.0)</summary>

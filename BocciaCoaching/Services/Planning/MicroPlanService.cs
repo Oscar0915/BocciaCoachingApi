@@ -694,7 +694,7 @@ namespace BocciaCoaching.Services.Planning
                 Math.Max(0, td.Components.FirstOrDefault(c => c.Key == k)?.Percent ?? 0) * tilt[i]).ToArray();
             if (macroShares != null && macroShares.Sum() > 0)
             {
-                // Física especial → propulsión, técnica → SAREMAS+, táctica → 2x1 y escenarios
+                // Física específica → propulsión, técnica → SAREMAS+, táctica → 2x1 y escenarios
                 // (repartida entre los dos como en la plantilla del día).
                 var tactical = shares[2] + shares[3];
                 var twoByOne = tactical > 0 ? shares[2] / tactical : 0.5;
@@ -958,7 +958,7 @@ namespace BocciaCoaching.Services.Planning
             var items = new List<MicroPlanMacroItemDto>
             {
                 new() { Key = "fisicaGeneral", Label = "Física general", Percent = d.FisicaGeneral, Minutes = Minutes(d.FisicaGeneral) },
-                new() { Key = "fisicaEspecial", Label = "Física especial", Percent = d.FisicaEspecial, Minutes = Minutes(d.FisicaEspecial), Throws = Throws(d.FisicaEspecial), Components = { Propulsion } },
+                new() { Key = "fisicaEspecial", Label = "Física específica", Percent = d.FisicaEspecial, Minutes = Minutes(d.FisicaEspecial), Throws = Throws(d.FisicaEspecial), Components = { Propulsion } },
                 new() { Key = "tecnica", Label = "Técnica", Percent = d.Tecnica, Minutes = Minutes(d.Tecnica), Throws = Throws(d.Tecnica), Components = { Saremas } },
                 new() { Key = "tactica", Label = "Táctica", Percent = d.Tactica, Minutes = Minutes(d.Tactica), Throws = Throws(d.Tactica), Components = { TwoByOne, Scenarios } },
                 new() { Key = "teorica", Label = "Teórica", Percent = d.Teorica, Minutes = Minutes(d.Teorica) },

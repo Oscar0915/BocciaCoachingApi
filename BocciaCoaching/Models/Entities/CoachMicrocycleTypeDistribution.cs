@@ -6,7 +6,7 @@ namespace BocciaCoaching.Models.Entities
     /// <summary>
     /// Distribución de componentes de entrenamiento personalizada por entrenador
     /// para cada tipo de microciclo. Permite que cada coach defina sus propios
-    /// porcentajes de Física General, Física Especial, Técnica, Táctica, Teórica
+    /// porcentajes de Física General, Física Específica, Técnica, Táctica, Teórica
     /// y Psicológica como valores por defecto al generar nuevos macrociclos.
     /// Solo afecta al coach específico que la configuró.
     /// </summary>
@@ -29,7 +29,7 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>Porcentaje de Física General (0.0 a 1.0)</summary>
         public double FisicaGeneral { get; set; }
 
-        /// <summary>Porcentaje de Física Especial (0.0 a 1.0)</summary>
+        /// <summary>Porcentaje de Física Específica (0.0 a 1.0)</summary>
         public double FisicaEspecial { get; set; }
 
         /// <summary>Porcentaje de Técnica (0.0 a 1.0)</summary>
