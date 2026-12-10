@@ -768,6 +768,75 @@ namespace BocciaCoaching.Services.Maintenance
             // Respuestas a comentarios de la comunidad.
             await EnsureColumnAsync("FeedComment", "ParentCommentId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
             await EnsureColumnAsync("FeedComment", "ReplyToUserId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
+            // Comunidad: bloqueos (los lee cada consulta del feed), etiquetas, menciones, guardados y
+            // reportes de comentarios.
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `UserBlock` (
+                    `UserBlockId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `BlockerId`   char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `BlockedId`   char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CreatedAt`   datetime(6) NOT NULL,
+                    PRIMARY KEY (`UserBlockId`),
+                    UNIQUE INDEX `UX_UserBlock_Pair` (`BlockerId`, `BlockedId`),
+                    INDEX `IX_UserBlock_Blocked` (`BlockedId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await EnsureColumnAsync("FeedComment", "HiddenAt", "datetime(6) NULL", ct);
+            await EnsureColumnAsync("FeedComment", "HiddenReason", "varchar(300) NULL", ct);
+            await EnsureColumnAsync("FeedComment", "ReportCount", "int NOT NULL DEFAULT 0", ct);
+            await EnsureColumnAsync("FeedModerationLog", "FeedCommentId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `FeedPostTag` (
+                    `FeedPostTagId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `FeedPostId`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Tag`           varchar(60) NOT NULL,
+                    `Display`       varchar(60) NOT NULL,
+                    `CreatedAt`     datetime(6) NOT NULL,
+                    PRIMARY KEY (`FeedPostTagId`),
+                    INDEX `IX_FeedPostTag_Tag` (`Tag`, `CreatedAt`),
+                    INDEX `IX_FeedPostTag_Post` (`FeedPostId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `FeedMention` (
+                    `FeedMentionId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `FeedPostId`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `FeedCommentId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `UserId`        char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Name`          varchar(120) NOT NULL,
+                    `CreatedAt`     datetime(6) NOT NULL,
+                    PRIMARY KEY (`FeedMentionId`),
+                    INDEX `IX_FeedMention_Post` (`FeedPostId`),
+                    INDEX `IX_FeedMention_User` (`UserId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `FeedSavedPost` (
+                    `FeedSavedPostId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `UserId`          char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `FeedPostId`      char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CreatedAt`       datetime(6) NOT NULL,
+                    PRIMARY KEY (`FeedSavedPostId`),
+                    UNIQUE INDEX `UX_FeedSavedPost_UserPost` (`UserId`, `FeedPostId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `FeedCommentReport` (
+                    `FeedCommentReportId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `FeedCommentId`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `FeedPostId`          char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `ReporterId`          char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Reason`              varchar(20) NOT NULL,
+                    `Details`             varchar(500) NULL,
+                    `Status`              varchar(12) NOT NULL,
+                    `ResolvedById`        char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `ResolvedAt`          datetime(6) NULL,
+                    `CreatedAt`           datetime(6) NOT NULL,
+                    PRIMARY KEY (`FeedCommentReportId`),
+                    INDEX `IX_FeedCommentReport_Status` (`Status`, `CreatedAt`),
+                    INDEX `IX_FeedCommentReport_Comment` (`FeedCommentId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             await EnsureColumnAsync("BocciaBall", "Brand", "varchar(60) NULL", ct);
             await EnsureColumnAsync("BocciaBall", "Model", "varchar(60) NULL", ct);
             await EnsureColumnAsync("BocciaBall", "Hardness", "varchar(12) NULL", ct);
