@@ -54,5 +54,28 @@ namespace BocciaCoaching.Models.Entities
         public double DistanceCm { get; set; }
 
         public DateTime MeasuredAt { get; set; } = DateTime.Now;
+
+        /// <summary>ES: Piso donde se midió: "baldosa", "taraflex" o "madera". La bola corre distinto en cada uno.</summary>
+        [MaxLength(12)]
+        public string Floor { get; set; } = BallFloors.Baldosa;
+    }
+
+    /// <summary>ES: Tipos de piso para calibrar las bolas.</summary>
+    public static class BallFloors
+    {
+        public const string Baldosa = "baldosa";
+        public const string Taraflex = "taraflex";
+        public const string Madera = "madera";
+
+        public static readonly string[] All = [Baldosa, Taraflex, Madera];
+
+        /// <summary>ES: Normaliza lo que envía el cliente; null si no es un piso válido.</summary>
+        public static string? Normalize(string? floor) => (floor ?? "").Trim().ToLowerInvariant() switch
+        {
+            "" or "baldosa" or "ceramica" or "cerámica" or "tile" => Baldosa,
+            "taraflex" or "teraflex" or "tarafex" or "sintetico" or "sintético" => Taraflex,
+            "madera" or "parque" or "parqué" or "wood" => Madera,
+            _ => null,
+        };
     }
 }

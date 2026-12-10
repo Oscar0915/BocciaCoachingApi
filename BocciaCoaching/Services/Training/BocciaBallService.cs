@@ -26,6 +26,23 @@ namespace BocciaCoaching.Services.Training
 
         /// <summary>ES: Altura estimada para cada distancia objetivo (150 a 1000 cm, cada 50 cm).</summary>
         public List<BallEstimateDto> Estimates { get; set; } = new();
+
+        /// <summary>ES: Calibración separada por piso (solo los pisos con mediciones).</summary>
+        public List<BallFloorFitDto> Floors { get; set; } = new();
+    }
+
+    /// <summary>ES: Recta y estimaciones de una bola en un piso.</summary>
+    public sealed class BallFloorFitDto
+    {
+        /// <summary>ES: "baldosa", "taraflex" o "madera".</summary>
+        public string Floor { get; set; } = BallFloors.Baldosa;
+        public int Count { get; set; }
+        public double? Slope { get; set; }
+        public double? Intercept { get; set; }
+        public double? R2 { get; set; }
+        public double? MinDistanceCm { get; set; }
+        public double? MaxDistanceCm { get; set; }
+        public List<BallEstimateDto> Estimates { get; set; } = new();
     }
 
     public sealed class BallPointDto
@@ -35,6 +52,8 @@ namespace BocciaCoaching.Services.Training
         /// <summary>ES: Distancia recorrida en la cancha (cm).</summary>
         public double DistanceCm { get; set; }
         public DateTime MeasuredAt { get; set; }
+        /// <summary>ES: Piso donde se midió.</summary>
+        public string Floor { get; set; } = BallFloors.Baldosa;
     }
 
     public sealed class BallEstimateDto
@@ -58,6 +77,8 @@ namespace BocciaCoaching.Services.Training
         public double RampHeightCm { get; set; }
         /// <summary>ES: Distancia recorrida en la cancha (cm).</summary>
         public double DistanceCm { get; set; }
+        /// <summary>ES: Piso donde se midió: baldosa, taraflex o madera (por defecto baldosa).</summary>
+        public string? Floor { get; set; }
     }
 
     public sealed class SetBallSelectedDto
@@ -211,6 +232,9 @@ namespace BocciaCoaching.Services.Training
                 return ResponseContract<BocciaBallDto>.Invalid("La altura en la rampa debe estar entre 0 y 300 cm.");
             if (dto.DistanceCm is <= 0 or > 1250)
                 return ResponseContract<BocciaBallDto>.Invalid("La distancia debe estar entre 0 y 1.250 cm (el largo de la cancha).");
+            var floor = BallFloors.Normalize(dto.Floor);
+            if (floor == null)
+                return ResponseContract<BocciaBallDto>.Invalid("El piso debe ser baldosa, taraflex o madera.");
             var owns = await context.BocciaBalls.AsNoTracking()
                 .AnyAsync(b => b.BocciaBallId == ballId && b.AthleteId == athleteId, ct);
             if (!owns) return ResponseContract<BocciaBallDto>.NotFound("La bola no existe.");
@@ -222,6 +246,7 @@ namespace BocciaCoaching.Services.Training
                 BocciaBallId = ballId,
                 RampHeightCm = Math.Round(dto.RampHeightCm, 1),
                 DistanceCm = Math.Round(dto.DistanceCm, 1),
+                Floor = floor,
             });
             await context.SaveChangesAsync(ct);
             return ResponseContract<BocciaBallDto>.Ok(Map((await FindAsync(athleteId, ballId, ct))!), "Medición guardada");
@@ -259,8 +284,39 @@ namespace BocciaCoaching.Services.Training
                     RampHeightCm = p.RampHeightCm,
                     DistanceCm = p.DistanceCm,
                     MeasuredAt = p.MeasuredAt,
+                    Floor = BallFloors.Normalize(p.Floor) ?? BallFloors.Baldosa,
                 }).ToList(),
             };
+
+            // Cada piso tiene su propia recta: la bola corre distinto en baldosa, Taraflex o madera,
+            // así que nunca se mezclan mediciones de pisos diferentes.
+            foreach (var floor in BallFloors.All)
+            {
+                var ofFloor = points.Where(p => (BallFloors.Normalize(p.Floor) ?? BallFloors.Baldosa) == floor).ToList();
+                if (ofFloor.Count == 0) continue;
+                var fit = Fit(ofFloor);
+                fit.Floor = floor;
+                dto.Floors.Add(fit);
+            }
+
+            // Compatibilidad: los campos de primer nivel usan el piso con más mediciones.
+            var main = dto.Floors.OrderByDescending(f => f.Count).FirstOrDefault();
+            if (main != null)
+            {
+                dto.Slope = main.Slope;
+                dto.Intercept = main.Intercept;
+                dto.R2 = main.R2;
+                dto.MinDistanceCm = main.MinDistanceCm;
+                dto.MaxDistanceCm = main.MaxDistanceCm;
+                dto.Estimates = main.Estimates;
+            }
+            return dto;
+        }
+
+        /// <summary>ES: Ajusta la recta distancia = a·altura + b a las mediciones de un piso.</summary>
+        private static BallFloorFitDto Fit(List<BocciaBallCalibration> points)
+        {
+            var dto = new BallFloorFitDto { Count = points.Count };
             if (points.Count == 0) return dto;
 
             double a, bIntercept;
