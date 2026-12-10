@@ -82,6 +82,11 @@ namespace BocciaCoaching.Controllers.V1
         public async Task<ActionResult<ResponseContract<bool>>> DeleteComment(Guid commentId, CancellationToken ct)
             => FromResult(await service.DeleteCommentAsync(Me, commentId, IsAdmin, ct));
 
+        /// <summary>Reacciona a un comentario (like, clap, strength, precision, fire) o quita la reacción (kind vacío).</summary>
+        [HttpPost("comments/{commentId:guid}/reaction")]
+        public async Task<ActionResult<ResponseContract<ReactResultDto>>> ReactComment(Guid commentId, ReactDto dto, CancellationToken ct)
+            => FromResult(await service.ReactCommentAsync(Me, commentId, dto.Kind, ct));
+
         /// <summary>Reporta una publicación (spam, offensive, false, privacy u other).</summary>
         [HttpPost("posts/{postId:guid}/report")]
         public async Task<ActionResult<ResponseContract<bool>>> Report(Guid postId, ReportFeedPostDto dto, CancellationToken ct)
