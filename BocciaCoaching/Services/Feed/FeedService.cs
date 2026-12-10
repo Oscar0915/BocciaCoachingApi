@@ -49,8 +49,19 @@ namespace BocciaCoaching.Services.Feed
         public bool Hidden { get; set; }
         public string? HiddenReason { get; set; }
         public bool FollowingAuthor { get; set; }
+        /// <summary>ES: La guardó quien consulta.</summary>
+        public bool Saved { get; set; }
+        /// <summary>ES: Personas mencionadas con @ en el texto.</summary>
+        public List<FeedMentionDto> Mentions { get; set; } = new();
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
+    }
+
+    /// <summary>ES: Mención: "@{Name}" en el texto enlaza al perfil de UserId.</summary>
+    public sealed class FeedMentionDto
+    {
+        public Guid UserId { get; set; }
+        public string Name { get; set; } = string.Empty;
     }
 
     public sealed class FeedPageDto
@@ -67,6 +78,8 @@ namespace BocciaCoaching.Services.Feed
         public Guid? TeamId { get; set; }
         /// <summary>ES: Hasta 4 imágenes como data URL (JPEG, PNG o WebP; máximo 3 MB cada una).</summary>
         public List<string>? Images { get; set; }
+        /// <summary>ES: Usuarios mencionados: el texto debe contener "@Nombre Apellido" de cada uno.</summary>
+        public List<Guid>? Mentions { get; set; }
     }
 
     public sealed class UpdateFeedPostDto
@@ -74,6 +87,8 @@ namespace BocciaCoaching.Services.Feed
         public string? Text { get; set; }
         public string? Audience { get; set; }
         public Guid? TeamId { get; set; }
+        /// <summary>ES: Menciones nuevas (las anteriores se conservan mientras sigan en el texto).</summary>
+        public List<Guid>? Mentions { get; set; }
     }
 
     public sealed class ReactDto
@@ -105,6 +120,7 @@ namespace BocciaCoaching.Services.Feed
         public Guid? ParentCommentId { get; set; }
         public Guid? ReplyToUserId { get; set; }
         public string? ReplyToName { get; set; }
+        public List<FeedMentionDto> Mentions { get; set; } = new();
     }
 
     public sealed class PostFeedCommentDto
@@ -112,6 +128,7 @@ namespace BocciaCoaching.Services.Feed
         public string Text { get; set; } = string.Empty;
         /// <summary>ES: Comentario al que se responde (opcional).</summary>
         public Guid? ParentCommentId { get; set; }
+        public List<Guid>? Mentions { get; set; }
     }
 
     public sealed class ReportFeedPostDto
@@ -129,6 +146,10 @@ namespace BocciaCoaching.Services.Feed
         public int Posts { get; set; }
         public bool IsFollowing { get; set; }
         public bool IsMe { get; set; }
+        /// <summary>ES: Quien consulta lo tiene bloqueado.</summary>
+        public bool Blocked { get; set; }
+        /// <summary>ES: Se puede bloquear (no es uno mismo ni modera la comunidad).</summary>
+        public bool CanBlock { get; set; }
     }
 
     public sealed class FeedPersonDto
@@ -204,6 +225,8 @@ namespace BocciaCoaching.Services.Feed
         public int Hidden { get; set; }
         public int ReviewedToday { get; set; }
         public int HiddenToday { get; set; }
+        /// <summary>ES: Comentarios con reportes abiertos.</summary>
+        public int ReportedComments { get; set; }
     }
 
     public sealed class AdminFeedLogDto
@@ -217,6 +240,8 @@ namespace BocciaCoaching.Services.Feed
         public Guid PostId { get; set; }
         public string PostAuthorName { get; set; } = string.Empty;
         public string PostExcerpt { get; set; } = string.Empty;
+        /// <summary>ES: La acción fue sobre un comentario (autor y extracto son del comentario).</summary>
+        public bool IsComment { get; set; }
     }
 
     /// <summary>ES: Moderador de la comunidad con su actividad.</summary>
@@ -244,7 +269,7 @@ namespace BocciaCoaching.Services.Feed
 
     public interface IFeedService
     {
-        Task<ResponseContract<FeedPageDto>> FeedAsync(Guid me, string? filter, Guid? teamId, Guid? authorId, DateTime? before, int limit, CancellationToken ct = default);
+        Task<ResponseContract<FeedPageDto>> FeedAsync(Guid me, string? filter, Guid? teamId, Guid? authorId, DateTime? before, int limit, CancellationToken ct = default, string? tag = null);
         Task<ResponseContract<FeedPostDto>> GetAsync(Guid me, Guid postId, CancellationToken ct = default);
         Task<ResponseContract<FeedComposeOptionsDto>> ComposeOptionsAsync(Guid me, CancellationToken ct = default);
         Task<ResponseContract<FeedPostDto>> CreateAsync(Guid me, CreateFeedPostDto dto, CancellationToken ct = default);
@@ -254,7 +279,7 @@ namespace BocciaCoaching.Services.Feed
 
         Task<ResponseContract<ReactResultDto>> ReactAsync(Guid me, Guid postId, string? kind, CancellationToken ct = default);
         Task<ResponseContract<List<FeedCommentDto>>> CommentsAsync(Guid me, Guid postId, CancellationToken ct = default);
-        Task<ResponseContract<FeedCommentDto>> CommentAsync(Guid me, Guid postId, string text, Guid? parentCommentId, CancellationToken ct = default);
+        Task<ResponseContract<FeedCommentDto>> CommentAsync(Guid me, Guid postId, string text, Guid? parentCommentId, CancellationToken ct = default, List<Guid>? mentions = null);
         Task<ResponseContract<bool>> DeleteCommentAsync(Guid me, Guid commentId, bool isAdmin, CancellationToken ct = default);
         Task<ResponseContract<ReactResultDto>> ReactCommentAsync(Guid me, Guid commentId, string? kind, CancellationToken ct = default);
         Task<ResponseContract<bool>> ReportAsync(Guid me, Guid postId, ReportFeedPostDto dto, CancellationToken ct = default);
@@ -273,6 +298,17 @@ namespace BocciaCoaching.Services.Feed
         Task<ResponseContract<List<FeedModeratorDto>>> ModeratorsAsync(CancellationToken ct = default);
         Task<ResponseContract<List<FeedModeratorDto>>> AddModeratorAsync(Guid adminId, Guid userId, CancellationToken ct = default);
         Task<ResponseContract<List<FeedModeratorDto>>> RemoveModeratorAsync(Guid adminId, Guid userId, CancellationToken ct = default);
+
+        // Guardados, bloqueos, etiquetas, menciones, búsqueda y reportes de comentarios (FeedService.Social.cs).
+        Task<ResponseContract<bool>> SaveAsync(Guid me, Guid postId, bool save, CancellationToken ct = default);
+        Task<ResponseContract<bool>> BlockAsync(Guid me, Guid userId, bool block, CancellationToken ct = default);
+        Task<ResponseContract<List<FeedBlockedDto>>> BlockedAsync(Guid me, CancellationToken ct = default);
+        Task<ResponseContract<List<FeedTagDto>>> TagsAsync(Guid me, string? q, bool exact, CancellationToken ct = default);
+        Task<ResponseContract<List<FeedPersonDto>>> MentionSuggestionsAsync(Guid me, string? q, CancellationToken ct = default);
+        Task<ResponseContract<FeedSearchDto>> SearchAsync(Guid me, string? q, DateTime? before, int limit, CancellationToken ct = default, bool includePosts = true);
+        Task<ResponseContract<bool>> ReportCommentAsync(Guid me, Guid commentId, ReportFeedPostDto dto, CancellationToken ct = default);
+        Task<ResponseContract<PagedResult<AdminFeedCommentDto>>> CommentQueueAsync(string? status, string? q, PageQuery page, CancellationToken ct = default);
+        Task<ResponseContract<AdminFeedCommentDto>> AdminModerateCommentAsync(Guid adminId, Guid commentId, AdminFeedModerateDto dto, CancellationToken ct = default);
     }
 
     /// <summary>
@@ -281,7 +317,7 @@ namespace BocciaCoaching.Services.Feed
     /// entrenadores del equipo; seguidores → quienes siguen al autor. Los seguidores también ven lo
     /// nacional y lo regional de quien siguen aunque vivan en otro lugar. El autor siempre ve lo suyo.
     /// </summary>
-    public sealed class FeedService(ApplicationDbContext context, INotifier notifier, IGeoCatalog geo) : IFeedService
+    public sealed partial class FeedService(ApplicationDbContext context, INotifier notifier, IGeoCatalog geo) : IFeedService
     {
         private const int MaxImages = 4;
         private const int MaxImageBytes = 3 * 1024 * 1024;
@@ -300,8 +336,19 @@ namespace BocciaCoaching.Services.Feed
             _ => 0,
         };
 
-        /// <summary>ES: Contexto del lector: su país, región, equipos y a quién sigue.</summary>
-        private sealed record Viewer(Guid Id, string? Country, string? Subdivision, List<Guid> Teams, List<Guid> Following);
+        /// <summary>
+        /// ES: Contexto del lector: su país, región, equipos, a quién sigue, a quién bloqueó y quién lo bloqueó.
+        /// </summary>
+        private sealed record Viewer(
+            Guid Id, string? Country, string? Subdivision, List<Guid> Teams, List<Guid> Following,
+            List<Guid> Blocked, List<Guid> BlockedBy)
+        {
+            /// <summary>ES: Personas que el lector no ve ni lo ven (bloqueo en cualquier sentido).</summary>
+            public List<Guid> Hidden { get; } = Blocked.Concat(BlockedBy).Distinct().ToList();
+
+            /// <summary>ES: Lector del back office: ve todo, sin país, equipos ni bloqueos.</summary>
+            public static Viewer Staff(Guid id) => new(id, null, null, new(), new(), new(), new());
+        }
 
         private async Task<Viewer> ViewerAsync(Guid me, CancellationToken ct)
         {
@@ -310,7 +357,11 @@ namespace BocciaCoaching.Services.Feed
             var teams = await TeamsOfAsync(me, ct);
             var following = await context.UserFollows.AsNoTracking().Where(f => f.FollowerId == me)
                 .Select(f => f.FollowedId).ToListAsync(ct);
-            return new Viewer(me, Clean(u?.CountryCode), Clean(u?.SubdivisionCode), teams, following);
+            var blocks = await context.UserBlocks.AsNoTracking().Where(b => b.BlockerId == me || b.BlockedId == me)
+                .Select(b => new { b.BlockerId, b.BlockedId }).ToListAsync(ct);
+            return new Viewer(me, Clean(u?.CountryCode), Clean(u?.SubdivisionCode), teams, following,
+                blocks.Where(b => b.BlockerId == me).Select(b => b.BlockedId).Distinct().ToList(),
+                blocks.Where(b => b.BlockedId == me).Select(b => b.BlockerId).Distinct().ToList());
         }
 
         private static string? Clean(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim().ToUpperInvariant();
@@ -336,6 +387,8 @@ namespace BocciaCoaching.Services.Feed
         {
             var q = context.FeedPosts.AsNoTracking().Where(p => p.DeletedAt == null);
             if (!includeHidden) q = q.Where(p => p.HiddenAt == null || p.AuthorId == v.Id);
+            var hidden = v.Hidden;
+            if (hidden.Count > 0) q = q.Where(p => !hidden.Contains(p.AuthorId));
             var me = v.Id;
             var country = v.Country;
             var region = v.Subdivision;
@@ -419,6 +472,13 @@ namespace BocciaCoaching.Services.Feed
             var teamNames = await context.Teams.AsNoTracking().Where(t => teamIds.Contains(t.TeamId))
                 .ToDictionaryAsync(t => t.TeamId, t => t.NameTeam ?? "Equipo", ct);
             var places = await PlaceNamesAsync(posts.Select(p => p.CountryCode).Concat(posts.Select(p => p.SubdivisionCode)), ct);
+            var saved = v.Id == Guid.Empty
+                ? new List<Guid>()
+                : await context.FeedSavedPosts.AsNoTracking().Where(x => x.UserId == v.Id && ids.Contains(x.FeedPostId))
+                    .Select(x => x.FeedPostId).ToListAsync(ct);
+            var mentions = await context.FeedMentions.AsNoTracking()
+                .Where(m => ids.Contains(m.FeedPostId) && m.FeedCommentId == null)
+                .Select(m => new { m.FeedPostId, m.UserId, m.Name }).ToListAsync(ct);
 
             return posts.Select(p =>
             {
@@ -450,6 +510,9 @@ namespace BocciaCoaching.Services.Feed
                     Hidden = p.HiddenAt != null,
                     HiddenReason = p.HiddenAt != null ? p.HiddenReason : null,
                     FollowingAuthor = v.Following.Contains(p.AuthorId),
+                    Saved = saved.Contains(p.FeedPostId),
+                    Mentions = mentions.Where(m => m.FeedPostId == p.FeedPostId)
+                        .Select(m => new FeedMentionDto { UserId = m.UserId, Name = m.Name }).ToList(),
                     CreatedAt = Utc(p.CreatedAt),
                     UpdatedAt = p.UpdatedAt is { } up ? Utc(up) : null,
                 };
@@ -471,10 +534,14 @@ namespace BocciaCoaching.Services.Feed
         // ── Feed ──
 
         public async Task<ResponseContract<FeedPageDto>> FeedAsync(
-            Guid me, string? filter, Guid? teamId, Guid? authorId, DateTime? before, int limit, CancellationToken ct = default)
+            Guid me, string? filter, Guid? teamId, Guid? authorId, DateTime? before, int limit, CancellationToken ct = default,
+            string? tag = null)
         {
             var v = await ViewerAsync(me, ct);
             var q = Visible(v);
+            var tagKey = FeedText.Key(tag);
+            if (tagKey.Length > 0)
+                q = q.Where(p => context.FeedPostTags.Any(ft => ft.FeedPostId == p.FeedPostId && ft.Tag == tagKey));
             switch ((filter ?? "all").Trim().ToLowerInvariant())
             {
                 case "following":
@@ -498,6 +565,9 @@ namespace BocciaCoaching.Services.Feed
                     break;
                 case "mine":
                     q = q.Where(p => p.AuthorId == me);
+                    break;
+                case "saved":
+                    q = q.Where(p => context.FeedSavedPosts.Any(x => x.UserId == me && x.FeedPostId == p.FeedPostId));
                     break;
             }
             if (authorId is { } a) q = q.Where(p => p.AuthorId == a);
@@ -639,9 +709,14 @@ namespace BocciaCoaching.Services.Feed
                     CreatedAt = now,
                 });
             }
+            var viewer = await ViewerAsync(me, ct);
+            var mentioned = await BuildMentionsAsync(viewer, text, dto.Mentions, post.FeedPostId, null, ct);
             context.FeedPosts.Add(post);
             context.FeedPostImages.AddRange(files);
+            context.FeedPostTags.AddRange(TagRows(post.FeedPostId, text, now));
+            context.FeedMentions.AddRange(mentioned);
             await context.SaveChangesAsync(ct);
+            await NotifyMentionsAsync(me, post, mentioned.Select(m => m.UserId), false, text, ct);
             return await GetAsync(me, post.FeedPostId, ct);
         }
 
@@ -650,6 +725,8 @@ namespace BocciaCoaching.Services.Feed
             var post = await context.FeedPosts.FirstOrDefaultAsync(p => p.FeedPostId == postId && p.DeletedAt == null, ct);
             if (post == null) return ResponseContract<FeedPostDto>.NotFound("La publicación no existe.");
             if (post.AuthorId != me) return ResponseContract<FeedPostDto>.Forbidden("Solo quien publicó puede editarla.");
+            var newMentions = new List<FeedMention>();
+            var textChanged = false;
             if (dto.Text != null)
             {
                 var text = dto.Text.Trim();
@@ -657,6 +734,7 @@ namespace BocciaCoaching.Services.Feed
                 var hasImages = await context.FeedPostImages.AnyAsync(i => i.FeedPostId == postId, ct);
                 if (text.Length == 0 && !hasImages) return ResponseContract<FeedPostDto>.Invalid("La publicación no puede quedar vacía.");
                 post.Text = text;
+                textChanged = true;
             }
             if (dto.Audience != null)
             {
@@ -671,7 +749,23 @@ namespace BocciaCoaching.Services.Feed
             // Cambió: vuelve a la cola de revisión de los moderadores.
             post.ReviewedAt = null;
             post.ReviewedById = null;
+            if (textChanged)
+            {
+                // Etiquetas: se rehacen. Menciones: se conservan las que siguen en el texto y se suman las nuevas.
+                var oldTags = await context.FeedPostTags.Where(t => t.FeedPostId == postId).ToListAsync(ct);
+                context.FeedPostTags.RemoveRange(oldTags);
+                context.FeedPostTags.AddRange(TagRows(postId, post.Text, post.UpdatedAt.Value));
+                var existing = await context.FeedMentions.Where(m => m.FeedPostId == postId && m.FeedCommentId == null).ToListAsync(ct);
+                var keep = existing.Where(m => FeedText.HasMention(post.Text, m.Name)).ToList();
+                context.FeedMentions.RemoveRange(existing.Except(keep));
+                var kept = keep.Select(m => m.UserId).ToList();
+                var viewer = await ViewerAsync(me, ct);
+                newMentions = await BuildMentionsAsync(viewer, post.Text,
+                    dto.Mentions?.Where(id => !kept.Contains(id)).ToList(), postId, null, ct);
+                context.FeedMentions.AddRange(newMentions);
+            }
             await context.SaveChangesAsync(ct);
+            await NotifyMentionsAsync(me, post, newMentions.Select(m => m.UserId), false, post.Text, ct);
             return await GetAsync(me, postId, ct);
         }
 
@@ -762,8 +856,15 @@ namespace BocciaCoaching.Services.Feed
             var post = await VisiblePostAsync(v, postId, ct);
             if (post == null) return ResponseContract<List<FeedCommentDto>>.NotFound("La publicación no existe o no puedes verla.");
             var rows = await context.FeedComments.AsNoTracking()
-                .Where(c => c.FeedPostId == postId && c.DeletedAt == null)
+                .Where(c => c.FeedPostId == postId && c.DeletedAt == null && c.HiddenAt == null)
                 .OrderBy(c => c.CreatedAt).Take(500).ToListAsync(ct);
+            if (v.Hidden.Count > 0)
+            {
+                // Bloqueos: fuera los comentarios de esas personas y las respuestas que colgaban de ellos.
+                var gone = rows.Where(r => v.Hidden.Contains(r.AuthorId)).Select(r => r.FeedCommentId).ToHashSet();
+                rows = rows.Where(r => !gone.Contains(r.FeedCommentId) &&
+                                       (r.ParentCommentId == null || !gone.Contains(r.ParentCommentId.Value))).ToList();
+            }
             var authors = await AuthorsAsync(rows.Select(r => r.AuthorId)
                 .Concat(rows.Where(r => r.ReplyToUserId != null).Select(r => r.ReplyToUserId!.Value)), ct);
             var ids = rows.Select(r => r.FeedCommentId).ToList();
@@ -772,6 +873,9 @@ namespace BocciaCoaching.Services.Feed
                 .Select(g => new { g.Key.FeedCommentId, g.Key.Kind, N = g.Count() }).ToListAsync(ct);
             var mine = await context.FeedCommentReactions.AsNoTracking().Where(r => ids.Contains(r.FeedCommentId) && r.UserId == me)
                 .Select(r => new { r.FeedCommentId, r.Kind }).ToListAsync(ct);
+            var mentions = await context.FeedMentions.AsNoTracking()
+                .Where(m => m.FeedPostId == postId && m.FeedCommentId != null)
+                .Select(m => new { m.FeedCommentId, m.UserId, m.Name }).ToListAsync(ct);
             return ResponseContract<List<FeedCommentDto>>.Ok(rows.Select(c =>
             {
                 var reactions = counts.Where(x => x.FeedCommentId == c.FeedCommentId)
@@ -790,11 +894,14 @@ namespace BocciaCoaching.Services.Feed
                     ParentCommentId = c.ParentCommentId,
                     ReplyToUserId = c.ReplyToUserId,
                     ReplyToName = c.ReplyToUserId is { } ru ? authors[ru].Name : null,
+                    Mentions = mentions.Where(m => m.FeedCommentId == c.FeedCommentId)
+                        .Select(m => new FeedMentionDto { UserId = m.UserId, Name = m.Name }).ToList(),
                 };
             }).ToList());
         }
 
-        public async Task<ResponseContract<FeedCommentDto>> CommentAsync(Guid me, Guid postId, string text, Guid? parentCommentId, CancellationToken ct = default)
+        public async Task<ResponseContract<FeedCommentDto>> CommentAsync(
+            Guid me, Guid postId, string text, Guid? parentCommentId, CancellationToken ct = default, List<Guid>? mentions = null)
         {
             var t = (text ?? "").Trim();
             if (t.Length == 0) return ResponseContract<FeedCommentDto>.Invalid("Escribe el comentario.");
@@ -808,8 +915,9 @@ namespace BocciaCoaching.Services.Feed
             if (parentCommentId is { } pid)
             {
                 parent = await context.FeedComments.AsNoTracking()
-                    .FirstOrDefaultAsync(x => x.FeedCommentId == pid && x.FeedPostId == postId && x.DeletedAt == null, ct);
-                if (parent == null) return ResponseContract<FeedCommentDto>.NotFound("El comentario al que respondes ya no existe.");
+                    .FirstOrDefaultAsync(x => x.FeedCommentId == pid && x.FeedPostId == postId && x.DeletedAt == null && x.HiddenAt == null, ct);
+                if (parent == null || v.Hidden.Contains(parent.AuthorId))
+                    return ResponseContract<FeedCommentDto>.NotFound("El comentario al que respondes ya no existe.");
             }
             var c = new FeedComment
             {
@@ -821,7 +929,9 @@ namespace BocciaCoaching.Services.Feed
                 Text = t,
                 CreatedAt = DateTime.UtcNow,
             };
+            var mentioned = await BuildMentionsAsync(v, t, mentions, postId, c.FeedCommentId, ct);
             context.FeedComments.Add(c);
+            context.FeedMentions.AddRange(mentioned);
             await context.SaveChangesAsync(ct);
             await RecountCommentsAsync(postId, ct);
 
@@ -850,18 +960,22 @@ namespace BocciaCoaching.Services.Feed
                 }
                 catch { }
             }
+            // Mencionados: quien ya recibió aviso por la respuesta o por ser el autor no recibe otro.
+            await NotifyMentionsAsync(me, post,
+                mentioned.Select(m => m.UserId).Where(id => id != post.AuthorId && id != parent?.AuthorId), true, t, ct);
             return ResponseContract<FeedCommentDto>.Ok(new FeedCommentDto
             {
                 CommentId = c.FeedCommentId, Author = author, Text = t, CreatedAt = Utc(c.CreatedAt), Mine = true, CanDelete = true,
                 ParentCommentId = c.ParentCommentId,
                 ReplyToUserId = c.ReplyToUserId,
                 ReplyToName = parent == null ? null : people[parent.AuthorId].Name,
+                Mentions = mentioned.Select(m => new FeedMentionDto { UserId = m.UserId, Name = m.Name }).ToList(),
             });
         }
 
         private async Task RecountCommentsAsync(Guid postId, CancellationToken ct)
         {
-            var n = await context.FeedComments.CountAsync(x => x.FeedPostId == postId && x.DeletedAt == null, ct);
+            var n = await context.FeedComments.CountAsync(x => x.FeedPostId == postId && x.DeletedAt == null && x.HiddenAt == null, ct);
             await context.FeedPosts.Where(p => p.FeedPostId == postId).ExecuteUpdateAsync(s => s.SetProperty(p => p.CommentCount, n), ct);
         }
 
@@ -888,7 +1002,7 @@ namespace BocciaCoaching.Services.Feed
         public async Task<ResponseContract<ReactResultDto>> ReactCommentAsync(Guid me, Guid commentId, string? kind, CancellationToken ct = default)
         {
             var comment = await context.FeedComments.AsNoTracking()
-                .FirstOrDefaultAsync(c => c.FeedCommentId == commentId && c.DeletedAt == null, ct);
+                .FirstOrDefaultAsync(c => c.FeedCommentId == commentId && c.DeletedAt == null && c.HiddenAt == null, ct);
             if (comment == null) return ResponseContract<ReactResultDto>.NotFound("El comentario no existe.");
             var v = await ViewerAsync(me, ct);
             var post = await VisiblePostAsync(v, comment.FeedPostId, ct);
@@ -953,7 +1067,7 @@ namespace BocciaCoaching.Services.Feed
             var post = await VisiblePostAsync(v, postId, ct);
             if (post == null) return ResponseContract<bool>.NotFound("La publicación no existe o no puedes verla.");
             if (post.AuthorId == me) return ResponseContract<bool>.Invalid("No puedes reportar tu propia publicación.");
-            var reason = FeedReportReasons.All.Contains((dto.Reason ?? "").Trim().ToLowerInvariant()) ? dto.Reason!.Trim().ToLowerInvariant() : "other";
+            var reason = FeedReportReasons.Normalize(dto.Reason);
             var details = string.IsNullOrWhiteSpace(dto.Details) ? null : dto.Details.Trim();
             if (details?.Length > 500) details = details[..500];
 
@@ -984,8 +1098,10 @@ namespace BocciaCoaching.Services.Feed
             var u = await context.Users.AsNoTracking().Where(x => x.UserId == userId)
                 .Select(x => new { x.City, x.Country, x.SubdivisionCode, x.CountryCode }).FirstOrDefaultAsync(ct);
             if (u == null) return ResponseContract<FeedProfileDto>.NotFound("El usuario no existe.");
-            var author = (await AuthorsAsync(new[] { userId }, ct))[userId];
             var v = await ViewerAsync(me, ct);
+            // Quien te bloqueó no aparece; a quien bloqueaste lo ves para poder desbloquearlo.
+            if (v.BlockedBy.Contains(userId)) return ResponseContract<FeedProfileDto>.NotFound("Este perfil no está disponible.");
+            var author = (await AuthorsAsync(new[] { userId }, ct))[userId];
             var places = await PlaceNamesAsync(new[] { u.SubdivisionCode, u.CountryCode }, ct);
             var region = u.SubdivisionCode != null && places.TryGetValue(u.SubdivisionCode, out var rn) ? rn : null;
             var country = u.CountryCode != null && places.TryGetValue(u.CountryCode, out var cn) ? cn : u.Country;
@@ -999,6 +1115,8 @@ namespace BocciaCoaching.Services.Feed
                 Posts = await Visible(v).CountAsync(p => p.AuthorId == userId, ct),
                 IsFollowing = v.Following.Contains(userId),
                 IsMe = userId == me,
+                Blocked = v.Blocked.Contains(userId),
+                CanBlock = userId != me && !await IsStaffAsync(userId, ct),
             });
         }
 
@@ -1006,6 +1124,9 @@ namespace BocciaCoaching.Services.Feed
         {
             if (userId == me) return ResponseContract<FeedProfileDto>.Invalid("No puedes seguirte a ti mismo.");
             if (!await context.Users.AnyAsync(u => u.UserId == userId, ct)) return ResponseContract<FeedProfileDto>.NotFound("El usuario no existe.");
+            if (follow && await context.UserBlocks.AnyAsync(b =>
+                    (b.BlockerId == me && b.BlockedId == userId) || (b.BlockerId == userId && b.BlockedId == me), ct))
+                return ResponseContract<FeedProfileDto>.Invalid("No puedes seguir a esta persona.");
             var existing = await context.UserFollows.FirstOrDefaultAsync(f => f.FollowerId == me && f.FollowedId == userId, ct);
             if (follow && existing == null)
             {
@@ -1050,22 +1171,15 @@ namespace BocciaCoaching.Services.Feed
         public async Task<ResponseContract<List<FeedPersonDto>>> PeopleAsync(Guid me, string? q, CancellationToken ct = default)
         {
             var text = (q ?? "").Trim();
+            var v = await ViewerAsync(me, ct);
+            var hidden = v.Hidden;
             List<Guid> ids;
             if (text.Length >= 2)
             {
-                var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(3).ToList();
-                var query = context.Users.AsNoTracking().Where(u => u.UserId != me);
-                foreach (var p in parts)
-                {
-                    var term = p;
-                    query = query.Where(u => (u.FirstName ?? "").Contains(term) || (u.LastName ?? "").Contains(term));
-                }
-                ids = await query.OrderByDescending(u => u.VerifiedAt != null).ThenBy(u => u.FirstName)
-                    .Select(u => u.UserId).Take(30).ToListAsync(ct);
+                ids = await SearchPeopleAsync(me, text, hidden, 30, ct);
             }
             else
             {
-                var v = await ViewerAsync(me, ct);
                 var following = v.Following;
                 var teams = v.Teams;
                 var mates = await context.TeamsUsers.AsNoTracking().Where(tu => teams.Contains(tu.TeamId) && tu.Status && tu.UserId != me)
@@ -1079,7 +1193,7 @@ namespace BocciaCoaching.Services.Feed
                 var verified = await context.Users.AsNoTracking().Where(u => u.UserId != me && u.VerifiedAt != null)
                     .OrderByDescending(u => u.VerifiedAt).Select(u => u.UserId).Take(20).ToListAsync(ct);
                 ids = coaches.Concat(mates).Concat(near).Concat(verified)
-                    .Where(id => !following.Contains(id)).Distinct().Take(12).ToList();
+                    .Where(id => !following.Contains(id) && !hidden.Contains(id)).Distinct().Take(12).ToList();
             }
             return ResponseContract<List<FeedPersonDto>>.Ok(await PeopleOfAsync(me, ids, ct));
         }
@@ -1089,6 +1203,8 @@ namespace BocciaCoaching.Services.Feed
             var ids = followers
                 ? await context.UserFollows.AsNoTracking().Where(f => f.FollowedId == userId).OrderByDescending(f => f.CreatedAt).Select(f => f.FollowerId).Take(300).ToListAsync(ct)
                 : await context.UserFollows.AsNoTracking().Where(f => f.FollowerId == userId).OrderByDescending(f => f.CreatedAt).Select(f => f.FollowedId).Take(300).ToListAsync(ct);
+            var hidden = await HiddenIdsAsync(me, ct);
+            if (hidden.Count > 0) ids = ids.Where(id => !hidden.Contains(id)).ToList();
             return ResponseContract<List<FeedPersonDto>>.Ok(await PeopleOfAsync(me, ids, ct));
         }
 
@@ -1107,7 +1223,7 @@ namespace BocciaCoaching.Services.Feed
             var rows = await reports.OrderByDescending(r => r.CreatedAt).Take(500).ToListAsync(ct);
             var postIds = rows.Select(r => r.FeedPostId).Distinct().ToList();
             var posts = await context.FeedPosts.AsNoTracking().Where(p => postIds.Contains(p.FeedPostId) && p.DeletedAt == null).ToListAsync(ct);
-            var admin = new Viewer(Guid.Empty, null, null, new(), new());
+            var admin = Viewer.Staff(Guid.Empty);
             var mapped = (await MapAsync(admin, posts, ct)).ToDictionary(p => p.PostId);
             var reporters = await AuthorsAsync(rows.Select(r => r.ReporterId), ct);
             var openCounts = await context.FeedReports.AsNoTracking().Where(r => postIds.Contains(r.FeedPostId) && r.Status == "open")
@@ -1209,7 +1325,7 @@ namespace BocciaCoaching.Services.Feed
                 }
             }
             catch { }
-            var admin = new Viewer(adminId, null, null, new(), new());
+            var admin = Viewer.Staff(adminId);
             return ResponseContract<FeedPostDto>.Ok((await MapAsync(admin, new() { post }, ct))[0], action switch
             {
                 "approve" => "Publicación aprobada",
@@ -1251,7 +1367,7 @@ namespace BocciaCoaching.Services.Feed
             var rows = await ordered.Skip(page.Skip).Take(page.PageSize).ToListAsync(ct);
             var ids = rows.Select(p => p.FeedPostId).ToList();
 
-            var admin = new Viewer(Guid.Empty, null, null, new(), new());
+            var admin = Viewer.Staff(Guid.Empty);
             var mapped = (await MapAsync(admin, rows, ct)).ToDictionary(p => p.PostId);
             var reports = await context.FeedReports.AsNoTracking()
                 .Where(r => ids.Contains(r.FeedPostId) && (st == "all" || st == "hidden" || st == "reviewed" || r.Status == "open"))
@@ -1297,6 +1413,7 @@ namespace BocciaCoaching.Services.Feed
                 Hidden = await posts.CountAsync(p => p.HiddenAt != null, ct),
                 ReviewedToday = await context.FeedModerationLogs.CountAsync(l => l.CreatedAt >= since, ct),
                 HiddenToday = await context.FeedModerationLogs.CountAsync(l => l.CreatedAt >= since && l.Action == "hide", ct),
+                ReportedComments = await context.FeedComments.CountAsync(c => c.DeletedAt == null && c.HiddenAt == null && c.ReportCount > 0, ct),
             });
         }
 
@@ -1309,7 +1426,11 @@ namespace BocciaCoaching.Services.Feed
             var postIds = rows.Select(r => r.FeedPostId).Distinct().ToList();
             var posts = await context.FeedPosts.AsNoTracking().Where(p => postIds.Contains(p.FeedPostId))
                 .Select(p => new { p.FeedPostId, p.AuthorId, p.Text }).ToDictionaryAsync(p => p.FeedPostId, ct);
-            var names = await AuthorsAsync(rows.Select(r => r.ModeratorId).Concat(posts.Values.Select(p => p.AuthorId)), ct);
+            var commentIds = rows.Where(r => r.FeedCommentId != null).Select(r => r.FeedCommentId!.Value).Distinct().ToList();
+            var comments = await context.FeedComments.AsNoTracking().Where(c => commentIds.Contains(c.FeedCommentId))
+                .Select(c => new { c.FeedCommentId, c.AuthorId, c.Text }).ToDictionaryAsync(c => c.FeedCommentId, ct);
+            var names = await AuthorsAsync(rows.Select(r => r.ModeratorId).Concat(posts.Values.Select(p => p.AuthorId))
+                .Concat(comments.Values.Select(c => c.AuthorId)), ct);
             return ResponseContract<PagedResult<AdminFeedLogDto>>.Ok(new PagedResult<AdminFeedLogDto>
             {
                 Page = page.Page,
@@ -1319,6 +1440,24 @@ namespace BocciaCoaching.Services.Feed
                 {
                     posts.TryGetValue(r.FeedPostId, out var p);
                     var text = p?.Text ?? "";
+                    if (r.FeedCommentId is { } cid)
+                    {
+                        comments.TryGetValue(cid, out var cm);
+                        var ctext = cm?.Text ?? "";
+                        return new AdminFeedLogDto
+                        {
+                            CreatedAt = Utc(r.CreatedAt),
+                            ModeratorName = names[r.ModeratorId].Name,
+                            Action = r.Action,
+                            Reason = r.Reason,
+                            ReasonLabel = r.Reason == null ? null : FeedModerationReasons.Label(r.Reason),
+                            Note = r.Note,
+                            PostId = r.FeedPostId,
+                            PostAuthorName = cm == null ? "Comentario eliminado" : names[cm.AuthorId].Name,
+                            PostExcerpt = ctext.Length > 140 ? ctext[..140] + "…" : ctext,
+                            IsComment = true,
+                        };
+                    }
                     return new AdminFeedLogDto
                     {
                         CreatedAt = Utc(r.CreatedAt),

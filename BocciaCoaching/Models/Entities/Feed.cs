@@ -116,6 +116,15 @@ namespace BocciaCoaching.Models.Entities
 
         public DateTime CreatedAt { get; set; }
         public DateTime? DeletedAt { get; set; }
+
+        /// <summary>ES: Oculto por un moderador (UTC). Nadie lo ve; se puede restaurar.</summary>
+        public DateTime? HiddenAt { get; set; }
+
+        [MaxLength(300)]
+        public string? HiddenReason { get; set; }
+
+        /// <summary>ES: Reportes abiertos del comentario.</summary>
+        public int ReportCount { get; set; }
     }
 
     /// <summary>ES: Reacción de un usuario a un comentario (una por usuario, se puede cambiar).</summary>
@@ -177,6 +186,107 @@ namespace BocciaCoaching.Models.Entities
         public DateTime CreatedAt { get; set; }
     }
 
+    /// <summary>ES: Etiqueta (#) de una publicación. Tag es la clave normalizada; Display, como se escribió.</summary>
+    [Table("FeedPostTag")]
+    public class FeedPostTag
+    {
+        [Key]
+        public Guid FeedPostTagId { get; set; }
+
+        public Guid FeedPostId { get; set; }
+
+        [MaxLength(60)]
+        public string Tag { get; set; } = string.Empty;
+
+        [MaxLength(60)]
+        public string Display { get; set; } = string.Empty;
+
+        public DateTime CreatedAt { get; set; }
+    }
+
+    /// <summary>
+    /// ES: Mención (@) en una publicación o en un comentario. Name es el nombre tal como quedó escrito en
+    /// el texto ("@Laura Gómez"), para poder enlazarlo aunque la persona cambie de nombre.
+    /// </summary>
+    [Table("FeedMention")]
+    public class FeedMention
+    {
+        [Key]
+        public Guid FeedMentionId { get; set; }
+
+        public Guid FeedPostId { get; set; }
+
+        /// <summary>ES: Null si la mención está en el texto de la publicación.</summary>
+        public Guid? FeedCommentId { get; set; }
+
+        public Guid UserId { get; set; }
+
+        [MaxLength(120)]
+        public string Name { get; set; } = string.Empty;
+
+        public DateTime CreatedAt { get; set; }
+    }
+
+    /// <summary>ES: Publicación guardada por un usuario (solo la ve quien la guardó).</summary>
+    [Table("FeedSavedPost")]
+    public class FeedSavedPost
+    {
+        [Key]
+        public Guid FeedSavedPostId { get; set; }
+
+        public Guid UserId { get; set; }
+
+        public Guid FeedPostId { get; set; }
+
+        public DateTime CreatedAt { get; set; }
+    }
+
+    /// <summary>
+    /// ES: Bloqueo en la comunidad: quien bloquea y el bloqueado dejan de verse (publicaciones, comentarios,
+    /// búsquedas y menciones) y no pueden seguirse.
+    /// </summary>
+    [Table("UserBlock")]
+    public class UserBlock
+    {
+        [Key]
+        public Guid UserBlockId { get; set; }
+
+        public Guid BlockerId { get; set; }
+
+        public Guid BlockedId { get; set; }
+
+        public DateTime CreatedAt { get; set; }
+    }
+
+    /// <summary>ES: Reporte de un comentario; un moderador lo oculta o descarta el reporte.</summary>
+    [Table("FeedCommentReport")]
+    public class FeedCommentReport
+    {
+        [Key]
+        public Guid FeedCommentReportId { get; set; }
+
+        public Guid FeedCommentId { get; set; }
+
+        public Guid FeedPostId { get; set; }
+
+        public Guid ReporterId { get; set; }
+
+        /// <summary>ES: spam | offensive | offtopic | false | privacy | other.</summary>
+        [MaxLength(20)]
+        public string Reason { get; set; } = "other";
+
+        [MaxLength(500)]
+        public string? Details { get; set; }
+
+        /// <summary>ES: open | dismissed | actioned.</summary>
+        [MaxLength(12)]
+        public string Status { get; set; } = "open";
+
+        public Guid? ResolvedById { get; set; }
+        public DateTime? ResolvedAt { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
+
     public static class FeedAudiences
     {
         public const string Global = "global";
@@ -224,6 +334,9 @@ namespace BocciaCoaching.Models.Entities
 
         public Guid FeedPostId { get; set; }
 
+        /// <summary>ES: Comentario moderado (null si la acción fue sobre la publicación).</summary>
+        public Guid? FeedCommentId { get; set; }
+
         public Guid ModeratorId { get; set; }
 
         /// <summary>ES: approve | hide | restore | dismiss | delete.</summary>
@@ -270,12 +383,19 @@ namespace BocciaCoaching.Models.Entities
 
     public static class FeedReportReasons
     {
-        public static readonly string[] All = { "spam", "offensive", "false", "privacy", "other" };
+        public static readonly string[] All = { "spam", "offensive", "offtopic", "false", "privacy", "other" };
+
+        public static string Normalize(string? v)
+        {
+            var k = (v ?? "").Trim().ToLowerInvariant();
+            return All.Contains(k) ? k : "other";
+        }
 
         public static string Label(string? v) => v switch
         {
             "spam" => "Spam o publicidad",
             "offensive" => "Ofensivo o acoso",
+            "offtopic" => "No tiene que ver con el boccia",
             "false" => "Información falsa",
             "privacy" => "Expone datos o imágenes de alguien sin permiso",
             _ => "Otro motivo",
