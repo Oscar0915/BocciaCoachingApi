@@ -241,7 +241,10 @@ namespace BocciaCoaching.Repositories
                 SportAssistant = user.SportAssistant,
                 Club = user.Club,
                 Status = user.Status,
-                RolId = roles[0].RolId,
+                // Rol de la app: Entrenador o Atleta antes que los del back office (Soporte, Moderador),
+                // para que un entrenador que también modera siga entrando como entrenador.
+                RolId = roles.OrderBy(r => r.RolId == RoleIds.Coach ? 0 : r.RolId == RoleIds.Athlete ? 1 : r.RolId == RoleIds.Admin ? 2 : 3)
+                    .First().RolId,
                 CreatedAt = user.CreatedAt,
                 UpdatedAt = user.UpdatedAt
             };
