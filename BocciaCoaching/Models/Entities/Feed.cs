@@ -1,0 +1,198 @@
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace BocciaCoaching.Models.Entities
+{
+    /// <summary>
+    /// ES: Publicación del feed de la comunidad: texto y hasta 4 imágenes. El alcance decide quién la ve
+    /// (global, nacional, regional, un equipo o solo seguidores). El país y la región se copian del autor
+    /// al publicar, para que cambiar el perfil no mueva publicaciones viejas.
+    /// </summary>
+    [Table("FeedPost")]
+    public class FeedPost
+    {
+        [Key]
+        public Guid FeedPostId { get; set; }
+
+        public Guid AuthorId { get; set; }
+
+        [MaxLength(4000)]
+        public string Text { get; set; } = string.Empty;
+
+        /// <summary>ES: global | national | regional | team | followers.</summary>
+        [MaxLength(12)]
+        public string Audience { get; set; } = FeedAudiences.Followers;
+
+        [MaxLength(8)]
+        public string? CountryCode { get; set; }
+
+        [MaxLength(12)]
+        public string? SubdivisionCode { get; set; }
+
+        /// <summary>ES: Equipo cuando el alcance es "team".</summary>
+        public Guid? TeamId { get; set; }
+
+        public int ReactionCount { get; set; }
+        public int CommentCount { get; set; }
+        public int ReportCount { get; set; }
+
+        /// <summary>ES: Oculta por moderación (solo la ven su autor y el back office).</summary>
+        public DateTime? HiddenAt { get; set; }
+
+        [MaxLength(300)]
+        public string? HiddenReason { get; set; }
+
+        public DateTime CreatedAt { get; set; }
+        public DateTime? UpdatedAt { get; set; }
+        public DateTime? DeletedAt { get; set; }
+    }
+
+    /// <summary>ES: Imagen de una publicación (se guarda en la base de datos para no perderla al redesplegar).</summary>
+    [Table("FeedPostImage")]
+    public class FeedPostImage
+    {
+        [Key]
+        public Guid FeedPostImageId { get; set; }
+
+        public Guid FeedPostId { get; set; }
+
+        public int Position { get; set; }
+
+        [MaxLength(40)]
+        public string ContentType { get; set; } = "image/jpeg";
+
+        public int SizeBytes { get; set; }
+
+        public byte[] Data { get; set; } = Array.Empty<byte>();
+
+        public DateTime CreatedAt { get; set; }
+    }
+
+    /// <summary>ES: Reacción de un usuario a una publicación (una por usuario, se puede cambiar).</summary>
+    [Table("FeedReaction")]
+    public class FeedReaction
+    {
+        [Key]
+        public Guid FeedReactionId { get; set; }
+
+        public Guid FeedPostId { get; set; }
+
+        public Guid UserId { get; set; }
+
+        /// <summary>ES: like | clap | strength | precision | fire.</summary>
+        [MaxLength(12)]
+        public string Kind { get; set; } = FeedReactionKinds.Like;
+
+        public DateTime CreatedAt { get; set; }
+    }
+
+    [Table("FeedComment")]
+    public class FeedComment
+    {
+        [Key]
+        public Guid FeedCommentId { get; set; }
+
+        public Guid FeedPostId { get; set; }
+
+        public Guid AuthorId { get; set; }
+
+        [MaxLength(2000)]
+        public string Text { get; set; } = string.Empty;
+
+        public DateTime CreatedAt { get; set; }
+        public DateTime? DeletedAt { get; set; }
+    }
+
+    /// <summary>ES: Reporte de una publicación; el back office la oculta o descarta el reporte.</summary>
+    [Table("FeedReport")]
+    public class FeedReport
+    {
+        [Key]
+        public Guid FeedReportId { get; set; }
+
+        public Guid FeedPostId { get; set; }
+
+        public Guid ReporterId { get; set; }
+
+        /// <summary>ES: spam | offensive | false | privacy | other.</summary>
+        [MaxLength(20)]
+        public string Reason { get; set; } = "other";
+
+        [MaxLength(500)]
+        public string? Details { get; set; }
+
+        /// <summary>ES: open | dismissed | actioned.</summary>
+        [MaxLength(12)]
+        public string Status { get; set; } = "open";
+
+        public Guid? ResolvedById { get; set; }
+        public DateTime? ResolvedAt { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
+
+    /// <summary>ES: Un usuario sigue a otro (libre, sin aprobación).</summary>
+    [Table("UserFollow")]
+    public class UserFollow
+    {
+        [Key]
+        public Guid UserFollowId { get; set; }
+
+        public Guid FollowerId { get; set; }
+
+        public Guid FollowedId { get; set; }
+
+        public DateTime CreatedAt { get; set; }
+    }
+
+    public static class FeedAudiences
+    {
+        public const string Global = "global";
+        public const string National = "national";
+        public const string Regional = "regional";
+        public const string Team = "team";
+        public const string Followers = "followers";
+
+        public static readonly string[] All = { Global, National, Regional, Team, Followers };
+
+        public static string? Normalize(string? v) => (v ?? "").Trim().ToLowerInvariant() switch
+        {
+            "global" => Global,
+            "national" or "nacional" => National,
+            "regional" or "region" => Regional,
+            "team" or "equipo" => Team,
+            "followers" or "seguidores" => Followers,
+            _ => null,
+        };
+    }
+
+    public static class FeedReactionKinds
+    {
+        public const string Like = "like";
+        public const string Clap = "clap";
+        public const string Strength = "strength";
+        public const string Precision = "precision";
+        public const string Fire = "fire";
+
+        public static readonly string[] All = { Like, Clap, Strength, Precision, Fire };
+
+        public static string? Normalize(string? v)
+        {
+            var k = (v ?? "").Trim().ToLowerInvariant();
+            return All.Contains(k) ? k : null;
+        }
+    }
+
+    public static class FeedReportReasons
+    {
+        public static readonly string[] All = { "spam", "offensive", "false", "privacy", "other" };
+
+        public static string Label(string? v) => v switch
+        {
+            "spam" => "Spam o publicidad",
+            "offensive" => "Ofensivo o acoso",
+            "false" => "Información falsa",
+            "privacy" => "Expone datos o imágenes de alguien sin permiso",
+            _ => "Otro motivo",
+        };
+    }
+}

@@ -116,6 +116,12 @@ namespace BocciaCoaching.Data
         public DbSet<ProfileVerificationFile> ProfileVerificationFiles { get; set; }
         public DbSet<MacrocycleChangeRequest> MacrocycleChangeRequests { get; set; }
         public DbSet<MacrocycleComment> MacrocycleComments { get; set; }
+        public DbSet<FeedPost> FeedPosts { get; set; }
+        public DbSet<FeedPostImage> FeedPostImages { get; set; }
+        public DbSet<FeedReaction> FeedReactions { get; set; }
+        public DbSet<FeedComment> FeedComments { get; set; }
+        public DbSet<FeedReport> FeedReports { get; set; }
+        public DbSet<UserFollow> UserFollows { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
