@@ -87,6 +87,10 @@ namespace BocciaCoaching.Models.Entities
         /// EN: 
         /// </summary>
         public string? Region { get; set; }
+
+        /// <summary>ES: Nivel: club | liga | regional | federacion (ver TeamLevels).</summary>
+        [System.ComponentModel.DataAnnotations.MaxLength(12)]
+        public string? Level { get; set; }
         /// <summary>ES: País ISO 3166-1 alfa-2 (p. ej. CO).</summary>
         [MaxLength(2)]
         public string? CountryCode { get; set; }

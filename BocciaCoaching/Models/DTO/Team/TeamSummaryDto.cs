@@ -15,6 +15,8 @@ namespace BocciaCoaching.Models.DTO.Team
         public bool? Bc2 { get; set; }
         public bool? Bc3 { get; set; }
         public bool? Bc4 { get; set; }
+        /// <summary>ES: Nivel del equipo: club | liga | regional | federacion.</summary>
+        public string? Level { get; set; }
         public bool? Pairs { get; set; }
         public bool? Teams { get; set; }
         public string? Country { get; set; }

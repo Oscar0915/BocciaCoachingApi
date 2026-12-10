@@ -25,6 +25,7 @@ namespace BocciaCoaching.Repositories.Teams
             Bc2 = t.Bc2,
             Bc3 = t.Bc3,
             Bc4 = t.Bc4,
+            Level = t.Level ?? "club",
             Pairs = t.Pairs,
             Teams = t.Teams,
             Country = t.Country,
@@ -50,6 +51,7 @@ namespace BocciaCoaching.Repositories.Teams
                 Bc2 = requestTeamDto.Bc2,
                 Bc3 = requestTeamDto.Bc3,
                 Bc4 = requestTeamDto.Bc4,
+                Level = BocciaCoaching.Models.Entities.TeamLevels.Normalize(requestTeamDto.Level),
                 Pairs = requestTeamDto.Pairs,
                 Teams = requestTeamDto.Teams,
                 Country = requestTeamDto.Country,
@@ -181,6 +183,7 @@ namespace BocciaCoaching.Repositories.Teams
             team.Bc2 = dto.Bc2;
             team.Bc3 = dto.Bc3;
             team.Bc4 = dto.Bc4;
+            if (dto.Level != null) team.Level = BocciaCoaching.Models.Entities.TeamLevels.Normalize(dto.Level);
             team.Country = dto.Country;
             team.Region = dto.Region;
             team.CountryCode = dto.CountryCode;

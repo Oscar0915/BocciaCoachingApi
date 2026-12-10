@@ -36,6 +36,13 @@ namespace BocciaCoaching.Models.Entities
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
 
+        /// <summary>ES: Archivado (UTC). Un atleta solo tiene un macro activo: los anteriores quedan como historial.</summary>
+        public DateTime? ArchivedAt { get; set; }
+
+        /// <summary>ES: Entrenador al que quien edita le ofreció la edición (esperando que acepte).</summary>
+        public Guid? PendingEditorId { get; set; }
+        public DateTime? PendingEditorAt { get; set; }
+
         // Navigation properties
         public ICollection<MacrocycleEvent> Events { get; set; } = new List<MacrocycleEvent>();
         public ICollection<MacrocyclePeriod> Periods { get; set; } = new List<MacrocyclePeriod>();

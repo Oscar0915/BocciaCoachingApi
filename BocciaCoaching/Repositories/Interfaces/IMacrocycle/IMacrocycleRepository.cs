@@ -7,6 +7,9 @@ namespace BocciaCoaching.Repositories.Interfaces.IMacrocycle
 {
     public interface IMacrocycleRepository
     {
+        /// <summary>ES: Macro activo del atleta (no archivado) y quién lo edita.</summary>
+        Task<(Guid MacrocycleId, string Name, Guid CoachId, string CoachName)?> GetActiveForAthleteAsync(Guid athleteId);
+
         Task<MacrocycleEntity> CreateAsync(MacrocycleEntity macrocycle);
         Task<List<MacrocycleSummaryDto>> GetByAthleteAsync(Guid athleteId);
         Task<List<MacrocycleSummaryDto>> GetByTeamAsync(Guid teamId);
