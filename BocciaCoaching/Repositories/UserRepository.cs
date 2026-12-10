@@ -460,6 +460,7 @@ namespace BocciaCoaching.Repositories
                 {
                     return ResponseContract<bool>.Fail("Usuario no encontrado");
                 }
+                var verifiedName = (First: user.FirstName, Last: user.LastName, Dni: user.Dni, Category: user.Category);
 
                 // Validar que el DNI sea único si se está actualizando
                 if (!string.IsNullOrWhiteSpace(updateUserInfoDto.Dni) && updateUserInfoDto.Dni != user.Dni)
@@ -631,6 +632,16 @@ namespace BocciaCoaching.Repositories
                 
                 if (updateUserInfoDto.Status.HasValue)
                     user.Status = updateUserInfoDto.Status;
+
+                // Si cambió lo que se verificó (nombre, documento o categoría), pierde la insignia.
+                if (user.VerifiedAt != null &&
+                    (user.FirstName != verifiedName.First || user.LastName != verifiedName.Last ||
+                     user.Dni != verifiedName.Dni || user.Category != verifiedName.Category))
+                {
+                    user.VerifiedAt = null;
+                    user.VerifiedRole = null;
+                    user.VerifiedSummary = null;
+                }
 
                 // Actualizar fecha de modificación
                 user.UpdatedAt = DateTime.Now;

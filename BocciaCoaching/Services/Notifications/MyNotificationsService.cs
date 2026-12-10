@@ -69,6 +69,7 @@ namespace BocciaCoaching.Services.Notifications
                     SenderFirst = m.Sender.FirstName,
                     SenderLast = m.Sender.LastName,
                     SenderImage = m.Sender.Image,
+                    SenderVerified = m.Sender.VerifiedAt != null,
                     m.CreatedAt,
                     m.ReadAt,
                     m.Status,
@@ -98,6 +99,7 @@ namespace BocciaCoaching.Services.Notifications
                         SenderName = $"{r.SenderFirst} {r.SenderLast}".Trim() is { Length: > 0 } n ? n : null,
                         // Las fotos de perfil en base64 pueden ser enormes: solo se envían rutas o URLs.
                         SenderImage = r.SenderImage is { Length: < 600 } img ? img : null,
+                        SenderVerified = r.SenderVerified,
                         CreatedAt = r.CreatedAt is { } c ? DateTime.SpecifyKind(c, DateTimeKind.Utc) : null,
                         ReadAt = r.ReadAt is { } ra ? DateTime.SpecifyKind(ra, DateTimeKind.Utc) : null,
                         IsRead = r.ReadAt != null,

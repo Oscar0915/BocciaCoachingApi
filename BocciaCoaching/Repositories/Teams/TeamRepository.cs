@@ -138,6 +138,8 @@ namespace BocciaCoaching.Repositories.Teams
                     ShoeSize = tu.User.ShoeSize,
                     SizeNotes = tu.User.SizeNotes,
                     Club = tu.User.Club,
+                    VerifiedAt = tu.User.VerifiedAt,
+                    VerifiedSummary = tu.User.VerifiedSummary,
                     Status = tu.User.Status,
                     CreatedAt = tu.User.CreatedAt,
                     UpdatedAt = tu.User.UpdatedAt

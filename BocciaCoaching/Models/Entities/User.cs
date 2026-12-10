@@ -184,6 +184,17 @@ namespace BocciaCoaching.Models.Entities
         /// </summary>
         public DateTime? DeletedAt { get; set; }
 
+        /// <summary>ES: Perfil verificado (identidad y rol) por el back office (UTC). Null: sin verificar.</summary>
+        public DateTime? VerifiedAt { get; set; }
+
+        /// <summary>ES: Rol verificado: atleta | entrenador.</summary>
+        [System.ComponentModel.DataAnnotations.MaxLength(12)]
+        public string? VerifiedRole { get; set; }
+
+        /// <summary>ES: Qué se comprobó ("Atleta · BC3 · Liga de Antioquia · Tarjeta de clasificación funcional").</summary>
+        [System.ComponentModel.DataAnnotations.MaxLength(200)]
+        public string? VerifiedSummary { get; set; }
+
         public DateTime CreatedAt { get ; set ; }
         public DateTime? UpdatedAt { get ; set ; }
     }
