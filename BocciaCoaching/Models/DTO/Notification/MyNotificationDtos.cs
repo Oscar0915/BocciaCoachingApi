@@ -17,6 +17,8 @@ namespace BocciaCoaching.Models.DTO.Notification
         public Guid SenderId { get; set; }
         public string? SenderName { get; set; }
         public string? SenderImage { get; set; }
+        /// <summary>ES: El remitente tiene el perfil verificado (p. ej. un entrenador que invita).</summary>
+        public bool SenderVerified { get; set; }
 
         /// <summary>ES: Fecha de creación en UTC.</summary>
         public DateTime? CreatedAt { get; set; }

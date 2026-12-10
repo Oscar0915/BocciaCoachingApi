@@ -42,6 +42,9 @@ namespace BocciaCoaching.Models.DTO.Team
         /// <summary>ES: Observaciones de medidas o adaptaciones (silla, prótesis, corte especial).</summary>
         public string? SizeNotes { get; set; }
         public string? Club { get; set; }
+        /// <summary>ES: Perfil verificado (null: sin verificar) y qué se comprobó.</summary>
+        public DateTime? VerifiedAt { get; set; }
+        public string? VerifiedSummary { get; set; }
         public bool? Status { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }

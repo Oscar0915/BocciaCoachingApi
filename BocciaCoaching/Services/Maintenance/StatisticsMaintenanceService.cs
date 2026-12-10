@@ -80,6 +80,10 @@ namespace BocciaCoaching.Services.Maintenance
             // Columnas que usan consultas frecuentes (resumen, usuarios del back office): primero, para que
             // un fallo más abajo no las deje sin crear.
             await EnsureColumnAsync("User", "DeletedAt", "datetime(6) NULL", ct);
+            // Verificación de perfil: el resultado vive en el usuario (lo leen listas de equipo y notificaciones).
+            await EnsureColumnAsync("User", "VerifiedAt", "datetime(6) NULL", ct);
+            await EnsureColumnAsync("User", "VerifiedRole", "varchar(12) NULL", ct);
+            await EnsureColumnAsync("User", "VerifiedSummary", "varchar(200) NULL", ct);
             if (!await TableExistsAsync("AthletesToEvaluated", ct))
             {
                 await context.Database.ExecuteSqlRawAsync("""
@@ -524,6 +528,48 @@ namespace BocciaCoaching.Services.Maintenance
                 """, ct);
             // Tipo de piso de cada medición (baldosa, taraflex, madera): las existentes quedan en baldosa.
             await EnsureColumnAsync("BocciaBallCalibration", "Floor", "varchar(12) NOT NULL DEFAULT 'baldosa'", ct);
+            // Verificación de perfil: solicitudes y sus archivos (se borran al decidir).
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `ProfileVerification` (
+                    `ProfileVerificationId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `UserId`                char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Role`                  varchar(12) NOT NULL,
+                    `Status`                varchar(12) NOT NULL,
+                    `FullName`              varchar(120) NOT NULL,
+                    `BirthDate`             datetime(6) NULL,
+                    `DocumentType`          varchar(20) NOT NULL,
+                    `DocumentLast4`         varchar(8) NOT NULL,
+                    `Category`              varchar(10) NULL,
+                    `Club`                  varchar(120) NULL,
+                    `ProofKind`             varchar(30) NOT NULL,
+                    `EndorserCoachId`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `EndorsementStatus`     varchar(10) NULL,
+                    `EndorsedAt`            datetime(6) NULL,
+                    `ConsentAt`             datetime(6) NOT NULL,
+                    `SubmittedAt`           datetime(6) NOT NULL,
+                    `ReviewedAt`            datetime(6) NULL,
+                    `ReviewerId`            char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `ReviewNote`            varchar(500) NULL,
+                    `ChecksJson`            text NULL,
+                    PRIMARY KEY (`ProfileVerificationId`),
+                    INDEX `IX_ProfileVerification_User` (`UserId`, `SubmittedAt`),
+                    INDEX `IX_ProfileVerification_Status` (`Status`, `SubmittedAt`),
+                    INDEX `IX_ProfileVerification_Endorser` (`EndorserCoachId`, `EndorsementStatus`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `ProfileVerificationFile` (
+                    `ProfileVerificationFileId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `ProfileVerificationId`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Kind`                      varchar(12) NOT NULL,
+                    `ContentType`               varchar(60) NOT NULL,
+                    `SizeBytes`                 int NOT NULL,
+                    `Data`                      longtext NOT NULL,
+                    `CreatedAt`                 datetime(6) NOT NULL,
+                    PRIMARY KEY (`ProfileVerificationFileId`),
+                    INDEX `IX_ProfileVerificationFile_Verification` (`ProfileVerificationId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             // Ficha de cada bola (todas las categorías) y registro de cambios del juego de bolas.
             await EnsureColumnAsync("BocciaBall", "Brand", "varchar(60) NULL", ct);
             await EnsureColumnAsync("BocciaBall", "Model", "varchar(60) NULL", ct);

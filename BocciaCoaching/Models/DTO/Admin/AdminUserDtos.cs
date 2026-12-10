@@ -217,5 +217,8 @@ namespace BocciaCoaching.Models.DTO.Admin
         public int UnassignedTickets { get; set; }
         public Dictionary<string, int> TicketsByStatus { get; set; } = new();
         public Dictionary<string, int> OpenTicketsByPriority { get; set; } = new();
+
+        /// <summary>ES: Verificaciones de perfil esperando revisión.</summary>
+        public int PendingVerifications { get; set; }
     }
 }
