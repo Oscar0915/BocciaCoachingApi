@@ -88,6 +88,13 @@ namespace BocciaCoaching.Models.DTO.Session
         public double? Meters { get; set; }
         /// <summary>Aciertos de la tanda (los reporta el atleta).</summary>
         public int? Hits { get; set; }
+
+        /// <summary>ES: Tandas: las del mismo ejercicio comparten SetGroupId (null en sesiones anteriores).</summary>
+        public Guid? SetGroupId { get; set; }
+        public int? SetIndex { get; set; }
+        public int? SetCount { get; set; }
+        /// <summary>ES: Lanzamientos por tanda elegidos (0 = sin dividir).</summary>
+        public int? SetSize { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
     }

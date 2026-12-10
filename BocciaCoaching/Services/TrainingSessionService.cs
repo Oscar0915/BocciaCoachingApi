@@ -486,6 +486,10 @@ namespace BocciaCoaching.Services
                 RightHandPercent = section.RightHandPercent,
                 Meters = section.Meters,
                 Hits = section.Hits,
+                SetGroupId = section.SetGroupId,
+                SetIndex = section.SetIndex,
+                SetCount = section.SetCount,
+                SetSize = section.SetSize,
                 CreatedAt = section.CreatedAt,
                 UpdatedAt = section.UpdatedAt
             };

@@ -843,6 +843,9 @@ namespace BocciaCoaching.Services.Training
             RightHandPercent = x.RightHandPercent,
             Meters = x.Meters,
             Status = Norm(x.Status) is Done or Skipped ? Norm(x.Status) : Pending,
+            SetGroupId = x.SetGroupId,
+            SetIndex = x.SetIndex,
+            SetCount = x.SetCount,
         };
 
         private static int DayOffset(string? day) => (day ?? "").Trim().ToLowerInvariant() switch

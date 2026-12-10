@@ -47,6 +47,8 @@ namespace BocciaCoaching.Services.Training
                 return ResponseContract<TeamTrainingSettingsDto>.Invalid("La ubicación del escenario no es válida.");
             if (dto.VenueRadiusMeters < 20 || dto.VenueRadiusMeters > 5000)
                 return ResponseContract<TeamTrainingSettingsDto>.Invalid("El radio debe estar entre 20 y 5000 metros.");
+            if (dto.ThrowsPerSet is < 0 or > 100)
+                return ResponseContract<TeamTrainingSettingsDto>.Invalid("Los lanzamientos por tanda deben estar entre 1 y 100 (0 = sin dividir).");
             if (dto.RequirePhotos && (dto.MinPhotos < 1 || dto.MinPhotos > 4))
                 return ResponseContract<TeamTrainingSettingsDto>.Invalid("Las fotos obligatorias deben ser entre 1 y 4.");
 
@@ -64,6 +66,7 @@ namespace BocciaCoaching.Services.Training
             row.RequirePhotos = dto.RequirePhotos;
             row.MinPhotos = Math.Clamp(dto.MinPhotos, 1, 4);
             row.EnforcePace = dto.EnforcePace;
+            row.ThrowsPerSet = dto.ThrowsPerSet is > 0 ? dto.ThrowsPerSet : null;
             row.UpdatedById = userId;
             row.UpdatedAt = DateTime.UtcNow;
             await context.SaveChangesAsync(ct);
@@ -81,6 +84,7 @@ namespace BocciaCoaching.Services.Training
             RequirePhotos = s.RequirePhotos,
             MinPhotos = s.MinPhotos,
             EnforcePace = s.EnforcePace,
+            ThrowsPerSet = s.ThrowsPerSet,
             UpdatedAt = s.UpdatedAt == default ? null : s.UpdatedAt,
         };
 

@@ -166,6 +166,11 @@ public sealed class TrainingPlayerSectionDto
 
     /// <summary>ES: Tiempo mínimo (s) para la tanda según el tiempo por bola del atleta (0 = sin límite).</summary>
     public int MinSeconds { get; set; }
+
+    /// <summary>ES: Tanda dentro del ejercicio: "Tanda 3 de 5" (null en sesiones anteriores a las tandas).</summary>
+    public Guid? SetGroupId { get; set; }
+    public int? SetIndex { get; set; }
+    public int? SetCount { get; set; }
 }
 
 public sealed class TrainingSectionResultDto

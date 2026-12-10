@@ -63,6 +63,19 @@ namespace BocciaCoaching.Models.Entities
         public int? CoachHits { get; set; }
         public DateTime? CoachHitsAt { get; set; }
 
+        // ── Tandas ─────────────────────────────────────────────────────
+        // Un ejercicio de 100 lanzamientos con tandas de 10 se guarda como 10 filas: cada tanda
+        // con sus aciertos y su tiempo. Las tandas del mismo ejercicio comparten SetGroupId.
+
+        /// <summary>ES: Ejercicio al que pertenece la tanda (null en sesiones anteriores a las tandas).</summary>
+        public Guid? SetGroupId { get; set; }
+        /// <summary>ES: Número de la tanda dentro del ejercicio (1..SetCount).</summary>
+        public int? SetIndex { get; set; }
+        /// <summary>ES: Cuántas tandas tiene el ejercicio.</summary>
+        public int? SetCount { get; set; }
+        /// <summary>ES: Lanzamientos por tanda que eligió el entrenador (0 = sin dividir).</summary>
+        public int? SetSize { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.Now;
         public DateTime? UpdatedAt { get; set; }
     }

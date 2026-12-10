@@ -34,6 +34,9 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: No dejar marcar una tanda antes del tiempo mínimo según el tiempo por bola del atleta.</summary>
         public bool EnforcePace { get; set; } = true;
 
+        /// <summary>ES: Lanzamientos por tanda por defecto del equipo (null o 0 = no dividir los ejercicios).</summary>
+        public int? ThrowsPerSet { get; set; }
+
         public Guid? UpdatedById { get; set; }
         public DateTime UpdatedAt { get; set; }
     }
