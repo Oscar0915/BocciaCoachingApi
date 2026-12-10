@@ -12,6 +12,8 @@ public sealed class TeamTrainingSettingsDto
     public bool RequirePhotos { get; set; }
     public int MinPhotos { get; set; } = 1;
     public bool EnforcePace { get; set; } = true;
+    /// <summary>ES: Lanzamientos por tanda por defecto (null o 0 = sin dividir).</summary>
+    public int? ThrowsPerSet { get; set; }
     public DateTime? UpdatedAt { get; set; }
 }
 

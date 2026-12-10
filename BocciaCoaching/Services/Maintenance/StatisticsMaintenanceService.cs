@@ -532,6 +532,12 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("TrainingSession", "StartedByCoachId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
             await EnsureColumnAsync("SessionSection", "CoachHits", "int NULL", ct);
             await EnsureColumnAsync("SessionSection", "CoachHitsAt", "datetime(6) NULL", ct);
+            // Tandas: un ejercicio dividido en tandas (p. ej. 100 lanzamientos = 10 tandas de 10).
+            await EnsureColumnAsync("SessionSection", "SetGroupId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
+            await EnsureColumnAsync("SessionSection", "SetIndex", "int NULL", ct);
+            await EnsureColumnAsync("SessionSection", "SetCount", "int NULL", ct);
+            await EnsureColumnAsync("SessionSection", "SetSize", "int NULL", ct);
+            await EnsureColumnAsync("TeamTrainingSettings", "ThrowsPerSet", "int NULL", ct);
             // Hora programada (varias sesiones el mismo día).
             await EnsureColumnAsync("TrainingSession", "ScheduledTime", "varchar(5) NULL", ct);
 

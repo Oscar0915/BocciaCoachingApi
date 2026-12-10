@@ -21,12 +21,14 @@ namespace BocciaCoaching.Controllers.V1
 
         /// <summary>
         /// Plan sugerido de la semana (sin guardar). <c>vpm</c> reemplaza el VPM calculado y
-        /// <c>type</c> usa la plantilla de otro tipo de microciclo.
+        /// <c>type</c> usa la plantilla de otro tipo de microciclo. Con <c>sessionId</c> el día de esa
+        /// sesión trae lo que tiene hoy, para editarla en el planificador.
         /// </summary>
         [HttpGet("microcycles/{microcycleId:guid}/plan")]
         public async Task<ActionResult<ResponseContract<MicroPlanDto>>> Preview(
-            Guid microcycleId, [FromQuery] int? vpm, [FromQuery] string? type, [FromQuery] string? day, CancellationToken ct)
-            => FromResult(await service.PreviewAsync(User.GetUserId(), IsAdmin, microcycleId, vpm, type, ct, day));
+            Guid microcycleId, [FromQuery] int? vpm, [FromQuery] string? type, [FromQuery] string? day,
+            [FromQuery] Guid? sessionId, CancellationToken ct)
+            => FromResult(await service.PreviewAsync(User.GetUserId(), IsAdmin, microcycleId, vpm, type, ct, day, sessionId));
 
         /// <summary>Crea las sesiones de la semana con el plan (posiblemente editado).</summary>
         [HttpPost("microcycles/{microcycleId:guid}/plan")]

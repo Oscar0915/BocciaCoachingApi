@@ -118,6 +118,12 @@ public sealed class MicroPlanDto
 
     /// <summary>ES: Alertas por el estado de salud y las evaluaciones del atleta.</summary>
     public PlanningAlertsDto? Alerts { get; set; }
+
+    /// <summary>ES: Lanzamientos por tanda por defecto del equipo (null = sin dividir).</summary>
+    public int? DefaultThrowsPerSet { get; set; }
+
+    /// <summary>ES: Sesión que se está editando (el día de esa sesión viene con su contenido actual).</summary>
+    public Guid? EditingSessionId { get; set; }
 }
 
 /// <summary>
@@ -211,6 +217,9 @@ public sealed class MicroPlanDayDto
     /// <summary>ES: Día sin entrenamiento por un evento (competencia, descanso).</summary>
     public bool Blocked { get; set; }
     public string? Note { get; set; }
+    /// <summary>ES: Solo al editar una sesión: la intensidad y la hora que ya tiene.</summary>
+    public int? PlannedRpe { get; set; }
+    public string? ScheduledTime { get; set; }
     public List<MicroPlanComponentDto> Components { get; set; } = new();
 }
 
@@ -246,6 +255,9 @@ public sealed class MicroPlanSectionDto
 
     /// <summary>ES: Distancia de trabajo en metros (0,5 a 12,5), además de corta/media/larga.</summary>
     public double? Meters { get; set; }
+
+    /// <summary>ES: Lanzamientos por tanda de este ejercicio. Null = el del equipo; 0 = sin dividir.</summary>
+    public int? ThrowsPerSet { get; set; }
 }
 
 public sealed class MicroPlanExistingDto
@@ -266,6 +278,10 @@ public sealed class MicroPlanSaveDto
 
     /// <summary>ES: Agregar la sesión aunque el día ya tenga otras (nueva sesión de un día).</summary>
     public bool Append { get; set; }
+
+    /// <summary>ES: Editar esta sesión (aún programada) en lugar de crear una: se reescriben sus
+    /// componentes y ejercicios con el día del plan que tenga su mismo día de la semana.</summary>
+    public Guid? SessionId { get; set; }
     public List<MicroPlanSaveDayDto> Days { get; set; } = new();
 }
 

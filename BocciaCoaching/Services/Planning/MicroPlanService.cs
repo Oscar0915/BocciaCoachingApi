@@ -24,7 +24,7 @@ namespace BocciaCoaching.Services.Planning
         Task<ResponseContract<AthleteThrowTimeDto>> SaveThrowTimeTestAsync(Guid userId, bool isAdmin, Guid athleteId, SaveThrowTimeTestDto dto, CancellationToken ct = default);
         Task<ResponseContract<AthleteThrowTimeDto>> SaveSessionReferenceAsync(Guid userId, bool isAdmin, Guid athleteId, SessionReferenceDto dto, CancellationToken ct = default);
 
-        Task<ResponseContract<MicroPlanDto>> PreviewAsync(Guid userId, bool isAdmin, Guid microcycleId, int? vpm, string? type, CancellationToken ct = default, string? day = null);
+        Task<ResponseContract<MicroPlanDto>> PreviewAsync(Guid userId, bool isAdmin, Guid microcycleId, int? vpm, string? type, CancellationToken ct = default, string? day = null, Guid? sessionId = null);
         Task<ResponseContract<MicroPlanSaveResultDto>> SaveAsync(Guid userId, bool isAdmin, Guid microcycleId, MicroPlanSaveDto dto, CancellationToken ct = default);
         Task<ResponseContract<PlanningAlertsDto>> AlertsAsync(Guid userId, bool isAdmin, Guid athleteId, DateTime? date, CancellationToken ct = default);
     }
@@ -438,6 +438,135 @@ namespace BocciaCoaching.Services.Planning
         // PLAN DEL MICROCICLO
         // ══════════════════════════════════════════════════════════════
 
+        /// <summary>
+        /// ES: Una sesión ya creada como día del plan, para editarla en el planificador. Las tandas
+        /// del mismo ejercicio se vuelven a juntar; los bloques teóricos no entran (se conservan).
+        /// </summary>
+        private static MicroPlanDayDto SessionAsDay(TrainingSession session, MicroPlanDayDto template, TechnicalNames names)
+        {
+            var day = new MicroPlanDayDto
+            {
+                Day = template.Day,
+                Label = template.Label,
+                Date = template.Date,
+                OwnDiagonal = template.OwnDiagonal,
+                Note = template.Note,
+                Duration = session.Duration,
+                PlannedRpe = session.PlannedRpe,
+                ScheduledTime = session.ScheduledTime,
+            };
+            var custom = 0;
+            foreach (var part in session.Parts.Where(p => p.QuizId == null).OrderBy(p => p.Order))
+            {
+                var partName = Normalize(part.Name);
+                var key = ComponentKeys.FirstOrDefault(k => Normalize(names.Component(k)) == partName || Normalize(ComponentNames[k]) == partName)
+                          ?? $"bloque-{++custom}";
+                var comp = new MicroPlanComponentDto { Key = key, Name = ComponentNames.ContainsKey(key) ? names.Component(key) : part.Name };
+                var ordered = part.Sections.OrderBy(x => x.CreatedAt).ThenBy(x => x.SetIndex ?? 0).ToList();
+                foreach (var group in ordered.GroupBy(x => x.SetGroupId ?? x.SessionSectionId))
+                {
+                    var first = group.First();
+                    var (code, name) = SplitSectionName(first.Name);
+                    comp.Sections.Add(new MicroPlanSectionDto
+                    {
+                        Code = code,
+                        Name = name,
+                        Throws = group.Sum(x => x.NumberOfThrows),
+                        OwnDiagonal = first.IsOwnDiagonal,
+                        Modality = first.Modality,
+                        Box = first.Box,
+                        BallColor = first.BallColor,
+                        Distance = first.Distance,
+                        RightHandPercent = first.RightHandPercent,
+                        Meters = first.Meters,
+                        // Sesiones de antes de las tandas: el ejercicio quedó en una sola.
+                        ThrowsPerSet = first.SetSize ?? 0,
+                    });
+                }
+                comp.Throws = comp.Sections.Sum(x => x.Throws);
+                foreach (var sec in comp.Sections)
+                    sec.Weight = comp.Throws == 0 ? 0 : Math.Round(sec.Throws * 1.0 / comp.Throws, 4);
+                if (comp.Sections.Count > 0) day.Components.Add(comp);
+            }
+            day.Throws = day.Components.Sum(c => c.Throws);
+            // Igual que en el plan: fracciones (0,85 = 85 % del VPM; parte del día de cada componente).
+            day.Percent = Math.Round(session.ThrowPercentage / 100.0, 3);
+            foreach (var c in day.Components)
+                c.Percent = day.Throws == 0 ? 0 : Math.Round(c.Throws * 1.0 / day.Throws, 4);
+            return day;
+        }
+
+        /// <summary>ES: "S2 · Arrime al jack" → ("S2", "Arrime al jack"); sin código → ("", nombre).</summary>
+        internal static (string Code, string Name) SplitSectionName(string? text)
+        {
+            var value = (text ?? "").Trim();
+            var i = value.IndexOf(" · ", StringComparison.Ordinal);
+            if (i > 0 && i <= 8 && !value[..i].Contains(' ')) return (value[..i], value[(i + 3)..].Trim());
+            return ("", value);
+        }
+
+        /// <summary>
+        /// ES: Componentes y ejercicios de un día del plan como partes y tandas de una sesión.
+        /// Cada ejercicio se divide en tandas según su tamaño (o el del equipo); las tandas del
+        /// mismo ejercicio comparten SetGroupId.
+        /// </summary>
+        private static List<SessionPart> BuildParts(
+            MicroPlanSaveDayDto day, Dictionary<MicroPlanSectionDto, SectionSetup.Values> setups,
+            TechnicalNames names, int? teamSetSize)
+        {
+            var parts = new List<SessionPart>();
+            var order = 1;
+            // CreatedAt creciente: conserva el orden de los ejercicios (y de sus tandas) al leerlos.
+            var stamp = DateTime.Now;
+            foreach (var comp in day.Components)
+            {
+                var compSections = comp.Sections.Where(s => s.Throws > 0).ToList();
+                if (compSections.Count == 0) continue;
+                var key = Normalize(comp.Key);
+                var part = new SessionPart
+                {
+                    SessionPartId = Guid.NewGuid(),
+                    // Nombre vigente del catálogo técnico (lo define el administrador).
+                    Name = ComponentNames.ContainsKey(key)
+                        ? names.Component(key)
+                        : (string.IsNullOrWhiteSpace(comp.Name) ? comp.Key : comp.Name),
+                    Order = order++,
+                    CreatedAt = DateTime.Now,
+                };
+                foreach (var s in compSections)
+                {
+                    var size = Math.Clamp(s.ThrowsPerSet ?? teamSetSize ?? 0, 0, BocciaCoaching.Services.Training.SessionSets.MaxSize);
+                    var sets = BocciaCoaching.Services.Training.SessionSets.Split(s.Throws, size, key == TwoByOne ? 2 : 1);
+                    var group = Guid.NewGuid();
+                    for (var i = 0; i < sets.Count; i++)
+                    {
+                        part.Sections.Add(new SessionSection
+                        {
+                            SessionSectionId = Guid.NewGuid(),
+                            Name = string.IsNullOrWhiteSpace(s.Code) ? s.Name : $"{s.Code} · {names.Section(key, s.Code, s.Name)}",
+                            NumberOfThrows = sets[i],
+                            Status = "pendiente",
+                            IsOwnDiagonal = key == Propulsion || s.OwnDiagonal,
+                            Observation = key == Propulsion ? null : (s.OwnDiagonal ? "Diagonal propia" : "Con oponente"),
+                            Modality = setups[s].Modality,
+                            Box = setups[s].Box,
+                            BallColor = setups[s].BallColor,
+                            Distance = setups[s].Distance,
+                            RightHandPercent = setups[s].RightHandPercent,
+                            Meters = setups[s].Meters,
+                            SetGroupId = group,
+                            SetIndex = i + 1,
+                            SetCount = sets.Count,
+                            SetSize = size,
+                            CreatedAt = stamp = stamp.AddMilliseconds(10),
+                        });
+                    }
+                }
+                parts.Add(part);
+            }
+            return parts;
+        }
+
         private sealed record MicroInfo(
             Guid MicrocycleId, Guid MacrocycleId, int Number, DateTime StartDate, DateTime EndDate, string Type,
             string? PeriodName, string? MesocycleName, bool HasPeak,
@@ -455,7 +584,7 @@ namespace BocciaCoaching.Services.Planning
                 .FirstOrDefaultAsync(ct);
 
         public async Task<ResponseContract<MicroPlanDto>> PreviewAsync(
-            Guid userId, bool isAdmin, Guid microcycleId, int? vpm, string? type, CancellationToken ct = default, string? day = null)
+            Guid userId, bool isAdmin, Guid microcycleId, int? vpm, string? type, CancellationToken ct = default, string? day = null, Guid? sessionId = null)
         {
             try
             {
@@ -629,6 +758,23 @@ namespace BocciaCoaching.Services.Planning
                     })
                     .ToListAsync(ct);
 
+                // ── Editar una sesión: su día viene con lo que tiene hoy, no con la plantilla ──
+                if (sessionId is { } editId)
+                {
+                    var editing = await context.TrainingSessions.AsNoTracking()
+                        .Include(s => s.Parts).ThenInclude(p => p.Sections)
+                        .FirstOrDefaultAsync(s => s.TrainingSessionId == editId && s.MicrocycleId == microcycleId, ct);
+                    if (editing is null)
+                        return ResponseContract<MicroPlanDto>.NotFound("La sesión no existe en esta semana.");
+                    var key = Normalize(editing.DayOfWeek);
+                    var index = days.FindIndex(d => Normalize(d.Day) == key);
+                    if (index < 0)
+                        return ResponseContract<MicroPlanDto>.Invalid("Abre la semana con el día de la sesión para editarla.");
+                    days[index] = SessionAsDay(editing, days[index], await catalog.GetNamesAsync(ct));
+                }
+                var teamSetSize = await context.TeamTrainingSettings.AsNoTracking()
+                    .Where(t => t.TeamId == micro.TeamId).Select(t => t.ThrowsPerSet).FirstOrDefaultAsync(ct);
+
                 var plan = new MicroPlanDto
                 {
                     MicrocycleId = micro.MicrocycleId,
@@ -669,6 +815,8 @@ namespace BocciaCoaching.Services.Planning
                     TemplateName = template.Name,
                     TemplateIsCustom = template.IsCustom,
                     Days = days,
+                    DefaultThrowsPerSet = teamSetSize,
+                    EditingSessionId = sessionId,
                     WeekThrows = days.Sum(d => d.Throws),
                     Existing = existing,
                     MacroLoad = macroLoad,
@@ -806,6 +954,20 @@ namespace BocciaCoaching.Services.Planning
                 var result = new MicroPlanSaveResultDto();
                 var created = new List<TrainingSession>();
                 var names = await catalog.GetNamesAsync(ct);
+                // Lanzamientos por tanda por defecto del equipo (cada ejercicio puede cambiarlo).
+                var teamSetSize = await context.TeamTrainingSettings.AsNoTracking()
+                    .Where(t => t.TeamId == micro.TeamId).Select(t => t.ThrowsPerSet).FirstOrDefaultAsync(ct);
+
+                TrainingSession? editing = null;
+                var edited = false;
+                if (dto.SessionId is { } editId)
+                {
+                    editing = existing.FirstOrDefault(s => s.TrainingSessionId == editId);
+                    if (editing is null)
+                        return ResponseContract<MicroPlanSaveResultDto>.NotFound("La sesión no existe en esta semana.");
+                    if (Normalize(editing.Status) != "programada")
+                        return ResponseContract<MicroPlanSaveResultDto>.Invalid("La sesión ya empezó: no se puede editar.");
+                }
 
                 foreach (var day in dto.Days)
                 {
@@ -816,6 +978,43 @@ namespace BocciaCoaching.Services.Planning
                     var sections = day.Components.SelectMany(c => c.Sections).Where(s => s.Throws > 0).ToList();
                     var total = sections.Sum(s => s.Throws);
                     if (total <= 0) continue;
+
+                    // Editar una sesión ya creada: se reescriben sus componentes en la misma sesión
+                    // (mismo id, notificaciones y comentarios), solo si todavía no empezó.
+                    if (editing != null)
+                    {
+                        if (dayKey != Normalize(editing.DayOfWeek)) continue;
+                        if (Normalize(editing.Status) != "programada")
+                            return ResponseContract<MicroPlanSaveResultDto>.Invalid("La sesión ya empezó: no se puede editar.");
+                        var editPercent = Math.Round(total * 100.0 / dto.Vpm, 2);
+                        editing.Duration = day.Duration > 0 ? day.Duration : EstimatedDuration(total);
+                        editing.ThrowPercentage = Math.Clamp(editPercent, 0, 100);
+                        editing.TotalThrowsBase = editPercent > 100 ? total : dto.Vpm;
+                        if (day.PlannedRpe is >= 0 and <= 10 && day.PlannedRpe != editing.PlannedRpe)
+                        {
+                            editing.PlannedRpe = day.PlannedRpe;
+                            editing.PlannedRpeAt = DateTime.Now;
+                        }
+                        editing.ScheduledTime = Utils.SessionTime.Normalize(day.ScheduledTime);
+                        editing.UpdatedAt = DateTime.Now;
+                        // Los bloques teóricos (cuestionarios) se conservan después de los prácticos.
+                        var practical = editing.Parts.Where(p => p.QuizId == null).ToList();
+                        foreach (var part in practical) context.RemoveRange(part.Sections);
+                        context.RemoveRange(practical);
+                        var built = BuildParts(day, setups, names, teamSetSize);
+                        foreach (var part in built)
+                        {
+                            part.TrainingSessionId = editing.TrainingSessionId;
+                            context.SessionParts.Add(part);
+                        }
+                        var next = built.Count + 1;
+                        foreach (var theory in editing.Parts.Where(p => p.QuizId != null).OrderBy(p => p.Order))
+                            theory.Order = next++;
+                        result.Replaced = 1;
+                        result.SessionIds.Add(editing.TrainingSessionId);
+                        edited = true;
+                        break;
+                    }
 
                     var sameDay = dto.Append
                         ? new List<TrainingSession>()
@@ -854,49 +1053,19 @@ namespace BocciaCoaching.Services.Planning
                         PlannedRpeAt = day.PlannedRpe is >= 0 and <= 10 ? DateTime.Now : null,
                         ScheduledTime = Utils.SessionTime.Normalize(day.ScheduledTime),
                     };
-
-                    var order = 1;
-                    // CreatedAt creciente: conserva el orden de los ejercicios al leerlos.
-                    var stamp = DateTime.Now;
-                    foreach (var comp in day.Components)
-                    {
-                        var compSections = comp.Sections.Where(s => s.Throws > 0).ToList();
-                        if (compSections.Count == 0) continue;
-                        var key = Normalize(comp.Key);
-                        var part = new SessionPart
-                        {
-                            SessionPartId = Guid.NewGuid(),
-                            // Nombre vigente del catálogo técnico (lo define el administrador).
-                            Name = ComponentNames.ContainsKey(key)
-                                ? names.Component(key)
-                                : (string.IsNullOrWhiteSpace(comp.Name) ? comp.Key : comp.Name),
-                            Order = order++,
-                            CreatedAt = DateTime.Now,
-                        };
-                        foreach (var s in compSections)
-                        {
-                            part.Sections.Add(new SessionSection
-                            {
-                                SessionSectionId = Guid.NewGuid(),
-                                Name = string.IsNullOrWhiteSpace(s.Code) ? s.Name : $"{s.Code} · {names.Section(key, s.Code, s.Name)}",
-                                NumberOfThrows = s.Throws,
-                                Status = "pendiente",
-                                IsOwnDiagonal = key == Propulsion || s.OwnDiagonal,
-                                Observation = key == Propulsion ? null : (s.OwnDiagonal ? "Diagonal propia" : "Con oponente"),
-                                Modality = setups[s].Modality,
-                                Box = setups[s].Box,
-                                BallColor = setups[s].BallColor,
-                                Distance = setups[s].Distance,
-                                RightHandPercent = setups[s].RightHandPercent,
-                                Meters = setups[s].Meters,
-                                CreatedAt = stamp = stamp.AddMilliseconds(10),
-                            });
-                        }
+                    foreach (var part in BuildParts(day, setups, names, teamSetSize))
                         session.Parts.Add(part);
-                    }
 
                     context.TrainingSessions.Add(session);
                     created.Add(session);
+                }
+
+                if (editing != null)
+                {
+                    if (!edited)
+                        return ResponseContract<MicroPlanSaveResultDto>.Invalid("El plan no tiene lanzamientos para el día de la sesión.");
+                    await context.SaveChangesAsync(ct);
+                    return ResponseContract<MicroPlanSaveResultDto>.Ok(result, "Sesión actualizada.");
                 }
 
                 await context.SaveChangesAsync(ct);
