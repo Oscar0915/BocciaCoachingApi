@@ -46,6 +46,11 @@ namespace BocciaCoaching.Services.Geo
         public string? Ine { get; set; }
         /// <summary>ES: Clave INEGI de la entidad, 2 dígitos (solo México: 09 = Ciudad de México).</summary>
         public string? Inegi { get; set; }
+        /// <summary>ES: Código oficial de la subdivisión en su país (p. ej. "17" = Pichincha en el INEC de Ecuador).
+        /// Los países que se agreguen desde ahora usan este campo en vez de uno propio.</summary>
+        public string? Official { get; set; }
+        /// <summary>ES: Instituto que asigna <see cref="Official"/> (INEC, INE, DGEEC...).</summary>
+        public string? OfficialSource { get; set; }
     }
 
     /// <summary>ES: Municipio: DIVIPOLA del DANE en Colombia (5 dígitos, 23001), IBGE en Brasil (7 dígitos, 3550308),
@@ -291,7 +296,7 @@ namespace BocciaCoaching.Services.Geo
             IEnumerable<GeoSubdivision> pool = countryCode != null ? SubdivisionsOf(countryCode) : _file.Subdivisions;
             var list = pool as IList<GeoSubdivision> ?? pool.ToList();
             // Código corto ("COR") o DANE ("23").
-            var byShort = list.Where(s => Normalize(s.Code.Split('-').Last()) == n || s.Dane == n || s.Ibge == n || s.Cut == n || s.Inei == n || s.Ine == n || s.Inegi == n).ToList();
+            var byShort = list.Where(s => Normalize(s.Code.Split('-').Last()) == n || s.Dane == n || s.Ibge == n || s.Cut == n || s.Inei == n || s.Ine == n || s.Inegi == n || s.Official == n).ToList();
             if (byShort.Count == 1) return byShort[0];
             var byName = list.Where(s => StripPrefixes(Normalize(s.Name)) == n).ToList();
             return byName.Count == 1 ? byName[0] : null;
@@ -332,7 +337,7 @@ namespace BocciaCoaching.Services.Geo
             if (municipalityCode != null)
             {
                 mun = Municipality(municipalityCode);
-                if (mun == null) return (null, "El municipio, comuna o localidad no existe en el catálogo (DIVIPOLA / IBGE / INDEC / CUT / INEI / INE / INEGI).");
+                if (mun == null) return (null, "El municipio, comuna o localidad no existe en el catálogo (revisa el código oficial del país).");
                 if (subdivisionCode != null && !mun.Subdivision.Equals(subdivisionCode, StringComparison.OrdinalIgnoreCase))
                     return (null, "El municipio no pertenece al departamento elegido.");
                 subdivisionCode = mun.Subdivision;
