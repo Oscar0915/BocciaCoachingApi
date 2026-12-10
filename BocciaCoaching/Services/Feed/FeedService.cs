@@ -101,11 +101,17 @@ namespace BocciaCoaching.Services.Feed
         public Dictionary<string, int> Reactions { get; set; } = new();
         public int ReactionCount { get; set; }
         public string? MyReaction { get; set; }
+        /// <summary>ES: Comentario principal del hilo (null si es un comentario principal).</summary>
+        public Guid? ParentCommentId { get; set; }
+        public Guid? ReplyToUserId { get; set; }
+        public string? ReplyToName { get; set; }
     }
 
     public sealed class PostFeedCommentDto
     {
         public string Text { get; set; } = string.Empty;
+        /// <summary>ES: Comentario al que se responde (opcional).</summary>
+        public Guid? ParentCommentId { get; set; }
     }
 
     public sealed class ReportFeedPostDto
@@ -190,7 +196,7 @@ namespace BocciaCoaching.Services.Feed
 
         Task<ResponseContract<ReactResultDto>> ReactAsync(Guid me, Guid postId, string? kind, CancellationToken ct = default);
         Task<ResponseContract<List<FeedCommentDto>>> CommentsAsync(Guid me, Guid postId, CancellationToken ct = default);
-        Task<ResponseContract<FeedCommentDto>> CommentAsync(Guid me, Guid postId, string text, CancellationToken ct = default);
+        Task<ResponseContract<FeedCommentDto>> CommentAsync(Guid me, Guid postId, string text, Guid? parentCommentId, CancellationToken ct = default);
         Task<ResponseContract<bool>> DeleteCommentAsync(Guid me, Guid commentId, bool isAdmin, CancellationToken ct = default);
         Task<ResponseContract<ReactResultDto>> ReactCommentAsync(Guid me, Guid commentId, string? kind, CancellationToken ct = default);
         Task<ResponseContract<bool>> ReportAsync(Guid me, Guid postId, ReportFeedPostDto dto, CancellationToken ct = default);
@@ -690,7 +696,8 @@ namespace BocciaCoaching.Services.Feed
             var rows = await context.FeedComments.AsNoTracking()
                 .Where(c => c.FeedPostId == postId && c.DeletedAt == null)
                 .OrderBy(c => c.CreatedAt).Take(500).ToListAsync(ct);
-            var authors = await AuthorsAsync(rows.Select(r => r.AuthorId), ct);
+            var authors = await AuthorsAsync(rows.Select(r => r.AuthorId)
+                .Concat(rows.Where(r => r.ReplyToUserId != null).Select(r => r.ReplyToUserId!.Value)), ct);
             var ids = rows.Select(r => r.FeedCommentId).ToList();
             var counts = await context.FeedCommentReactions.AsNoTracking().Where(r => ids.Contains(r.FeedCommentId))
                 .GroupBy(r => new { r.FeedCommentId, r.Kind })
@@ -712,11 +719,14 @@ namespace BocciaCoaching.Services.Feed
                     Reactions = reactions,
                     ReactionCount = reactions.Values.Sum(),
                     MyReaction = mine.FirstOrDefault(m => m.FeedCommentId == c.FeedCommentId)?.Kind,
+                    ParentCommentId = c.ParentCommentId,
+                    ReplyToUserId = c.ReplyToUserId,
+                    ReplyToName = c.ReplyToUserId is { } ru ? authors[ru].Name : null,
                 };
             }).ToList());
         }
 
-        public async Task<ResponseContract<FeedCommentDto>> CommentAsync(Guid me, Guid postId, string text, CancellationToken ct = default)
+        public async Task<ResponseContract<FeedCommentDto>> CommentAsync(Guid me, Guid postId, string text, Guid? parentCommentId, CancellationToken ct = default)
         {
             var t = (text ?? "").Trim();
             if (t.Length == 0) return ResponseContract<FeedCommentDto>.Invalid("Escribe el comentario.");
@@ -725,13 +735,43 @@ namespace BocciaCoaching.Services.Feed
             var post = await VisiblePostAsync(v, postId, ct);
             if (post == null || post.HiddenAt != null) return ResponseContract<FeedCommentDto>.NotFound("La publicación no existe o no puedes verla.");
 
-            var c = new FeedComment { FeedCommentId = Guid.NewGuid(), FeedPostId = postId, AuthorId = me, Text = t, CreatedAt = DateTime.UtcNow };
+            // Respuesta: cuelga del comentario principal del hilo (un solo nivel).
+            FeedComment? parent = null;
+            if (parentCommentId is { } pid)
+            {
+                parent = await context.FeedComments.AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.FeedCommentId == pid && x.FeedPostId == postId && x.DeletedAt == null, ct);
+                if (parent == null) return ResponseContract<FeedCommentDto>.NotFound("El comentario al que respondes ya no existe.");
+            }
+            var c = new FeedComment
+            {
+                FeedCommentId = Guid.NewGuid(),
+                FeedPostId = postId,
+                AuthorId = me,
+                ParentCommentId = parent == null ? null : (parent.ParentCommentId ?? parent.FeedCommentId),
+                ReplyToUserId = parent?.AuthorId,
+                Text = t,
+                CreatedAt = DateTime.UtcNow,
+            };
             context.FeedComments.Add(c);
             await context.SaveChangesAsync(ct);
             await RecountCommentsAsync(postId, ct);
 
-            var author = (await AuthorsAsync(new[] { me }, ct))[me];
-            if (post.AuthorId != me)
+            var people = await AuthorsAsync(parent == null ? new[] { me } : new[] { me, parent.AuthorId }, ct);
+            var author = people[me];
+            // Quien recibe la respuesta se entera aunque no sea el autor de la publicación.
+            if (parent != null && parent.AuthorId != me)
+            {
+                try
+                {
+                    await notifier.NotifyAsync(parent.AuthorId, me, NotificationKinds.General,
+                        "Respondieron tu comentario",
+                        $"{author.Name}: {(t.Length > 120 ? t[..120] + "…" : t)}",
+                        postId, ct, $"{TargetPost}:{postId}");
+                }
+                catch { }
+            }
+            if (post.AuthorId != me && post.AuthorId != parent?.AuthorId)
             {
                 try
                 {
@@ -745,6 +785,9 @@ namespace BocciaCoaching.Services.Feed
             return ResponseContract<FeedCommentDto>.Ok(new FeedCommentDto
             {
                 CommentId = c.FeedCommentId, Author = author, Text = t, CreatedAt = Utc(c.CreatedAt), Mine = true, CanDelete = true,
+                ParentCommentId = c.ParentCommentId,
+                ReplyToUserId = c.ReplyToUserId,
+                ReplyToName = parent == null ? null : people[parent.AuthorId].Name,
             });
         }
 
@@ -761,8 +804,15 @@ namespace BocciaCoaching.Services.Feed
             var postAuthor = await context.FeedPosts.Where(p => p.FeedPostId == c.FeedPostId).Select(p => p.AuthorId).FirstOrDefaultAsync(ct);
             if (c.AuthorId != me && postAuthor != me && !isAdmin)
                 return ResponseContract<bool>.Forbidden("Solo quien comentó o el autor de la publicación pueden borrarlo.");
-            c.DeletedAt = DateTime.UtcNow;
+            var now = DateTime.UtcNow;
+            c.DeletedAt = now;
             await context.SaveChangesAsync(ct);
+            // Al borrar un comentario principal se van también sus respuestas.
+            if (c.ParentCommentId == null)
+            {
+                await context.FeedComments.Where(x => x.ParentCommentId == commentId && x.DeletedAt == null)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.DeletedAt, (DateTime?)now), ct);
+            }
             await RecountCommentsAsync(c.FeedPostId, ct);
             return ResponseContract<bool>.Ok(true, "Comentario eliminado");
         }
