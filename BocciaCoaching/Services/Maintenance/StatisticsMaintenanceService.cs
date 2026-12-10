@@ -600,6 +600,94 @@ namespace BocciaCoaching.Services.Maintenance
                     INDEX `IX_MacrocycleComment_Macro` (`MacrocycleId`, `CreatedAt`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+            // Comunidad (feed): publicaciones, imágenes, reacciones, comentarios, reportes y seguidores.
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `FeedPost` (
+                    `FeedPostId`      char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AuthorId`        char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Text`            varchar(4000) NOT NULL,
+                    `Audience`        varchar(12) NOT NULL,
+                    `CountryCode`     varchar(8) NULL,
+                    `SubdivisionCode` varchar(12) NULL,
+                    `TeamId`          char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `ReactionCount`   int NOT NULL DEFAULT 0,
+                    `CommentCount`    int NOT NULL DEFAULT 0,
+                    `ReportCount`     int NOT NULL DEFAULT 0,
+                    `HiddenAt`        datetime(6) NULL,
+                    `HiddenReason`    varchar(300) NULL,
+                    `CreatedAt`       datetime(6) NOT NULL,
+                    `UpdatedAt`       datetime(6) NULL,
+                    `DeletedAt`       datetime(6) NULL,
+                    PRIMARY KEY (`FeedPostId`),
+                    INDEX `IX_FeedPost_Created` (`CreatedAt`),
+                    INDEX `IX_FeedPost_Author` (`AuthorId`, `CreatedAt`),
+                    INDEX `IX_FeedPost_Audience` (`Audience`, `CountryCode`, `SubdivisionCode`, `CreatedAt`),
+                    INDEX `IX_FeedPost_Team` (`TeamId`, `CreatedAt`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `FeedPostImage` (
+                    `FeedPostImageId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `FeedPostId`      char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Position`        int NOT NULL,
+                    `ContentType`     varchar(40) NOT NULL,
+                    `SizeBytes`       int NOT NULL,
+                    `Data`            longblob NOT NULL,
+                    `CreatedAt`       datetime(6) NOT NULL,
+                    PRIMARY KEY (`FeedPostImageId`),
+                    INDEX `IX_FeedPostImage_Post` (`FeedPostId`, `Position`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `FeedReaction` (
+                    `FeedReactionId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `FeedPostId`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `UserId`         char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Kind`           varchar(12) NOT NULL,
+                    `CreatedAt`      datetime(6) NOT NULL,
+                    PRIMARY KEY (`FeedReactionId`),
+                    UNIQUE INDEX `UX_FeedReaction_PostUser` (`FeedPostId`, `UserId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `FeedComment` (
+                    `FeedCommentId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `FeedPostId`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AuthorId`      char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Text`          varchar(2000) NOT NULL,
+                    `CreatedAt`     datetime(6) NOT NULL,
+                    `DeletedAt`     datetime(6) NULL,
+                    PRIMARY KEY (`FeedCommentId`),
+                    INDEX `IX_FeedComment_Post` (`FeedPostId`, `CreatedAt`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `FeedReport` (
+                    `FeedReportId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `FeedPostId`   char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `ReporterId`   char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Reason`       varchar(20) NOT NULL,
+                    `Details`      varchar(500) NULL,
+                    `Status`       varchar(12) NOT NULL,
+                    `ResolvedById` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `ResolvedAt`   datetime(6) NULL,
+                    `CreatedAt`    datetime(6) NOT NULL,
+                    PRIMARY KEY (`FeedReportId`),
+                    INDEX `IX_FeedReport_Status` (`Status`, `CreatedAt`),
+                    INDEX `IX_FeedReport_Post` (`FeedPostId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `UserFollow` (
+                    `UserFollowId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `FollowerId`   char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `FollowedId`   char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CreatedAt`    datetime(6) NOT NULL,
+                    PRIMARY KEY (`UserFollowId`),
+                    UNIQUE INDEX `UX_UserFollow_Pair` (`FollowerId`, `FollowedId`),
+                    INDEX `IX_UserFollow_Followed` (`FollowedId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             // Verificación de perfil: solicitudes y sus archivos (se borran al decidir).
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `ProfileVerification` (
