@@ -75,7 +75,7 @@ namespace BocciaCoaching.Controllers.V1
 
         [HttpPost("posts/{postId:guid}/comments")]
         public async Task<ActionResult<ResponseContract<FeedCommentDto>>> Comment(Guid postId, PostFeedCommentDto dto, CancellationToken ct)
-            => FromResult(await service.CommentAsync(Me, postId, dto.Text, ct));
+            => FromResult(await service.CommentAsync(Me, postId, dto.Text, dto.ParentCommentId, ct));
 
         /// <summary>Borra un comentario (quien lo escribió o el autor de la publicación).</summary>
         [HttpDelete("comments/{commentId:guid}")]

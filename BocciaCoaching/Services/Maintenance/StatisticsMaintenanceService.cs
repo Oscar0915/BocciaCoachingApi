@@ -742,6 +742,9 @@ namespace BocciaCoaching.Services.Maintenance
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
             // Ficha de cada bola (todas las categorías) y registro de cambios del juego de bolas.
+            // Respuestas a comentarios de la comunidad.
+            await EnsureColumnAsync("FeedComment", "ParentCommentId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
+            await EnsureColumnAsync("FeedComment", "ReplyToUserId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
             await EnsureColumnAsync("BocciaBall", "Brand", "varchar(60) NULL", ct);
             await EnsureColumnAsync("BocciaBall", "Model", "varchar(60) NULL", ct);
             await EnsureColumnAsync("BocciaBall", "Hardness", "varchar(12) NULL", ct);

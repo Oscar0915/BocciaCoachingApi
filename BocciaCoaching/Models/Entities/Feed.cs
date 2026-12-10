@@ -96,6 +96,12 @@ namespace BocciaCoaching.Models.Entities
 
         public Guid AuthorId { get; set; }
 
+        /// <summary>ES: Comentario al que responde (un solo nivel: las respuestas cuelgan del comentario principal).</summary>
+        public Guid? ParentCommentId { get; set; }
+
+        /// <summary>ES: A quién se le responde (puede ser el autor de otra respuesta del mismo hilo).</summary>
+        public Guid? ReplyToUserId { get; set; }
+
         [MaxLength(2000)]
         public string Text { get; set; } = string.Empty;
 
