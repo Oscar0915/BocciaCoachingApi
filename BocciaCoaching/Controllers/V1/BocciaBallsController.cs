@@ -8,12 +8,14 @@ using Microsoft.AspNetCore.Mvc;
 namespace BocciaCoaching.Controllers.V1
 {
     /// <summary>
-    /// ES: Bocias del atleta autenticado (BC3): registra cada bola (color, apodo), sus mediciones de
+    /// ES: Bocias del atleta autenticado (todas las categorías): ficha de cada bola (marca, modelo, dureza,
+    /// peso, cubierta), el juego con el que compite y su rendimiento con cada cambio de bolas. En BC3,
+    /// además, registra sus mediciones de
     /// calibración (altura en la rampa → distancia en la cancha) y elige las 6 por color con las que
     /// va a jugar. Con las mediciones se estima a qué altura soltar cada bola para cada distancia.
     /// </summary>
     [Route("api/v1/me/boccia-balls")]
-    [Tags("Calibración de boccias (BC3)")]
+    [Tags("Boccias del atleta")]
     [Authorize]
     public sealed class BocciaBallsController(IBocciaBallService service) : ApiControllerBase
     {
@@ -47,6 +49,11 @@ namespace BocciaCoaching.Controllers.V1
             Guid ballId, AddBallPointDto dto, CancellationToken ct)
             => FromResult(await service.AddPointAsync(User.GetUserId(), ballId, dto, ct));
 
+        /// <summary>Rendimiento en evaluaciones con cada juego de bolas (periodos entre cambios y avisos).</summary>
+        [HttpGet("performance")]
+        public async Task<ActionResult<ResponseContract<BallPerformanceDto>>> Performance(CancellationToken ct)
+            => FromResult(await service.PerformanceAsync(User.GetUserId(), ct));
+
         [HttpDelete("points/{pointId:guid}")]
         public async Task<ActionResult<ResponseContract<BocciaBallDto>>> DeletePoint(Guid pointId, CancellationToken ct)
             => FromResult(await service.DeletePointAsync(User.GetUserId(), pointId, ct));
@@ -54,12 +61,16 @@ namespace BocciaCoaching.Controllers.V1
 
     /// <summary>ES: Calibración de boccias de un atleta, vista por su entrenador (solo lectura).</summary>
     [Route("api/v1/coach/athletes/{athleteId:guid}/boccia-balls")]
-    [Tags("Calibración de boccias (BC3)")]
+    [Tags("Boccias del atleta")]
     [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]
     public sealed class CoachBocciaBallsController(IBocciaBallService service) : ApiControllerBase
     {
         [HttpGet]
         public async Task<ActionResult<ResponseContract<List<BocciaBallDto>>>> List(Guid athleteId, CancellationToken ct)
             => FromResult(await service.ListForCoachAsync(User.GetUserId(), athleteId, ct));
+
+        [HttpGet("performance")]
+        public async Task<ActionResult<ResponseContract<BallPerformanceDto>>> Performance(Guid athleteId, CancellationToken ct)
+            => FromResult(await service.PerformanceForCoachAsync(User.GetUserId(), athleteId, ct));
     }
 }

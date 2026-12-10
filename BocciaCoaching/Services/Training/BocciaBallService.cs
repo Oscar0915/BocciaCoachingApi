@@ -14,6 +14,15 @@ namespace BocciaCoaching.Services.Training
         public string Name { get; set; } = string.Empty;
         public string? Notes { get; set; }
         public bool Selected { get; set; }
+        public string? Brand { get; set; }
+        public string? Model { get; set; }
+        /// <summary>ES: muy_blanda | blanda | media | dura | muy_dura.</summary>
+        public string? Hardness { get; set; }
+        public double? WeightG { get; set; }
+        /// <summary>ES: cuero | sintetico.</summary>
+        public string? Cover { get; set; }
+        /// <summary>ES: Última vez que entró al juego (null si nunca se registró).</summary>
+        public DateTime? InGameSince { get; set; }
         public List<BallPointDto> Points { get; set; } = new();
 
         /// <summary>ES: Recta distancia = Slope × altura + Intercept (distancia en m, altura en cm).</summary>
@@ -70,6 +79,88 @@ namespace BocciaCoaching.Services.Training
         public string Color { get; set; } = "roja";
         public string Name { get; set; } = string.Empty;
         public string? Notes { get; set; }
+        public string? Brand { get; set; }
+        public string? Model { get; set; }
+        public string? Hardness { get; set; }
+        public double? WeightG { get; set; }
+        public string? Cover { get; set; }
+    }
+
+    // ── Rendimiento por juego de bolas ───────────────────────────────
+
+    /// <summary>ES: Rendimiento del atleta en cada periodo entre cambios de bolas.</summary>
+    public sealed class BallPerformanceDto
+    {
+        /// <summary>ES: Cambios agrupados por día (el más reciente primero).</summary>
+        public List<BallChangeDayDto> Changes { get; set; } = new();
+        /// <summary>ES: Efectividad de cada evaluación (la más antigua primero).</summary>
+        public List<BallEvalPointDto> Evaluations { get; set; } = new();
+        /// <summary>ES: Periodos entre cambios (el actual primero).</summary>
+        public List<BallPeriodDto> Periods { get; set; } = new();
+        /// <summary>ES: Avisos: el rendimiento bajó o subió tras un cambio, o falta evaluar.</summary>
+        public List<BallInsightDto> Insights { get; set; } = new();
+    }
+
+    public sealed class BallChangeDayDto
+    {
+        public DateTime Date { get; set; }
+        public List<BallChangeItemDto> Items { get; set; } = new();
+    }
+
+    public sealed class BallChangeItemDto
+    {
+        public Guid BocciaBallId { get; set; }
+        /// <summary>ES: entra | sale.</summary>
+        public string Kind { get; set; } = "entra";
+        public string BallName { get; set; } = string.Empty;
+        public string Color { get; set; } = "roja";
+        public string? Detail { get; set; }
+    }
+
+    public sealed class BallEvalPointDto
+    {
+        public DateTime Date { get; set; }
+        /// <summary>ES: fuerza | direccion | saremas.</summary>
+        public string Area { get; set; } = string.Empty;
+        public double Percent { get; set; }
+    }
+
+    public sealed class BallPeriodDto
+    {
+        /// <summary>ES: Día del cambio que abrió el periodo (null: antes del primer cambio registrado).</summary>
+        public DateTime? From { get; set; }
+        /// <summary>ES: Día del siguiente cambio (null: periodo actual).</summary>
+        public DateTime? To { get; set; }
+        public bool Current { get; set; }
+        public List<BallInSetDto> Balls { get; set; } = new();
+        public List<BallChangeItemDto> Changes { get; set; } = new();
+        public List<BallPeriodAreaDto> Areas { get; set; } = new();
+        public int Evaluations { get; set; }
+    }
+
+    public sealed class BallInSetDto
+    {
+        public Guid BocciaBallId { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string Color { get; set; } = "roja";
+        public string? Detail { get; set; }
+    }
+
+    public sealed class BallPeriodAreaDto
+    {
+        public string Area { get; set; } = string.Empty;
+        public double? Average { get; set; }
+        public int Count { get; set; }
+        /// <summary>ES: Diferencia en puntos con el periodo anterior (null si no hay con qué comparar).</summary>
+        public double? Change { get; set; }
+    }
+
+    public sealed class BallInsightDto
+    {
+        /// <summary>ES: baja | sube | sin_datos.</summary>
+        public string Kind { get; set; } = string.Empty;
+        public DateTime Date { get; set; }
+        public string Text { get; set; } = string.Empty;
     }
 
     public sealed class AddBallPointDto
@@ -99,6 +190,10 @@ namespace BocciaCoaching.Services.Training
 
         /// <summary>ES: Calibración de un atleta vista por su entrenador (solo lectura).</summary>
         Task<ResponseContract<List<BocciaBallDto>>> ListForCoachAsync(Guid coachId, Guid athleteId, CancellationToken ct = default);
+
+        /// <summary>ES: Rendimiento en evaluaciones con cada juego de bolas.</summary>
+        Task<ResponseContract<BallPerformanceDto>> PerformanceAsync(Guid athleteId, CancellationToken ct = default);
+        Task<ResponseContract<BallPerformanceDto>> PerformanceForCoachAsync(Guid coachId, Guid athleteId, CancellationToken ct = default);
     }
 
     /// <summary>
@@ -131,20 +226,30 @@ namespace BocciaCoaching.Services.Training
                 .Include(b => b.Calibrations)
                 .FirstOrDefaultAsync(b => b.BocciaBallId == ballId && b.AthleteId == athleteId, ct);
 
+        /// <summary>ES: Es su atleta si le creó un macrociclo o si comparten un equipo que él entrena.</summary>
+        private async Task<bool> IsCoachOfAsync(Guid coachId, Guid athleteId, CancellationToken ct) =>
+            await context.Macrocycles.AsNoTracking()
+                .AnyAsync(m => m.CoachId == coachId && m.AthleteId == athleteId, ct) ||
+            await context.TeamsUsers.AsNoTracking()
+                .AnyAsync(tu => tu.UserId == athleteId && tu.Status &&
+                                context.Teams.Any(t => t.TeamId == tu.TeamId &&
+                                    (t.CoachId == coachId ||
+                                     context.TeamsUsers.Any(c => c.TeamId == t.TeamId && c.UserId == coachId && c.Status))), ct);
+
         public async Task<ResponseContract<List<BocciaBallDto>>> ListForCoachAsync(
             Guid coachId, Guid athleteId, CancellationToken ct = default)
         {
-            // Es su atleta si le creó un macrociclo o si comparten un equipo que él entrena.
-            var allowed = await context.Macrocycles.AsNoTracking()
-                              .AnyAsync(m => m.CoachId == coachId && m.AthleteId == athleteId, ct) ||
-                          await context.TeamsUsers.AsNoTracking()
-                              .AnyAsync(tu => tu.UserId == athleteId && tu.Status &&
-                                              context.Teams.Any(t => t.TeamId == tu.TeamId &&
-                                                  (t.CoachId == coachId ||
-                                                   context.TeamsUsers.Any(c => c.TeamId == t.TeamId && c.UserId == coachId && c.Status))), ct);
-            if (!allowed)
+            if (!await IsCoachOfAsync(coachId, athleteId, ct))
                 return ResponseContract<List<BocciaBallDto>>.NotFound("El atleta no existe o no es de tus equipos.");
             return await ListAsync(athleteId, ct);
+        }
+
+        public async Task<ResponseContract<BallPerformanceDto>> PerformanceForCoachAsync(
+            Guid coachId, Guid athleteId, CancellationToken ct = default)
+        {
+            if (!await IsCoachOfAsync(coachId, athleteId, ct))
+                return ResponseContract<BallPerformanceDto>.NotFound("El atleta no existe o no es de tus equipos.");
+            return await PerformanceAsync(athleteId, ct);
         }
 
         public async Task<ResponseContract<List<BocciaBallDto>>> ListAsync(Guid athleteId, CancellationToken ct = default)
@@ -154,7 +259,18 @@ namespace BocciaCoaching.Services.Training
                 .Include(b => b.Calibrations)
                 .OrderBy(b => b.Color).ThenBy(b => b.CreatedAt)
                 .ToListAsync(ct);
-            return ResponseContract<List<BocciaBallDto>>.Ok(balls.Select(Map).ToList());
+            // Desde cuándo está cada bola en el juego: su última entrada registrada.
+            var since = await context.BocciaBallChanges.AsNoTracking()
+                .Where(c => c.AthleteId == athleteId && c.Kind == "entra")
+                .GroupBy(c => c.BocciaBallId)
+                .Select(g => new { g.Key, Last = g.Max(c => c.ChangedAt) })
+                .ToDictionaryAsync(x => x.Key, x => x.Last, ct);
+            return ResponseContract<List<BocciaBallDto>>.Ok(balls.Select(b =>
+            {
+                var dto = Map(b);
+                if (b.Selected && since.TryGetValue(b.BocciaBallId, out var d)) dto.InGameSince = d;
+                return dto;
+            }).ToList());
         }
 
         public async Task<ResponseContract<BocciaBallDto>> SaveAsync(
@@ -166,6 +282,19 @@ namespace BocciaCoaching.Services.Training
             if (name.Length is 0 or > 60) return ResponseContract<BocciaBallDto>.Invalid("Ponle un nombre o apodo a la bola (máximo 60 caracteres).");
             var notes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim();
             if (notes is { Length: > 200 }) return ResponseContract<BocciaBallDto>.Invalid("Las notas no pueden superar 200 caracteres.");
+            var brand = string.IsNullOrWhiteSpace(dto.Brand) ? null : dto.Brand.Trim();
+            var model = string.IsNullOrWhiteSpace(dto.Model) ? null : dto.Model.Trim();
+            if (brand is { Length: > 60 } || model is { Length: > 60 })
+                return ResponseContract<BocciaBallDto>.Invalid("La marca y el modelo no pueden superar 60 caracteres.");
+            var hardness = BallSpecs.NormalizeHardness(dto.Hardness);
+            if (!string.IsNullOrWhiteSpace(dto.Hardness) && hardness == null)
+                return ResponseContract<BocciaBallDto>.Invalid("La dureza debe ser muy blanda, blanda, media, dura o muy dura.");
+            var cover = BallSpecs.NormalizeCover(dto.Cover);
+            if (!string.IsNullOrWhiteSpace(dto.Cover) && cover == null)
+                return ResponseContract<BocciaBallDto>.Invalid("La cubierta debe ser cuero o sintético.");
+            double? weight = dto.WeightG is { } w ? Math.Round(w, 1) : null;
+            if (weight is <= 150 or > 400)
+                return ResponseContract<BocciaBallDto>.Invalid("El peso debe estar entre 150 y 400 g (una bola reglamentaria pesa 275 ± 12 g).");
 
             if (ballId is { } id)
             {
@@ -175,10 +304,20 @@ namespace BocciaCoaching.Services.Training
                         .SetProperty(b => b.Color, color)
                         .SetProperty(b => b.Name, name)
                         .SetProperty(b => b.Notes, notes)
+                        .SetProperty(b => b.Brand, brand)
+                        .SetProperty(b => b.Model, model)
+                        .SetProperty(b => b.Hardness, hardness)
+                        .SetProperty(b => b.WeightG, weight)
+                        .SetProperty(b => b.Cover, cover)
                         .SetProperty(b => b.UpdatedAt, DateTime.Now), ct);
                 var reloaded = await FindAsync(athleteId, id, ct);
                 if (updated == 0 && reloaded == null) return ResponseContract<BocciaBallDto>.NotFound("La bola no existe.");
-                return ResponseContract<BocciaBallDto>.Ok(Map(reloaded!), "Bola actualizada");
+                var updatedDto = Map(reloaded!);
+                if (reloaded!.Selected)
+                    updatedDto.InGameSince = await context.BocciaBallChanges.AsNoTracking()
+                        .Where(c => c.BocciaBallId == id && c.Kind == "entra")
+                        .MaxAsync(c => (DateTime?)c.ChangedAt, ct);
+                return ResponseContract<BocciaBallDto>.Ok(updatedDto, "Bola actualizada");
             }
 
             var ball = new BocciaBall
@@ -188,6 +327,11 @@ namespace BocciaCoaching.Services.Training
                 Color = color,
                 Name = name,
                 Notes = notes,
+                Brand = brand,
+                Model = model,
+                Hardness = hardness,
+                WeightG = weight,
+                Cover = cover,
             };
             context.BocciaBalls.Add(ball);
             await context.SaveChangesAsync(ct);
@@ -196,9 +340,11 @@ namespace BocciaCoaching.Services.Training
 
         public async Task<ResponseContract<bool>> DeleteAsync(Guid athleteId, Guid ballId, CancellationToken ct = default)
         {
-            var owns = await context.BocciaBalls.AsNoTracking()
-                .AnyAsync(b => b.BocciaBallId == ballId && b.AthleteId == athleteId, ct);
-            if (!owns) return ResponseContract<bool>.NotFound("La bola no existe.");
+            var ball = await context.BocciaBalls.AsNoTracking()
+                .FirstOrDefaultAsync(b => b.BocciaBallId == ballId && b.AthleteId == athleteId, ct);
+            if (ball == null) return ResponseContract<bool>.NotFound("La bola no existe.");
+            // Si estaba en el juego, su salida queda en el registro de cambios.
+            if (ball.Selected) await LogChangeAsync(athleteId, ball, "sale", ct);
             await context.BocciaBallCalibrations.Where(p => p.BocciaBallId == ballId).ExecuteDeleteAsync(ct);
             await context.BocciaBalls.Where(b => b.BocciaBallId == ballId).ExecuteDeleteAsync(ct);
             return ResponseContract<bool>.Ok(true, "Bola eliminada");
@@ -221,8 +367,14 @@ namespace BocciaCoaching.Services.Training
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(b => b.Selected, selected)
                     .SetProperty(b => b.UpdatedAt, DateTime.Now), ct);
+            if (ball.Selected != selected) await LogChangeAsync(athleteId, ball, selected ? "entra" : "sale", ct);
             ball.Selected = selected;
-            return ResponseContract<BocciaBallDto>.Ok(Map(ball), selected ? "Bola elegida para jugar" : "Bola fuera del juego");
+            var result = Map(ball);
+            if (selected)
+                result.InGameSince = await context.BocciaBallChanges.AsNoTracking()
+                    .Where(c => c.BocciaBallId == ballId && c.Kind == "entra")
+                    .MaxAsync(c => (DateTime?)c.ChangedAt, ct);
+            return ResponseContract<BocciaBallDto>.Ok(result, selected ? "Bola elegida para jugar" : "Bola fuera del juego");
         }
 
         public async Task<ResponseContract<BocciaBallDto>> AddPointAsync(
@@ -266,6 +418,206 @@ namespace BocciaCoaching.Services.Training
             return ResponseContract<BocciaBallDto>.Ok(Map((await FindAsync(athleteId, point.BocciaBallId, ct))!), "Medición eliminada");
         }
 
+        /// <summary>
+        /// ES: Registra que la bola entró o salió del juego. Si el mismo día había hecho lo contrario
+        /// (la eligió y se arrepintió), ambos se anulan y no queda un cambio falso.
+        /// </summary>
+        private async Task LogChangeAsync(Guid athleteId, BocciaBall ball, string kind, CancellationToken ct)
+        {
+            var today = DateTime.Today;
+            var opposite = kind == "entra" ? "sale" : "entra";
+            var undone = await context.BocciaBallChanges
+                .Where(c => c.AthleteId == athleteId && c.BocciaBallId == ball.BocciaBallId &&
+                            c.Kind == opposite && c.ChangedAt >= today)
+                .ExecuteDeleteAsync(ct);
+            if (undone > 0) return;
+            context.BocciaBallChanges.Add(new BocciaBallChange
+            {
+                BocciaBallChangeId = Guid.NewGuid(),
+                AthleteId = athleteId,
+                BocciaBallId = ball.BocciaBallId,
+                Kind = kind,
+                BallName = ball.Name.Length > 60 ? ball.Name[..60] : ball.Name,
+                Color = ball.Color,
+                Detail = BallSpecs.Summary(ball) is { } d && d.Length > 140 ? d[..140] : BallSpecs.Summary(ball),
+                ChangedAt = DateTime.Now,
+            });
+            await context.SaveChangesAsync(ct);
+        }
+
+        // ── Rendimiento por juego de bolas ───────────────────────────
+
+        private static readonly string[] MonthsEs =
+            ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+        private static string Day(DateTime d) => $"{d.Day} {MonthsEs[d.Month - 1]}";
+
+        private static string AreaLabel(string area) => area switch
+        {
+            "fuerza" => "control de fuerza",
+            "direccion" => "control de dirección",
+            _ => "SAREMAS+",
+        };
+
+        /// <summary>ES: "entró R6 (Mega Boccia · muy dura), salió R3 (Ultimate · blanda)".</summary>
+        private static string Describe(IEnumerable<BallChangeItemDto> items)
+        {
+            string One(BallChangeItemDto i) => i.Detail == null ? i.BallName : $"{i.BallName} ({i.Detail})";
+            var parts = new List<string>();
+            var ins = items.Where(i => i.Kind == "entra").ToList();
+            var outs = items.Where(i => i.Kind == "sale").ToList();
+            if (ins.Count > 0) parts.Add((ins.Count == 1 ? "entró " : "entraron ") + string.Join(", ", ins.Select(One)));
+            if (outs.Count > 0) parts.Add((outs.Count == 1 ? "salió " : "salieron ") + string.Join(", ", outs.Select(One)));
+            return string.Join("; ", parts);
+        }
+
+        public async Task<ResponseContract<BallPerformanceDto>> PerformanceAsync(Guid athleteId, CancellationToken ct = default)
+        {
+            var dto = new BallPerformanceDto();
+
+            // Evaluaciones: control de fuerza, control de dirección y SAREMAS+ (0-100 %).
+            var strength = await context.StrengthStatistics.AsNoTracking()
+                .Where(s => s.AthleteId == athleteId && s.AssessStrength != null)
+                .Select(s => new { Date = s.AssessStrength!.EvaluationDate, Pct = s.EffectivenessPercentage })
+                .ToListAsync(ct);
+            var direction = await context.DirectionStatistics.AsNoTracking()
+                .Where(s => s.AthleteId == athleteId && s.AssessDirection != null)
+                .Select(s => new { Date = s.AssessDirection!.EvaluationDate, Pct = s.EffectivenessPercentage })
+                .ToListAsync(ct);
+            var saremas = await context.SaremasThrows.AsNoTracking()
+                .Where(t => t.AthleteId == athleteId && t.Status &&
+                            t.SaremasEvaluation != null && t.SaremasEvaluation.State == "Completed")
+                .GroupBy(t => new { t.SaremasEvalId, t.SaremasEvaluation!.EvaluationDate })
+                .Select(g => new { Date = g.Key.EvaluationDate, Avg = g.Average(t => (double)t.ScoreObtained) })
+                .ToListAsync(ct);
+            dto.Evaluations = strength.Select(s => new BallEvalPointDto { Date = s.Date, Area = "fuerza", Percent = Math.Round(s.Pct, 1) })
+                .Concat(direction.Select(s => new BallEvalPointDto { Date = s.Date, Area = "direccion", Percent = Math.Round(s.Pct, 1) }))
+                .Concat(saremas.Select(s => new BallEvalPointDto { Date = s.Date, Area = "saremas", Percent = Math.Round(s.Avg / 5.0 * 100, 1) }))
+                .OrderBy(e => e.Date)
+                .ToList();
+
+            // Cambios de bolas, agrupados por día.
+            var changes = await context.BocciaBallChanges.AsNoTracking()
+                .Where(c => c.AthleteId == athleteId)
+                .OrderBy(c => c.ChangedAt)
+                .ToListAsync(ct);
+            var days = changes.GroupBy(c => c.ChangedAt.Date).OrderBy(g => g.Key).ToList();
+            dto.Changes = days.AsEnumerable().Reverse().Select(g => new BallChangeDayDto
+            {
+                Date = g.Key,
+                Items = g.Select(c => new BallChangeItemDto
+                {
+                    BocciaBallId = c.BocciaBallId, Kind = c.Kind, BallName = c.BallName, Color = c.Color, Detail = c.Detail,
+                }).ToList(),
+            }).ToList();
+
+            // Bolas actuales y datos de las que ya no existen (tomados del registro).
+            var balls = await context.BocciaBalls.AsNoTracking().Where(b => b.AthleteId == athleteId).ToListAsync(ct);
+            var info = new Dictionary<Guid, BallInSetDto>();
+            foreach (var c in changes)
+                info[c.BocciaBallId] = new BallInSetDto { BocciaBallId = c.BocciaBallId, Name = c.BallName, Color = c.Color, Detail = c.Detail };
+            foreach (var b in balls)
+                info[b.BocciaBallId] = new BallInSetDto { BocciaBallId = b.BocciaBallId, Name = b.Name, Color = b.Color, Detail = BallSpecs.Summary(b) };
+
+            // Reconstruye el juego de cada periodo desde el actual hacia atrás.
+            var set = balls.Where(b => b.Selected).Select(b => b.BocciaBallId).ToHashSet();
+            var raw = new List<(DateTime? From, DateTime? To, HashSet<Guid> Set, List<BallChangeItemDto> Items)>();
+            DateTime? to = null;
+            for (var i = days.Count - 1; i >= 0; i--)
+            {
+                var items = dto.Changes[days.Count - 1 - i].Items;
+                raw.Add((days[i].Key, to, new HashSet<Guid>(set), items));
+                foreach (var c in days[i])
+                {
+                    if (c.Kind == "entra") set.Remove(c.BocciaBallId);
+                    else if (c.Kind == "sale") set.Add(c.BocciaBallId);
+                }
+                to = days[i].Key;
+            }
+            raw.Add((null, to, set, new List<BallChangeItemDto>()));
+
+            var areas = new[] { "fuerza", "direccion", "saremas" };
+            foreach (var (from, until, ids, items) in raw)
+            {
+                var evals = dto.Evaluations
+                    .Where(e => (from == null || e.Date >= from) && (until == null || e.Date < until))
+                    .ToList();
+                dto.Periods.Add(new BallPeriodDto
+                {
+                    From = from,
+                    To = until,
+                    Current = until == null,
+                    Changes = items,
+                    Evaluations = evals.Select(e => e.Date.Date).Distinct().Count(),
+                    Balls = ids.Where(info.ContainsKey).Select(id => info[id])
+                        .OrderBy(b => b.Color).ThenBy(b => b.Name).ToList(),
+                    Areas = areas.Select(a =>
+                    {
+                        var ofArea = evals.Where(e => e.Area == a).ToList();
+                        return new BallPeriodAreaDto
+                        {
+                            Area = a,
+                            Count = ofArea.Count,
+                            Average = ofArea.Count == 0 ? null : Math.Round(ofArea.Average(e => e.Percent), 1),
+                        };
+                    }).ToList(),
+                });
+            }
+            // Diferencia de cada periodo con el anterior (el siguiente en la lista).
+            for (var i = 0; i < dto.Periods.Count - 1; i++)
+                foreach (var area in dto.Periods[i].Areas)
+                {
+                    var prev = dto.Periods[i + 1].Areas.First(a => a.Area == area.Area);
+                    if (area.Average != null && prev.Average != null)
+                        area.Change = Math.Round(area.Average.Value - prev.Average.Value, 1);
+                }
+            // El periodo previo al primer cambio solo interesa si tiene evaluaciones.
+            if (dto.Periods.Count > 1 && dto.Periods[^1].Evaluations == 0) dto.Periods.RemoveAt(dto.Periods.Count - 1);
+
+            // Avisos de los últimos cambios.
+            const double threshold = 5;
+            foreach (var (period, index) in dto.Periods.Select((p, i) => (p, i)).Where(x => x.p.From != null).Take(3))
+            {
+                var what = Describe(period.Changes);
+                if (period.Evaluations == 0)
+                {
+                    if (index == 0)
+                        dto.Insights.Add(new BallInsightDto
+                        {
+                            Kind = "sin_datos",
+                            Date = period.From!.Value,
+                            Text = $"Aún no hay evaluaciones desde el cambio del {Day(period.From!.Value)} ({what}). " +
+                                   "Haz una evaluación para saber cómo te va con estas bolas.",
+                        });
+                    continue;
+                }
+                var downs = period.Areas.Where(a => a.Change <= -threshold).ToList();
+                var ups = period.Areas.Where(a => a.Change >= threshold).ToList();
+                var prevAreas = index + 1 < dto.Periods.Count ? dto.Periods[index + 1].Areas : null;
+                string Pts(BallPeriodAreaDto a)
+                {
+                    var before = prevAreas?.First(p => p.Area == a.Area).Average;
+                    return $"{AreaLabel(a.Area)} {(a.Change < 0 ? "bajó" : "subió")} {Math.Abs(a.Change!.Value):0.#} pts" +
+                           (before == null ? "" : $" ({before:0.#} → {a.Average:0.#} %)");
+                }
+                if (downs.Count > 0)
+                    dto.Insights.Add(new BallInsightDto
+                    {
+                        Kind = "baja",
+                        Date = period.From!.Value,
+                        Text = $"Desde el cambio del {Day(period.From!.Value)} ({what}): " + string.Join(", ", downs.Select(Pts)) + ".",
+                    });
+                if (ups.Count > 0)
+                    dto.Insights.Add(new BallInsightDto
+                    {
+                        Kind = "sube",
+                        Date = period.From!.Value,
+                        Text = $"Con el cambio del {Day(period.From!.Value)} ({what}): " + string.Join(", ", ups.Select(Pts)) + ".",
+                    });
+            }
+            return ResponseContract<BallPerformanceDto>.Ok(dto);
+        }
+
         // ── Modelo ───────────────────────────────────────────────────
 
         private static BocciaBallDto Map(BocciaBall b)
@@ -278,6 +630,11 @@ namespace BocciaCoaching.Services.Training
                 Name = b.Name,
                 Notes = b.Notes,
                 Selected = b.Selected,
+                Brand = b.Brand,
+                Model = b.Model,
+                Hardness = b.Hardness,
+                WeightG = b.WeightG,
+                Cover = b.Cover,
                 Points = points.Select(p => new BallPointDto
                 {
                     BocciaBallCalibrationId = p.BocciaBallCalibrationId,

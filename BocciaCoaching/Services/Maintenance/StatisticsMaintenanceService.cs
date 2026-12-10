@@ -524,6 +524,26 @@ namespace BocciaCoaching.Services.Maintenance
                 """, ct);
             // Tipo de piso de cada medición (baldosa, taraflex, madera): las existentes quedan en baldosa.
             await EnsureColumnAsync("BocciaBallCalibration", "Floor", "varchar(12) NOT NULL DEFAULT 'baldosa'", ct);
+            // Ficha de cada bola (todas las categorías) y registro de cambios del juego de bolas.
+            await EnsureColumnAsync("BocciaBall", "Brand", "varchar(60) NULL", ct);
+            await EnsureColumnAsync("BocciaBall", "Model", "varchar(60) NULL", ct);
+            await EnsureColumnAsync("BocciaBall", "Hardness", "varchar(12) NULL", ct);
+            await EnsureColumnAsync("BocciaBall", "WeightG", "double NULL", ct);
+            await EnsureColumnAsync("BocciaBall", "Cover", "varchar(12) NULL", ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `BocciaBallChange` (
+                    `BocciaBallChangeId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AthleteId`          char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `BocciaBallId`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Kind`               varchar(10) NOT NULL,
+                    `BallName`           varchar(60) NOT NULL,
+                    `Color`              varchar(10) NOT NULL,
+                    `Detail`             varchar(140) NULL,
+                    `ChangedAt`          datetime(6) NOT NULL,
+                    PRIMARY KEY (`BocciaBallChangeId`),
+                    INDEX `IX_BocciaBallChange_Athlete` (`AthleteId`, `ChangedAt`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             // Días y franjas en que cada atleta puede entrenar (guía para el entrenador).
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `AthleteAvailability` (
