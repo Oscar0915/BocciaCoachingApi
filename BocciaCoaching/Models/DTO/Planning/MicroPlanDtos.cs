@@ -122,7 +122,7 @@ public sealed class MicroPlanDto
 
 /// <summary>
 /// ES: Distribución del macrociclo para la semana (6 componentes) convertida a una sesión al 100 %:
-/// minutos para física general, teórica y psicológica; lanzamientos para física especial (propulsión),
+/// minutos para física general, teórica y psicológica; lanzamientos para física específica (propulsión),
 /// técnica (SAREMAS+) y táctica (2x1 y escenarios).
 /// </summary>
 public sealed class MicroPlanMacroLoadDto
