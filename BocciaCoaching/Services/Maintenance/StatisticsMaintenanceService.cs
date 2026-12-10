@@ -517,10 +517,13 @@ namespace BocciaCoaching.Services.Maintenance
                     `RampHeightCm`            double NOT NULL,
                     `DistanceCm`              double NOT NULL,
                     `MeasuredAt`              datetime(6) NOT NULL,
+                    `Floor`                   varchar(12) NOT NULL DEFAULT 'baldosa',
                     PRIMARY KEY (`BocciaBallCalibrationId`),
                     INDEX `IX_BocciaBallCalibration_Ball` (`BocciaBallId`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+            // Tipo de piso de cada medición (baldosa, taraflex, madera): las existentes quedan en baldosa.
+            await EnsureColumnAsync("BocciaBallCalibration", "Floor", "varchar(12) NOT NULL DEFAULT 'baldosa'", ct);
             // Días y franjas en que cada atleta puede entrenar (guía para el entrenador).
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `AthleteAvailability` (
