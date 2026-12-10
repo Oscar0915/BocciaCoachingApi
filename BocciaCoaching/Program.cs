@@ -297,6 +297,7 @@ builder.Services.AddScoped<BocciaCoaching.Services.Training.IBocciaBallService, 
 builder.Services.AddScoped<BocciaCoaching.Services.Profile.IProfileVerificationService, BocciaCoaching.Services.Profile.ProfileVerificationService>();
 builder.Services.AddSingleton<BocciaCoaching.Services.Planning.MacroChatSignal>();
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.IMacrocycleCollabService, BocciaCoaching.Services.Planning.MacrocycleCollabService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Training.ISessionAccess, BocciaCoaching.Services.Training.SessionAccess>();
 builder.Services.AddScoped<BocciaCoaching.Services.Feed.IFeedService, BocciaCoaching.Services.Feed.FeedService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Training.IAthleteAvailabilityService, BocciaCoaching.Services.Training.AthleteAvailabilityService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Training.ITrainingRulesService, BocciaCoaching.Services.Training.TrainingRulesService>();

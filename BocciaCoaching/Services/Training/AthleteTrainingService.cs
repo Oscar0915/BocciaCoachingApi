@@ -53,6 +53,14 @@ namespace BocciaCoaching.Services.Training
         private static bool IsDone(string? status) => Norm(status) is "terminada" or "finalizada";
         private static bool IsCancelled(string? status) => Norm(status) == "cancelada";
         private static bool IsInProgress(string? status) => Norm(status) == "en_proceso";
+
+        /// <summary>
+        /// ES: El atleta solo registra mientras la sesión está en curso; terminada queda cerrada
+        /// (solo la ve). El entrenador, en modo entrenador, todavía puede completar o corregir.
+        /// </summary>
+        private bool CanRecord(string? status) => IsInProgress(status) || (ByCoach && IsDone(status));
+
+        private const string ClosedMessage = "La sesión ya terminó: solo puedes verla.";
         private static string Norm(string? status) => (status ?? "").Trim().ToLowerInvariant();
 
         private sealed class SessionRow
@@ -362,7 +370,8 @@ namespace BocciaCoaching.Services.Training
                 return ResponseContract<TrainingPlayerSectionDto>.NotFound("El ejercicio no existe o no es tuyo.");
             var session = section.SessionPart!.TrainingSession!;
             if (!IsInProgress(session.Status))
-                return ResponseContract<TrainingPlayerSectionDto>.Invalid("Inicia la sesión para registrar tus ejercicios.");
+                return ResponseContract<TrainingPlayerSectionDto>.Invalid(
+                    IsDone(session.Status) ? ClosedMessage : "Inicia la sesión para registrar tus ejercicios.");
 
             var now = DateTime.Now;
             var rules = await RulesAsync(session.Microcycle!.Macrocycle!.TeamId, athleteId, ct);
@@ -433,6 +442,8 @@ namespace BocciaCoaching.Services.Training
                     return ResponseContract<TrainingFinishResultDto>.NotFound("La sesión no existe o no es tuya.");
 
                 var alreadyDone = IsDone(session.Status);
+                if (alreadyDone && !ByCoach)
+                    return ResponseContract<TrainingFinishResultDto>.Invalid(ClosedMessage);
                 if (!alreadyDone && !IsInProgress(session.Status))
                     return ResponseContract<TrainingFinishResultDto>.Invalid("La sesión no está en curso.");
 
@@ -507,8 +518,9 @@ namespace BocciaCoaching.Services.Training
                 .FirstOrDefaultAsync(s => s.TrainingSessionId == sessionId &&
                                           s.Microcycle!.Macrocycle!.AthleteId == athleteId, ct);
             if (session is null) return ResponseContract<TrainingPlayerDto>.NotFound("La sesión no existe o no es tuya.");
-            if (!IsInProgress(session.Status) && !IsDone(session.Status))
-                return ResponseContract<TrainingPlayerDto>.Invalid("Inicia la sesión para subir fotos de evidencia.");
+            if (!CanRecord(session.Status))
+                return ResponseContract<TrainingPlayerDto>.Invalid(
+                    IsDone(session.Status) ? ClosedMessage : "Inicia la sesión para subir fotos de evidencia.");
             if (file is null || file.Length == 0) return ResponseContract<TrainingPlayerDto>.Invalid("La foto está vacía.");
             if (file.Length > 8 * 1024 * 1024) return ResponseContract<TrainingPlayerDto>.Invalid("La foto no puede pesar más de 8 MB.");
 
@@ -544,6 +556,7 @@ namespace BocciaCoaching.Services.Training
                 .FirstOrDefaultAsync(s => s.TrainingSessionId == sessionId &&
                                           s.Microcycle!.Macrocycle!.AthleteId == athleteId, ct);
             if (session is null) return ResponseContract<TrainingPlayerDto>.NotFound("La sesión no existe o no es tuya.");
+            if (!CanRecord(session.Status)) return ResponseContract<TrainingPlayerDto>.Invalid(ClosedMessage);
             var path = slot switch
             {
                 1 => session.PhotoEvidence1,
@@ -584,8 +597,9 @@ namespace BocciaCoaching.Services.Training
                 return ResponseContract<TrainingPlayerDto>.Invalid("Cómo te salió el bloque va de 1 a 5.");
             var part = await PartAsync(athleteId, partId, ct);
             if (part is null) return ResponseContract<TrainingPlayerDto>.NotFound("El bloque no existe o no es tuyo.");
-            if (!IsInProgress(part.TrainingSession!.Status) && !IsDone(part.TrainingSession.Status))
-                return ResponseContract<TrainingPlayerDto>.Invalid("Inicia la sesión para registrar el RPE del bloque.");
+            if (!CanRecord(part.TrainingSession!.Status))
+                return ResponseContract<TrainingPlayerDto>.Invalid(
+                    IsDone(part.TrainingSession.Status) ? ClosedMessage : "Inicia la sesión para registrar el RPE del bloque.");
             part.AthleteRpe = dto.Rpe;
             if (dto.Score != null) part.AthleteScore = dto.Score;
             part.RpeAt = DateTime.Now;
@@ -599,8 +613,9 @@ namespace BocciaCoaching.Services.Training
         {
             var part = await PartAsync(athleteId, partId, ct);
             if (part is null) return ResponseContract<TrainingPlayerDto>.NotFound("El bloque no existe o no es tuyo.");
-            if (!IsInProgress(part.TrainingSession!.Status) && !IsDone(part.TrainingSession.Status))
-                return ResponseContract<TrainingPlayerDto>.Invalid("Inicia la sesión para subir fotos de evidencia.");
+            if (!CanRecord(part.TrainingSession!.Status))
+                return ResponseContract<TrainingPlayerDto>.Invalid(
+                    IsDone(part.TrainingSession.Status) ? ClosedMessage : "Inicia la sesión para subir fotos de evidencia.");
             if (file is null || file.Length == 0) return ResponseContract<TrainingPlayerDto>.Invalid("La foto está vacía.");
             if (file.Length > 8 * 1024 * 1024) return ResponseContract<TrainingPlayerDto>.Invalid("La foto no puede pesar más de 8 MB.");
 
@@ -626,6 +641,7 @@ namespace BocciaCoaching.Services.Training
         {
             var part = await PartAsync(athleteId, partId, ct);
             if (part is null) return ResponseContract<TrainingPlayerDto>.NotFound("El bloque no existe o no es tuyo.");
+            if (!CanRecord(part.TrainingSession!.Status)) return ResponseContract<TrainingPlayerDto>.Invalid(ClosedMessage);
             if (string.IsNullOrWhiteSpace(part.PhotoEvidence))
                 return ResponseContract<TrainingPlayerDto>.NotFound("El bloque no tiene foto.");
             await fileStorage.DeleteFileAsync(part.PhotoEvidence);
