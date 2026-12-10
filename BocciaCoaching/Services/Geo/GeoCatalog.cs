@@ -21,7 +21,8 @@ namespace BocciaCoaching.Services.Geo
         /// <summary>ES: Cómo se llama el primer nivel en ese país (Departamento, Estado, Provincia...).</summary>
         public string? SubdivisionLabel { get; set; }
         /// <summary>ES: Tiene municipios en el catálogo (Colombia: DIVIPOLA; Brasil: IBGE; Argentina: localidades INDEC;
-        /// Chile: comunas CUT; Perú: distritos INEI; Venezuela: municipios INE; México: municipios INEGI).</summary>
+        /// Chile: comunas CUT; Perú: distritos INEI; Venezuela: municipios INE; México: municipios INEGI;
+        /// Ecuador: cantones DPA del INEC).</summary>
         public bool HasMunicipalities { get; set; }
         /// <summary>ES: Cómo se llama el segundo nivel en ese país (Municipio, Localidad...).</summary>
         public string? MunicipalityLabel { get; set; }
@@ -57,7 +58,7 @@ namespace BocciaCoaching.Services.Geo
     /// localidad censal del INDEC en Argentina (8 dígitos, 82084270 = Rosario) o comuna de Chile ("CL" + CUT de
     /// 5 dígitos, CL13101 = Santiago; el prefijo evita choques con DIVIPOLA, p. ej. 05101) o distrito de Perú
     /// ("PE" + ubigeo INEI de 6 dígitos, PE150122 = Miraflores) o municipio de Venezuela ("VE" + código INE de
-    /// 4 dígitos, VE0101 = Libertador) o municipio de México ("MX" + clave INEGI de 5 dígitos, MX19039 = Monterrey).</summary>
+    /// 4 dígitos, VE0101 = Libertador) o municipio de México ("MX" + clave INEGI de 5 dígitos, MX19039 = Monterrey) o cantón de Ecuador ("EC" + código DPA de 4 dígitos, EC0101 = Cuenca).</summary>
     public sealed class GeoMunicipality
     {
         public string Code { get; set; } = string.Empty;
@@ -154,6 +155,10 @@ namespace BocciaCoaching.Services.Geo
     /// cuando es distinta, para encontrarlos por la ciudad: "Iribarren (Barquisimeto)".</item>
     /// <item>Municipios de México: INEGI (2.478 municipios y alcaldías, código MX + entidad + municipio). Las ciudades
     /// conocidas con otro nombre van entre paréntesis: "Benito Juárez (Cancún)", "Centro (Villahermosa)".</item>
+    /// <item>Cantones de Ecuador: CONALI / INEC julio 2026 (223, código EC + DPA). Quito es el Distrito Metropolitano
+    /// y la ciudad va entre paréntesis cuando la cabecera se llama distinto: "Morona (Macas)".</item>
+    /// <item>Desde Ecuador, cada país nuevo se genera con tools/geo/build.py y guarda el código oficial de su
+    /// primer nivel en <see cref="GeoSubdivision.Official"/>.</item>
     /// </list>
     /// </summary>
     public sealed class GeoCatalog : IGeoCatalog
@@ -194,6 +199,9 @@ namespace BocciaCoaching.Services.Geo
             ["cdmx"] = "MX-CMX", ["df"] = "MX-CMX", ["distrito federal"] = "MX-CMX", ["mexico df"] = "MX-CMX",
             ["ciudad de mexico"] = "MX-CMX", ["estado de mexico"] = "MX-MEX", ["edomex"] = "MX-MEX", ["coahuila"] = "MX-COA",
             ["michoacan"] = "MX-MIC", ["veracruz"] = "MX-VER",
+            // Ecuador.
+            ["tsachilas"] = "EC-SD", ["santo domingo de los colorados"] = "EC-SD", ["islas galapagos"] = "EC-W",
+            ["zamora"] = "EC-Z", ["morona"] = "EC-S",
         };
 
         private static IGeoCatalog? _current;

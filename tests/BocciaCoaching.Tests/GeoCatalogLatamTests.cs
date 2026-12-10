@@ -31,6 +31,7 @@ public class GeoCatalogLatamTests
     [InlineData("PE", 1891, "Distrito")]
     [InlineData("VE", 335, "Municipio")]
     [InlineData("MX", 2478, "Municipio")]
+    [InlineData("EC", 223, "Cantón")]
     public void Pais_TieneSusMunicipios(string country, int total, string label)
     {
         var c = Geo.Country(country);
@@ -48,6 +49,7 @@ public class GeoCatalogLatamTests
     [InlineData("PE150101", "Lima", "PE-LMA")]
     [InlineData("VE0101", "Libertador (Caracas)", "VE-A")]
     [InlineData("MX19039", "Monterrey", "MX-NLE")]
+    [InlineData("EC1701", "Quito", "EC-P")]
     public void Municipio_SeResuelvePorCodigo(string code, string name, string subdivision)
     {
         var place = Geo.Place(code);
@@ -63,9 +65,30 @@ public class GeoCatalogLatamTests
     [InlineData("PE", "PE-LMA", "San Isidro", "PE150131")]
     [InlineData("VE", "VE-A", "Caracas", "VE0101")]
     [InlineData("MX", "MX-ROO", "Cancún", "MX23005")]
+    [InlineData("EC", "EC-S", "Macas", "EC1401")]
     public void Municipio_SeEncuentraPorNombreOCiudad(string country, string subdivision, string text, string code)
     {
         Geo.MatchMunicipality(country, subdivision, text)?.Code.Should().Be(code);
+    }
+
+    /// <summary>ES: Los países agregados con tools/geo/build.py se reconocen por el código oficial de su primer nivel.</summary>
+    [Theory]
+    [InlineData("EC", "17", "EC-P")]
+    [InlineData("EC", "09", "EC-G")]
+    [InlineData("EC", "Tsáchilas", "EC-SD")]
+    public void Subdivision_SeReconocePorCodigoOficial(string country, string text, string expected)
+    {
+        Geo.MatchSubdivision(country, text)?.Code.Should().Be(expected);
+    }
+
+    [Fact]
+    public void Ecuador_IncluyeLosCantonesNuevosYExcluyeLasZonasEnEstudio()
+    {
+        Geo.Place("EC1413")?.MunicipalityName.Should().Be("Sevilla Don Bosco");
+        Geo.Place("EC0809")?.MunicipalityName.Should().Be("Borbón");
+        Geo.Municipality("EC1390").Should().BeNull();
+        Geo.MunicipalitiesOf("EC-G").Should().HaveCount(25);
+        Geo.Subdivision("EC-P")!.OfficialSource.Should().Be("INEC");
     }
 
     [Fact]
