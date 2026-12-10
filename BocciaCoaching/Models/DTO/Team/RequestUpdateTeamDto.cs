@@ -25,6 +25,8 @@
         public bool? Bc2 { get; set; }
         public bool? Bc3 { get; set; }
         public bool? Bc4 { get; set; }
+        /// <summary>ES: Nivel del equipo: club | liga | regional | federacion.</summary>
+        public string? Level { get; set; }
         public string? Country { get; set;  }
         public string? Region { get; set;  }
         /// <summary>ES: País ISO 3166-1 alfa-2 (p. ej. CO).</summary>

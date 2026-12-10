@@ -74,6 +74,34 @@ namespace BocciaCoaching.Services.Maintenance
             return count > 0;
         }
 
+        /// <summary>
+        /// ES: Un macro activo por atleta: si un atleta tiene varios sin archivar (de equipos distintos),
+        /// queda activo el más reciente y los demás pasan al historial. Idempotente.
+        /// </summary>
+        private async Task ArchiveDuplicatedMacrosAsync(CancellationToken ct)
+        {
+            try
+            {
+                var archived = await context.Database.ExecuteSqlRawAsync("""
+                    UPDATE `Macrocycle` m
+                    JOIN (
+                        SELECT `AthleteId`, MAX(`CreatedAt`) AS `Latest`
+                        FROM `Macrocycle`
+                        WHERE `ArchivedAt` IS NULL
+                        GROUP BY `AthleteId`
+                        HAVING COUNT(*) > 1
+                    ) d ON d.`AthleteId` = m.`AthleteId`
+                    SET m.`ArchivedAt` = UTC_TIMESTAMP(6)
+                    WHERE m.`ArchivedAt` IS NULL AND m.`CreatedAt` < d.`Latest`
+                    """, ct);
+                if (archived > 0) logger.LogInformation("Macrocycle: {Count} macros archivados (un activo por atleta)", archived);
+            }
+            catch (Exception e)
+            {
+                logger.LogWarning(e, "No se pudieron archivar los macros duplicados");
+            }
+        }
+
         private async Task<bool> EnsureTablesAsync(CancellationToken ct)
         {
             var created = false;
@@ -84,6 +112,12 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("User", "VerifiedAt", "datetime(6) NULL", ct);
             await EnsureColumnAsync("User", "VerifiedRole", "varchar(12) NULL", ct);
             await EnsureColumnAsync("User", "VerifiedSummary", "varchar(200) NULL", ct);
+            // Macro único por atleta (los demás quedan archivados) y nivel de los equipos.
+            await EnsureColumnAsync("Macrocycle", "ArchivedAt", "datetime(6) NULL", ct);
+            await EnsureColumnAsync("Macrocycle", "PendingEditorId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
+            await EnsureColumnAsync("Macrocycle", "PendingEditorAt", "datetime(6) NULL", ct);
+            await EnsureColumnAsync("Team", "Level", "varchar(12) NULL", ct);
+            await ArchiveDuplicatedMacrosAsync(ct);
             if (!await TableExistsAsync("AthletesToEvaluated", ct))
             {
                 await context.Database.ExecuteSqlRawAsync("""
@@ -528,6 +562,44 @@ namespace BocciaCoaching.Services.Maintenance
                 """, ct);
             // Tipo de piso de cada medición (baldosa, taraflex, madera): las existentes quedan en baldosa.
             await EnsureColumnAsync("BocciaBallCalibration", "Floor", "varchar(12) NOT NULL DEFAULT 'baldosa'", ct);
+            // Macro compartido: solicitudes de cambio y chat del macro.
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `MacrocycleChangeRequest` (
+                    `MacrocycleChangeRequestId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `MacrocycleId`              char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `RequesterId`               char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `TargetKind`                varchar(12) NOT NULL,
+                    `TargetId`                  char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `TargetLabel`               varchar(120) NOT NULL,
+                    `Field`                     varchar(20) NOT NULL,
+                    `CurrentValue`              varchar(200) NULL,
+                    `ProposedValue`             varchar(200) NOT NULL,
+                    `ProposedLoad`              double NULL,
+                    `ProposedMicroTypeId`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `PayloadJson`               text NULL,
+                    `Reason`                    varchar(1000) NOT NULL,
+                    `Status`                    varchar(12) NOT NULL,
+                    `DecidedById`               char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `DecidedAt`                 datetime(6) NULL,
+                    `DecisionNote`              varchar(500) NULL,
+                    `CreatedAt`                 datetime(6) NOT NULL,
+                    `UpdatedAt`                 datetime(6) NOT NULL,
+                    PRIMARY KEY (`MacrocycleChangeRequestId`),
+                    INDEX `IX_MacrocycleChangeRequest_Macro` (`MacrocycleId`, `Status`, `UpdatedAt`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `MacrocycleComment` (
+                    `MacrocycleCommentId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `MacrocycleId`        char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `ChangeRequestId`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `AuthorId`            char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Text`                varchar(2000) NOT NULL,
+                    `CreatedAt`           datetime(6) NOT NULL,
+                    PRIMARY KEY (`MacrocycleCommentId`),
+                    INDEX `IX_MacrocycleComment_Macro` (`MacrocycleId`, `CreatedAt`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             // Verificación de perfil: solicitudes y sus archivos (se borran al decidir).
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `ProfileVerification` (

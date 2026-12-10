@@ -12,6 +12,10 @@ namespace BocciaCoaching.Models.DTO.Macrocycle
         public Guid CoachId { get; set; }
         public Guid TeamId { get; set; }
         public DateTime CreatedAt { get; set; }
+        /// <summary>ES: Archivado (historial). Null: es el macro activo del atleta.</summary>
+        public DateTime? ArchivedAt { get; set; }
+        /// <summary>ES: Quien edita el macro (los demás entrenadores del atleta solo lo ven y proponen cambios).</summary>
+        public string? EditorName { get; set; }
         public DateTime? UpdatedAt { get; set; }
 
         public List<MacrocycleEventResponseDto> Events { get; set; } = new();

@@ -114,6 +114,8 @@ namespace BocciaCoaching.Data
         public DbSet<AthleteAvailability> AthleteAvailabilities { get; set; }
         public DbSet<ProfileVerification> ProfileVerifications { get; set; }
         public DbSet<ProfileVerificationFile> ProfileVerificationFiles { get; set; }
+        public DbSet<MacrocycleChangeRequest> MacrocycleChangeRequests { get; set; }
+        public DbSet<MacrocycleComment> MacrocycleComments { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

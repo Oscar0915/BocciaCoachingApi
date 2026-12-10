@@ -42,7 +42,9 @@ namespace BocciaCoaching.Repositories.Macrocycle
                     CoachName = m.Coach != null ? m.Coach.FirstName + " " + m.Coach.LastName : "",
                     TeamId = m.TeamId,
                     TeamName = m.Team != null ? m.Team.NameTeam : "",
-                    CreatedAt = m.CreatedAt
+                    CreatedAt = m.CreatedAt,
+                    ArchivedAt = m.ArchivedAt,
+                    EditorName = m.Coach != null ? m.Coach.FirstName + " " + m.Coach.LastName : null
                 })
                 .ToListAsync();
         }
@@ -51,7 +53,8 @@ namespace BocciaCoaching.Repositories.Macrocycle
         {
             return await _context.Macrocycles
                 .AsNoTracking()
-                .Where(m => m.TeamId == teamId)
+                .Where(m => m.TeamId == teamId ||
+                            (m.ArchivedAt == null && _context.TeamsUsers.Any(tu => tu.TeamId == teamId && tu.UserId == m.AthleteId && tu.Status)))
                 .OrderByDescending(m => m.StartDate)
                 .Select(m => new MacrocycleSummaryDto
                 {
@@ -66,7 +69,9 @@ namespace BocciaCoaching.Repositories.Macrocycle
                     CoachName = m.Coach != null ? m.Coach.FirstName + " " + m.Coach.LastName : "",
                     TeamId = m.TeamId,
                     TeamName = m.Team != null ? m.Team.NameTeam : "",
-                    CreatedAt = m.CreatedAt
+                    CreatedAt = m.CreatedAt,
+                    ArchivedAt = m.ArchivedAt,
+                    EditorName = m.Coach != null ? m.Coach.FirstName + " " + m.Coach.LastName : null
                 })
                 .ToListAsync();
         }
@@ -112,7 +117,8 @@ namespace BocciaCoaching.Repositories.Macrocycle
         {
             return await _context.Macrocycles
                 .AsNoTracking()
-                .Where(m => m.TeamId == teamId)
+                .Where(m => m.TeamId == teamId ||
+                            (m.ArchivedAt == null && _context.TeamsUsers.Any(tu => tu.TeamId == teamId && tu.UserId == m.AthleteId && tu.Status)))
                 .OrderByDescending(m => m.StartDate)
                 .Select(m => new MacrocycleOverviewDto
                 {
@@ -127,6 +133,8 @@ namespace BocciaCoaching.Repositories.Macrocycle
                     TeamId = m.TeamId,
                     CreatedAt = m.CreatedAt,
                     UpdatedAt = m.UpdatedAt,
+                    ArchivedAt = m.ArchivedAt,
+                    EditorName = m.Coach != null ? m.Coach.FirstName + " " + m.Coach.LastName : null,
                     MesocycleCount = m.Mesocycles.Count,
                     WeekCount = m.Microcycles.Count,
                     PlanningModel = m.Mesocycles.Any(x => x.Type == "acumulacion" || x.Type == "transformacion" || x.Type == "realizacion")
@@ -278,7 +286,11 @@ namespace BocciaCoaching.Repositories.Macrocycle
             return await _context.Macrocycles.AsNoTracking()
                 .Include(m => m.Coach)
                 .Include(m => m.Team)
-                .Where(m => m.CoachId == coachId)
+                // Los que edita y el macro activo de cada atleta que entrena (en cualquier equipo).
+                .Where(m => m.CoachId == coachId ||
+                            (m.ArchivedAt == null && _context.TeamsUsers.Any(tu => tu.UserId == m.AthleteId && tu.Status &&
+                                (_context.Teams.Any(t => t.TeamId == tu.TeamId && t.CoachId == coachId) ||
+                                 _context.TeamsUsers.Any(c => c.TeamId == tu.TeamId && c.UserId == coachId && c.Status)))))
                 .OrderByDescending(m => m.StartDate)
                 .Select(m => new MacrocycleSummaryDto
                 {
@@ -293,15 +305,34 @@ namespace BocciaCoaching.Repositories.Macrocycle
                     CoachName = m.Coach != null ? m.Coach.FirstName + " " + m.Coach.LastName : "",
                     TeamId = m.TeamId,
                     TeamName = m.Team != null ? m.Team.NameTeam : "",
-                    CreatedAt = m.CreatedAt
+                    CreatedAt = m.CreatedAt,
+                    ArchivedAt = m.ArchivedAt,
+                    EditorName = m.Coach != null ? m.Coach.FirstName + " " + m.Coach.LastName : null
                 })
                 .ToListAsync();
         }
 
+        /// <summary>ES: Macro activo del atleta (no archivado) y quién lo edita.</summary>
+        public async Task<(Guid MacrocycleId, string Name, Guid CoachId, string CoachName)?> GetActiveForAthleteAsync(Guid athleteId)
+        {
+            // Los que ya terminaron quedan como historial: así se puede crear el de la nueva temporada.
+            var today = DateTime.Today;
+            await _context.Macrocycles
+                .Where(m => m.AthleteId == athleteId && m.ArchivedAt == null && m.EndDate < today)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.ArchivedAt, DateTime.UtcNow));
+            var m = await _context.Macrocycles.AsNoTracking()
+                .Where(x => x.AthleteId == athleteId && x.ArchivedAt == null)
+                .OrderByDescending(x => x.CreatedAt)
+                .Select(x => new { x.MacrocycleId, x.Name, x.CoachId, First = x.Coach!.FirstName, Last = x.Coach!.LastName })
+                .FirstOrDefaultAsync();
+            return m == null ? null : (m.MacrocycleId, m.Name, m.CoachId, $"{m.First} {m.Last}".Trim());
+        }
+
         public async Task<bool> ValidateNoOverlapAsync(Guid athleteId, DateTime startDate, DateTime endDate, Guid? excludeMacrocycleId = null)
         {
+            // Los archivados (historial) no cuentan: solo choca con el macro activo.
             var query = _context.Macrocycles
-                .Where(m => m.AthleteId == athleteId && m.StartDate < endDate && m.EndDate > startDate);
+                .Where(m => m.AthleteId == athleteId && m.ArchivedAt == null && m.StartDate < endDate && m.EndDate > startDate);
 
             if (excludeMacrocycleId.HasValue && excludeMacrocycleId != Guid.Empty)
                 query = query.Where(m => m.MacrocycleId != excludeMacrocycleId.Value);

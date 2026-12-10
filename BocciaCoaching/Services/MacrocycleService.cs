@@ -54,6 +54,17 @@ namespace BocciaCoaching.Services
 
                 if (dto.AthleteId == Guid.Empty)
                     return ResponseContract<MacrocycleResponseDto>.Fail("Selecciona el atleta del macrociclo");
+
+                // Un solo macro activo por atleta: si ya tiene uno, se archiva (si lo edita quien crea)
+                // o se trabaja sobre él con solicitudes de cambio (si lo edita otro entrenador).
+                var active = await _repository.GetActiveForAthleteAsync(dto.AthleteId);
+                if (active is { } a)
+                {
+                    var who = string.IsNullOrWhiteSpace(dto.AthleteName) ? "El atleta" : dto.AthleteName.Trim();
+                    return ResponseContract<MacrocycleResponseDto>.Fail(a.CoachId == dto.CoachId
+                        ? $"{who} ya tiene un macro activo («{a.Name}»). Archívalo para crear el de la nueva temporada."
+                        : $"{who} ya tiene un macro activo («{a.Name}») que edita {a.CoachName}. Puedes verlo, comentarlo y enviarle solicitudes de cambio.");
+                }
                 if (string.IsNullOrWhiteSpace(dto.Name))
                     return ResponseContract<MacrocycleResponseDto>.Fail("El nombre del macrociclo es requerido");
 
@@ -516,6 +527,11 @@ namespace BocciaCoaching.Services
 
                 var newStart = NormalizeToMonday(dto.NewStartDate ?? source.StartDate);
                 var newEnd = source.EndDate.AddDays(daysDiff);
+
+                var activeTarget = await _repository.GetActiveForAthleteAsync(dto.NewAthleteId);
+                if (activeTarget is { } at)
+                    return ResponseContract<MacrocycleResponseDto>.Fail(
+                        $"{(string.IsNullOrWhiteSpace(dto.NewAthleteName) ? "El atleta" : dto.NewAthleteName.Trim())} ya tiene un macro activo («{at.Name}», lo edita {at.CoachName}). Solo puede tener uno activo.");
 
                 var noOverlap = await _repository.ValidateNoOverlapAsync(dto.NewAthleteId, newStart, newEnd);
                 if (!noOverlap)
@@ -1500,6 +1516,8 @@ namespace BocciaCoaching.Services
                 TeamId = m.TeamId,
                 CreatedAt = m.CreatedAt,
                 UpdatedAt = m.UpdatedAt,
+                ArchivedAt = m.ArchivedAt,
+                EditorName = m.Coach != null ? $"{m.Coach.FirstName} {m.Coach.LastName}".Trim() : null,
                 Events = m.Events.Select(e => new MacrocycleEventResponseDto
                 {
                     MacrocycleEventId = e.MacrocycleEventId,

@@ -281,6 +281,26 @@ namespace BocciaCoaching.Services.Planning
                         }
                     }
 
+                    // Un macro por atleta: si su macro lo edita otro entrenador (o está archivado), el
+                    // general del equipo no lo toca; ese entrenador recibe los eventos como solicitud.
+                    if (linkedExists)
+                    {
+                        var target = await context.Macrocycles.AsNoTracking()
+                            .Where(m => m.MacrocycleId == link!.MacrocycleId)
+                            .Select(m => new { m.CoachId, m.ArchivedAt, First = m.Coach!.FirstName, Last = m.Coach!.LastName })
+                            .FirstAsync(ct);
+                        if (target.ArchivedAt != null || target.CoachId != entity.CoachId)
+                        {
+                            item.MacrocycleId = link!.MacrocycleId;
+                            item.Action = "omitido";
+                            item.Message = target.ArchivedAt != null
+                                ? "Su macro está archivado."
+                                : $"Su macro lo edita {$"{target.First} {target.Last}".Trim()}: envíale una solicitud de cambio desde el macro del atleta.";
+                            result.Skipped++;
+                            continue;
+                        }
+                    }
+
                     if (linkedExists)
                     {
                         var sync = await macrocycles.SyncTeamEventsAsync(link!.MacrocycleId, events.Select(ToMacroEvent).ToList());
