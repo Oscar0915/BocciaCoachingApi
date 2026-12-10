@@ -20,7 +20,8 @@ namespace BocciaCoaching.Services.Geo
         public string Flag { get; set; } = string.Empty;
         /// <summary>ES: Cómo se llama el primer nivel en ese país (Departamento, Estado, Provincia...).</summary>
         public string? SubdivisionLabel { get; set; }
-        /// <summary>ES: Tiene municipios en el catálogo (Colombia: DIVIPOLA; Brasil: IBGE; Argentina: localidades INDEC).</summary>
+        /// <summary>ES: Tiene municipios en el catálogo (Colombia: DIVIPOLA; Brasil: IBGE; Argentina: localidades INDEC;
+        /// Chile: comunas CUT).</summary>
         public bool HasMunicipalities { get; set; }
         /// <summary>ES: Cómo se llama el segundo nivel en ese país (Municipio, Localidad...).</summary>
         public string? MunicipalityLabel { get; set; }
@@ -37,10 +38,13 @@ namespace BocciaCoaching.Services.Geo
         public string? Dane { get; set; }
         /// <summary>ES: Código IBGE de la UF, 2 dígitos (solo Brasil).</summary>
         public string? Ibge { get; set; }
+        /// <summary>ES: Código CUT de la región, 2 dígitos (solo Chile: 13 = Metropolitana).</summary>
+        public string? Cut { get; set; }
     }
 
-    /// <summary>ES: Municipio: DIVIPOLA del DANE en Colombia (5 dígitos, 23001), IBGE en Brasil (7 dígitos, 3550308)
-    /// o localidad censal del INDEC en Argentina (8 dígitos, 82084270 = Rosario).</summary>
+    /// <summary>ES: Municipio: DIVIPOLA del DANE en Colombia (5 dígitos, 23001), IBGE en Brasil (7 dígitos, 3550308),
+    /// localidad censal del INDEC en Argentina (8 dígitos, 82084270 = Rosario) o comuna de Chile ("CL" + CUT de
+    /// 5 dígitos, CL13101 = Santiago; el prefijo evita choques con DIVIPOLA, p. ej. 05101).</summary>
     public sealed class GeoMunicipality
     {
         public string Code { get; set; } = string.Empty;
@@ -130,6 +134,7 @@ namespace BocciaCoaching.Services.Geo
     /// <item>Municipios de Colombia: DIVIPOLA del DANE (1.122, incluye áreas no municipalizadas).</item>
     /// <item>Municipios de Brasil: IBGE (5.571, incluye Brasília y Fernando de Noronha).</item>
     /// <item>Localidades de Argentina: localidades censales del INDEC (3.525, código de 8 dígitos).</item>
+    /// <item>Comunas de Chile: Códigos Únicos Territoriales de la SUBDERE 2018 (346, código CL + CUT).</item>
     /// </list>
     /// </summary>
     public sealed class GeoCatalog : IGeoCatalog
@@ -155,6 +160,10 @@ namespace BocciaCoaching.Services.Geo
             ["bogota"] = "CO-DC", ["bogota dc"] = "CO-DC", ["bogota d c"] = "CO-DC", ["santa fe de bogota"] = "CO-DC",
             ["distrito capital"] = "CO-DC", ["san andres"] = "CO-SAP", ["san andres y providencia"] = "CO-SAP",
             ["valle"] = "CO-VAC", ["guajira"] = "CO-LAG", ["norte santander"] = "CO-NSA",
+            // Chile: nombres cortos de las regiones.
+            ["region metropolitana"] = "CL-RM", ["metropolitana"] = "CL-RM", ["region metropolitana de santiago"] = "CL-RM",
+            ["aysen"] = "CL-AI", ["aisen"] = "CL-AI", ["magallanes"] = "CL-MA", ["ohiggins"] = "CL-LI",
+            ["libertador bernardo ohiggins"] = "CL-LI", ["araucania"] = "CL-AR", ["bio bio"] = "CL-BI",
         };
 
         private static IGeoCatalog? _current;
@@ -257,7 +266,7 @@ namespace BocciaCoaching.Services.Geo
             IEnumerable<GeoSubdivision> pool = countryCode != null ? SubdivisionsOf(countryCode) : _file.Subdivisions;
             var list = pool as IList<GeoSubdivision> ?? pool.ToList();
             // Código corto ("COR") o DANE ("23").
-            var byShort = list.Where(s => Normalize(s.Code.Split('-').Last()) == n || s.Dane == n || s.Ibge == n).ToList();
+            var byShort = list.Where(s => Normalize(s.Code.Split('-').Last()) == n || s.Dane == n || s.Ibge == n || s.Cut == n).ToList();
             if (byShort.Count == 1) return byShort[0];
             var byName = list.Where(s => StripPrefixes(Normalize(s.Name)) == n).ToList();
             return byName.Count == 1 ? byName[0] : null;
@@ -292,7 +301,7 @@ namespace BocciaCoaching.Services.Geo
             if (municipalityCode != null)
             {
                 mun = Municipality(municipalityCode);
-                if (mun == null) return (null, "El municipio o localidad no existe en el catálogo (DIVIPOLA / IBGE / INDEC).");
+                if (mun == null) return (null, "El municipio, comuna o localidad no existe en el catálogo (DIVIPOLA / IBGE / INDEC / CUT).");
                 if (subdivisionCode != null && !mun.Subdivision.Equals(subdivisionCode, StringComparison.OrdinalIgnoreCase))
                     return (null, "El municipio no pertenece al departamento elegido.");
                 subdivisionCode = mun.Subdivision;
@@ -417,7 +426,8 @@ namespace BocciaCoaching.Services.Geo
         private static string? Blank(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
 
         private static readonly string[] Prefixes =
-            ["departamento del ", "departamento de ", "departamento ", "depto de ", "depto ", "estado de ", "provincia de ", "archipielago de "];
+            ["departamento del ", "departamento de ", "departamento ", "depto de ", "depto ", "estado de ", "provincia de ", "archipielago de ",
+             "region de ", "region del "];
 
         private static string StripPrefixes(string n)
         {
