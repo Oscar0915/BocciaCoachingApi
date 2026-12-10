@@ -742,6 +742,27 @@ namespace BocciaCoaching.Services.Maintenance
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
             // Ficha de cada bola (todas las categorías) y registro de cambios del juego de bolas.
+            // Moderación de la comunidad: rol Moderador, revisión de publicaciones e historial.
+            await context.Database.ExecuteSqlRawAsync(
+                "INSERT IGNORE INTO `Rol` (`RolId`, `Description`) VALUES ('00000000-0000-0000-0000-000000000005', 'Moderador')", ct);
+            await EnsureColumnAsync("FeedPost", "ModerationReason", "varchar(24) NULL", ct);
+            await EnsureColumnAsync("FeedPost", "ReviewedAt", "datetime(6) NULL", ct);
+            await EnsureColumnAsync("FeedPost", "ReviewedById", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `FeedModerationLog` (
+                    `FeedModerationLogId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `FeedPostId`          char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `ModeratorId`         char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Action`              varchar(12) NOT NULL,
+                    `Reason`              varchar(24) NULL,
+                    `Note`                varchar(300) NULL,
+                    `CreatedAt`           datetime(6) NOT NULL,
+                    PRIMARY KEY (`FeedModerationLogId`),
+                    INDEX `IX_FeedModerationLog_Created` (`CreatedAt`),
+                    INDEX `IX_FeedModerationLog_Moderator` (`ModeratorId`, `CreatedAt`),
+                    INDEX `IX_FeedModerationLog_Post` (`FeedPostId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             // Respuestas a comentarios de la comunidad.
             await EnsureColumnAsync("FeedComment", "ParentCommentId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
             await EnsureColumnAsync("FeedComment", "ReplyToUserId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);

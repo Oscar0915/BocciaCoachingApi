@@ -122,24 +122,71 @@ namespace BocciaCoaching.Controllers.V1
 
 namespace BocciaCoaching.Controllers.V1.Admin
 {
-    /// <summary>ES: Moderación del feed en el back office: publicaciones reportadas.</summary>
+    /// <summary>
+    /// ES: Moderación de la comunidad en el back office (administradores y moderadores): cola de publicaciones
+    /// por revisar, reportes, ocultar o restaurar e historial de moderación.
+    /// </summary>
     [Route("api/v1/admin/feed")]
     [Tags("Back office · Comunidad")]
-    [Authorize(Roles = AuthRoles.Admin)]
+    [Authorize(Roles = AuthRoles.Moderation)]
     public sealed class AdminFeedController(IFeedService service) : ApiControllerBase
     {
-        /// <summary>Publicaciones reportadas. status: open (por defecto) | hidden | all.</summary>
+        /// <summary>
+        /// Cola de moderación. status: pending (público sin revisar y reportadas, por defecto) | reported | hidden | reviewed | all.
+        /// audience: global | national | regional | team | followers. q: texto.
+        /// </summary>
+        [HttpGet("queue")]
+        public async Task<ActionResult<ResponseContract<PagedResult<AdminFeedItemDto>>>> Queue(
+            [FromQuery] string? status, [FromQuery] string? audience, [FromQuery] string? q, [FromQuery] PageQuery page, CancellationToken ct)
+            => FromResult(await service.QueueAsync(status, audience, q, page, ct));
+
+        /// <summary>Conteos para la cabecera: pendientes, reportadas, ocultas y revisadas en 24 h.</summary>
+        [HttpGet("summary")]
+        public async Task<ActionResult<ResponseContract<AdminFeedSummaryDto>>> Summary(CancellationToken ct)
+            => FromResult(await service.SummaryAsync(ct));
+
+        /// <summary>Publicaciones reportadas (versión anterior de la cola). status: open | hidden | all.</summary>
         [HttpGet("reports")]
         public async Task<ActionResult<ResponseContract<List<AdminFeedReportDto>>>> Reports([FromQuery] string? status, CancellationToken ct)
             => FromResult(await service.AdminReportsAsync(status, ct));
 
-        /// <summary>Oculta, restaura o descarta los reportes de una publicación.</summary>
+        /// <summary>Aprueba, oculta (con motivo), restaura o descarta los reportes de una publicación.</summary>
         [HttpPost("posts/{postId:guid}/moderate")]
         public async Task<ActionResult<ResponseContract<FeedPostDto>>> Moderate(Guid postId, AdminFeedModerateDto dto, CancellationToken ct)
             => FromResult(await service.AdminModerateAsync(User.GetUserId(), postId, dto, ct));
 
+        /// <summary>Historial de moderación (opcional: de un moderador).</summary>
+        [HttpGet("log")]
+        public async Task<ActionResult<ResponseContract<PagedResult<AdminFeedLogDto>>>> Log(
+            [FromQuery] Guid? moderatorId, [FromQuery] PageQuery page, CancellationToken ct)
+            => FromResult(await service.LogAsync(moderatorId, page, ct));
+
+        /// <summary>Elimina la publicación (solo administradores).</summary>
         [HttpDelete("posts/{postId:guid}")]
+        [Authorize(Roles = AuthRoles.Admin)]
         public async Task<ActionResult<ResponseContract<bool>>> Delete(Guid postId, CancellationToken ct)
-            => FromResult(await service.DeleteAsync(User.GetUserId(), postId, true, ct));
+            => FromResult(await service.AdminDeleteAsync(User.GetUserId(), postId, ct));
+    }
+
+    /// <summary>ES: Quiénes moderan la comunidad (solo administradores).</summary>
+    [Route("api/v1/admin/moderators")]
+    [Tags("Back office · Comunidad")]
+    [Authorize(Roles = AuthRoles.Admin)]
+    public sealed class AdminModeratorsController(IFeedService service) : ApiControllerBase
+    {
+        /// <summary>Moderadores con su actividad (revisadas, ocultas, últimos 30 días).</summary>
+        [HttpGet]
+        public async Task<ActionResult<ResponseContract<List<FeedModeratorDto>>>> List(CancellationToken ct)
+            => FromResult(await service.ModeratorsAsync(ct));
+
+        /// <summary>Da el rol de moderador a un usuario existente.</summary>
+        [HttpPost]
+        public async Task<ActionResult<ResponseContract<List<FeedModeratorDto>>>> Add(AddFeedModeratorDto dto, CancellationToken ct)
+            => FromResult(await service.AddModeratorAsync(User.GetUserId(), dto.UserId, ct));
+
+        /// <summary>Quita el rol de moderador.</summary>
+        [HttpDelete("{userId:guid}")]
+        public async Task<ActionResult<ResponseContract<List<FeedModeratorDto>>>> Remove(Guid userId, CancellationToken ct)
+            => FromResult(await service.RemoveModeratorAsync(User.GetUserId(), userId, ct));
     }
 }

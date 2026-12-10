@@ -12,9 +12,13 @@ public static class AuthRoles
     public const string Coach = "Coach";
     public const string Athlete = "Athlete";
     public const string Support = "Support";
+    public const string Moderator = "Moderator";
 
     /// <summary>ES: Roles con acceso al back office (PQRS, tickets, dashboard).</summary>
     public const string BackOffice = Admin + "," + Support;
+
+    /// <summary>ES: Roles que moderan la comunidad en el back office.</summary>
+    public const string Moderation = Admin + "," + Moderator;
 
     public static string? FromRoleId(Guid roleId)
     {
@@ -22,11 +26,12 @@ public static class AuthRoles
         if (roleId == RoleIds.Coach) return Coach;
         if (roleId == RoleIds.Athlete) return Athlete;
         if (roleId == RoleIds.Support) return Support;
+        if (roleId == RoleIds.Moderator) return Moderator;
         return null;
     }
 
     /// <summary>ES: Todos los roles del sistema.</summary>
-    public static readonly IReadOnlyList<string> All = new[] { Admin, Coach, Athlete, Support };
+    public static readonly IReadOnlyList<string> All = new[] { Admin, Coach, Athlete, Support, Moderator };
 
     /// <summary>ES: GUID del rol a partir de su nombre (sin distinguir mayúsculas). Null si no existe.</summary>
     public static Guid? ToRoleId(string? roleName) => roleName?.Trim().ToLowerInvariant() switch
@@ -35,6 +40,7 @@ public static class AuthRoles
         "coach" => RoleIds.Coach,
         "athlete" => RoleIds.Athlete,
         "support" => RoleIds.Support,
+        "moderator" or "moderador" => RoleIds.Moderator,
         _ => null
     };
 

@@ -14,6 +14,9 @@ namespace BocciaCoaching.Utils
 
         /// <summary>ES: Atiende PQRS y tickets en el back office (no administra usuarios).</summary>
         public static readonly Guid Support = new("00000000-0000-0000-0000-000000000004");
+
+        /// <summary>ES: Revisa las publicaciones de la comunidad en el back office (que respeten el deporte y no estén fuera de contexto).</summary>
+        public static readonly Guid Moderator = new("00000000-0000-0000-0000-000000000005");
     }
 }
 

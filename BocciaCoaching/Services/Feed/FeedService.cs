@@ -177,9 +177,67 @@ namespace BocciaCoaching.Services.Feed
 
     public sealed class AdminFeedModerateDto
     {
-        /// <summary>ES: hide | restore | dismiss.</summary>
+        /// <summary>ES: approve | hide | restore | dismiss.</summary>
         public string Action { get; set; } = "hide";
+        /// <summary>ES: Nota para el autor (opcional).</summary>
         public string? Reason { get; set; }
+        /// <summary>ES: fuera_de_contexto | irrespetuoso | spam | privacidad | falso | otro (al ocultar).</summary>
+        public string? Category { get; set; }
+    }
+
+    /// <summary>ES: Publicación en la cola de moderación.</summary>
+    public sealed class AdminFeedItemDto
+    {
+        public FeedPostDto Post { get; set; } = new();
+        public int OpenReports { get; set; }
+        public List<AdminFeedReportItemDto> Reports { get; set; } = new();
+        public DateTime? ReviewedAt { get; set; }
+        public string? ReviewedByName { get; set; }
+        public string? ModerationReason { get; set; }
+        public string? ModerationReasonLabel { get; set; }
+    }
+
+    public sealed class AdminFeedSummaryDto
+    {
+        public int Pending { get; set; }
+        public int Reported { get; set; }
+        public int Hidden { get; set; }
+        public int ReviewedToday { get; set; }
+        public int HiddenToday { get; set; }
+    }
+
+    public sealed class AdminFeedLogDto
+    {
+        public DateTime CreatedAt { get; set; }
+        public string ModeratorName { get; set; } = string.Empty;
+        public string Action { get; set; } = string.Empty;
+        public string? Reason { get; set; }
+        public string? ReasonLabel { get; set; }
+        public string? Note { get; set; }
+        public Guid PostId { get; set; }
+        public string PostAuthorName { get; set; } = string.Empty;
+        public string PostExcerpt { get; set; } = string.Empty;
+    }
+
+    /// <summary>ES: Moderador de la comunidad con su actividad.</summary>
+    public sealed class FeedModeratorDto
+    {
+        public Guid UserId { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string? Email { get; set; }
+        public string? Image { get; set; }
+        public bool Disabled { get; set; }
+        public DateTime? Since { get; set; }
+        public int Reviewed { get; set; }
+        public int Hidden { get; set; }
+        public int Restored { get; set; }
+        public int Last30Days { get; set; }
+        public DateTime? LastActionAt { get; set; }
+    }
+
+    public sealed class AddFeedModeratorDto
+    {
+        public Guid UserId { get; set; }
     }
 
     // ── Servicio ─────────────────────────────────────────────────────
@@ -208,6 +266,13 @@ namespace BocciaCoaching.Services.Feed
 
         Task<ResponseContract<List<AdminFeedReportDto>>> AdminReportsAsync(string? status, CancellationToken ct = default);
         Task<ResponseContract<FeedPostDto>> AdminModerateAsync(Guid adminId, Guid postId, AdminFeedModerateDto dto, CancellationToken ct = default);
+        Task<ResponseContract<PagedResult<AdminFeedItemDto>>> QueueAsync(string? status, string? audience, string? q, PageQuery page, CancellationToken ct = default);
+        Task<ResponseContract<AdminFeedSummaryDto>> SummaryAsync(CancellationToken ct = default);
+        Task<ResponseContract<PagedResult<AdminFeedLogDto>>> LogAsync(Guid? moderatorId, PageQuery page, CancellationToken ct = default);
+        Task<ResponseContract<bool>> AdminDeleteAsync(Guid adminId, Guid postId, CancellationToken ct = default);
+        Task<ResponseContract<List<FeedModeratorDto>>> ModeratorsAsync(CancellationToken ct = default);
+        Task<ResponseContract<List<FeedModeratorDto>>> AddModeratorAsync(Guid adminId, Guid userId, CancellationToken ct = default);
+        Task<ResponseContract<List<FeedModeratorDto>>> RemoveModeratorAsync(Guid adminId, Guid userId, CancellationToken ct = default);
     }
 
     /// <summary>
@@ -603,6 +668,9 @@ namespace BocciaCoaching.Services.Feed
                 post.TeamId = audience == FeedAudiences.Team ? dto.TeamId : null;
             }
             post.UpdatedAt = DateTime.UtcNow;
+            // Cambió: vuelve a la cola de revisión de los moderadores.
+            post.ReviewedAt = null;
+            post.ReviewedById = null;
             await context.SaveChangesAsync(ct);
             return await GetAsync(me, postId, ct);
         }
@@ -1062,31 +1130,59 @@ namespace BocciaCoaching.Services.Feed
             return ResponseContract<List<AdminFeedReportDto>>.Ok(list);
         }
 
+        private static readonly string[] PublicAudiences = { FeedAudiences.Global, FeedAudiences.National, FeedAudiences.Regional };
+
         public async Task<ResponseContract<FeedPostDto>> AdminModerateAsync(Guid adminId, Guid postId, AdminFeedModerateDto dto, CancellationToken ct = default)
         {
             var post = await context.FeedPosts.FirstOrDefaultAsync(p => p.FeedPostId == postId && p.DeletedAt == null, ct);
             if (post == null) return ResponseContract<FeedPostDto>.NotFound("La publicación no existe.");
             var now = DateTime.UtcNow;
             var action = (dto.Action ?? "").Trim().ToLowerInvariant();
+            var note = string.IsNullOrWhiteSpace(dto.Reason) ? null : dto.Reason.Trim();
+            if (note?.Length > 300) note = note[..300];
+            string? category = null;
             string reportStatus;
             switch (action)
             {
+                case "approve":
+                    if (post.HiddenAt != null) return ResponseContract<FeedPostDto>.Invalid("Está oculta: usa Restaurar para volver a mostrarla.");
+                    reportStatus = "dismissed";
+                    break;
                 case "hide":
+                    category = FeedModerationReasons.Normalize(dto.Category) ?? FeedModerationReasons.Other;
+                    if (category == FeedModerationReasons.Other && note == null)
+                        return ResponseContract<FeedPostDto>.Invalid("Escribe el motivo para el autor.");
                     post.HiddenAt = now;
-                    post.HiddenReason = string.IsNullOrWhiteSpace(dto.Reason) ? "Incumple las normas de la comunidad." : dto.Reason.Trim()[..Math.Min(dto.Reason.Trim().Length, 300)];
+                    post.ModerationReason = category;
+                    var label = FeedModerationReasons.Label(category);
+                    post.HiddenReason = note == null ? label + "." : $"{label}. {note}";
+                    if (post.HiddenReason.Length > 300) post.HiddenReason = post.HiddenReason[..300];
                     reportStatus = "actioned";
                     break;
                 case "restore":
                     post.HiddenAt = null;
                     post.HiddenReason = null;
+                    post.ModerationReason = null;
                     reportStatus = "dismissed";
                     break;
                 case "dismiss":
                     reportStatus = "dismissed";
                     break;
                 default:
-                    return ResponseContract<FeedPostDto>.Invalid("Acción no válida (hide, restore o dismiss).");
+                    return ResponseContract<FeedPostDto>.Invalid("Acción no válida (approve, hide, restore o dismiss).");
             }
+            post.ReviewedAt = now;
+            post.ReviewedById = adminId;
+            context.FeedModerationLogs.Add(new FeedModerationLog
+            {
+                FeedModerationLogId = Guid.NewGuid(),
+                FeedPostId = postId,
+                ModeratorId = adminId,
+                Action = action,
+                Reason = category,
+                Note = note,
+                CreatedAt = now,
+            });
             await context.SaveChangesAsync(ct);
             await context.FeedReports.Where(r => r.FeedPostId == postId && r.Status == "open")
                 .ExecuteUpdateAsync(s => s
@@ -1095,19 +1191,235 @@ namespace BocciaCoaching.Services.Feed
                     .SetProperty(r => r.ResolvedAt, (DateTime?)now), ct);
             await context.FeedPosts.Where(p => p.FeedPostId == postId).ExecuteUpdateAsync(s => s.SetProperty(p => p.ReportCount, 0), ct);
 
-            if (action == "hide")
+            try
             {
-                try
+                if (action == "hide")
                 {
                     await notifier.NotifyAsync(post.AuthorId, adminId, NotificationKinds.General,
                         "Ocultamos una de tus publicaciones",
-                        $"Motivo: {post.HiddenReason} Solo tú puedes verla.",
+                        $"Motivo: {post.HiddenReason} Solo tú puedes verla. Recuerda que la comunidad es para compartir sobre la boccia y el deporte con respeto.",
                         postId, ct, $"{TargetPost}:{postId}");
+                }
+                else if (action == "restore")
+                {
+                    await notifier.NotifyAsync(post.AuthorId, adminId, NotificationKinds.General,
+                        "Tu publicación volvió a la comunidad",
+                        "La revisamos de nuevo y ya la pueden ver las demás personas.",
+                        postId, ct, $"{TargetPost}:{postId}");
+                }
+            }
+            catch { }
+            var admin = new Viewer(adminId, null, null, new(), new());
+            return ResponseContract<FeedPostDto>.Ok((await MapAsync(admin, new() { post }, ct))[0], action switch
+            {
+                "approve" => "Publicación aprobada",
+                "hide" => "Publicación oculta. Le avisamos al autor.",
+                "restore" => "Publicación restaurada",
+                _ => "Reportes descartados",
+            });
+        }
+
+        public async Task<ResponseContract<PagedResult<AdminFeedItemDto>>> QueueAsync(
+            string? status, string? audience, string? q, PageQuery page, CancellationToken ct = default)
+        {
+            var posts = context.FeedPosts.AsNoTracking().Where(p => p.DeletedAt == null);
+            var st = (status ?? "pending").Trim().ToLowerInvariant();
+            var publicAudiences = PublicAudiences;
+            posts = st switch
+            {
+                "reported" => posts.Where(p => p.ReportCount > 0),
+                "hidden" => posts.Where(p => p.HiddenAt != null),
+                "reviewed" => posts.Where(p => p.ReviewedAt != null && p.HiddenAt == null),
+                "all" => posts,
+                // Pendientes: lo público sin revisar y cualquier publicación con reportes.
+                _ => posts.Where(p => p.HiddenAt == null && p.ReviewedAt == null &&
+                                      (publicAudiences.Contains(p.Audience) || p.ReportCount > 0)),
+            };
+            var aud = FeedAudiences.Normalize(audience);
+            if (aud != null) posts = posts.Where(p => p.Audience == aud);
+            var text = (q ?? "").Trim();
+            if (text.Length >= 2) posts = posts.Where(p => p.Text.Contains(text));
+
+            var total = await posts.CountAsync(ct);
+            var ordered = st switch
+            {
+                "reported" or "pending" or "" => posts.OrderByDescending(p => p.ReportCount).ThenByDescending(p => p.CreatedAt),
+                "hidden" => posts.OrderByDescending(p => p.HiddenAt),
+                "reviewed" => posts.OrderByDescending(p => p.ReviewedAt),
+                _ => posts.OrderByDescending(p => p.CreatedAt),
+            };
+            var rows = await ordered.Skip(page.Skip).Take(page.PageSize).ToListAsync(ct);
+            var ids = rows.Select(p => p.FeedPostId).ToList();
+
+            var admin = new Viewer(Guid.Empty, null, null, new(), new());
+            var mapped = (await MapAsync(admin, rows, ct)).ToDictionary(p => p.PostId);
+            var reports = await context.FeedReports.AsNoTracking()
+                .Where(r => ids.Contains(r.FeedPostId) && (st == "all" || st == "hidden" || st == "reviewed" || r.Status == "open"))
+                .OrderByDescending(r => r.CreatedAt).Take(500).ToListAsync(ct);
+            var names = await AuthorsAsync(reports.Select(r => r.ReporterId)
+                .Concat(rows.Where(p => p.ReviewedById != null).Select(p => p.ReviewedById!.Value)), ct);
+
+            return ResponseContract<PagedResult<AdminFeedItemDto>>.Ok(new PagedResult<AdminFeedItemDto>
+            {
+                Page = page.Page,
+                PageSize = page.PageSize,
+                TotalItems = total,
+                Items = rows.Select(p => new AdminFeedItemDto
+                {
+                    Post = mapped[p.FeedPostId],
+                    OpenReports = p.ReportCount,
+                    Reports = reports.Where(r => r.FeedPostId == p.FeedPostId).Select(r => new AdminFeedReportItemDto
+                    {
+                        ReporterName = names[r.ReporterId].Name,
+                        Reason = r.Reason,
+                        ReasonLabel = FeedReportReasons.Label(r.Reason),
+                        Details = r.Details,
+                        CreatedAt = Utc(r.CreatedAt),
+                    }).ToList(),
+                    ReviewedAt = p.ReviewedAt is { } ra ? Utc(ra) : null,
+                    ReviewedByName = p.ReviewedById is { } rb ? names[rb].Name : null,
+                    ModerationReason = p.ModerationReason,
+                    ModerationReasonLabel = p.ModerationReason == null ? null : FeedModerationReasons.Label(p.ModerationReason),
+                }).ToList(),
+            });
+        }
+
+        public async Task<ResponseContract<AdminFeedSummaryDto>> SummaryAsync(CancellationToken ct = default)
+        {
+            var posts = context.FeedPosts.AsNoTracking().Where(p => p.DeletedAt == null);
+            var publicAudiences = PublicAudiences;
+            var since = DateTime.UtcNow.AddHours(-24);
+            return ResponseContract<AdminFeedSummaryDto>.Ok(new AdminFeedSummaryDto
+            {
+                Pending = await posts.CountAsync(p => p.HiddenAt == null && p.ReviewedAt == null &&
+                                                      (publicAudiences.Contains(p.Audience) || p.ReportCount > 0), ct),
+                Reported = await posts.CountAsync(p => p.ReportCount > 0, ct),
+                Hidden = await posts.CountAsync(p => p.HiddenAt != null, ct),
+                ReviewedToday = await context.FeedModerationLogs.CountAsync(l => l.CreatedAt >= since, ct),
+                HiddenToday = await context.FeedModerationLogs.CountAsync(l => l.CreatedAt >= since && l.Action == "hide", ct),
+            });
+        }
+
+        public async Task<ResponseContract<PagedResult<AdminFeedLogDto>>> LogAsync(Guid? moderatorId, PageQuery page, CancellationToken ct = default)
+        {
+            var q = context.FeedModerationLogs.AsNoTracking();
+            if (moderatorId is { } m) q = q.Where(l => l.ModeratorId == m);
+            var total = await q.CountAsync(ct);
+            var rows = await q.OrderByDescending(l => l.CreatedAt).Skip(page.Skip).Take(page.PageSize).ToListAsync(ct);
+            var postIds = rows.Select(r => r.FeedPostId).Distinct().ToList();
+            var posts = await context.FeedPosts.AsNoTracking().Where(p => postIds.Contains(p.FeedPostId))
+                .Select(p => new { p.FeedPostId, p.AuthorId, p.Text }).ToDictionaryAsync(p => p.FeedPostId, ct);
+            var names = await AuthorsAsync(rows.Select(r => r.ModeratorId).Concat(posts.Values.Select(p => p.AuthorId)), ct);
+            return ResponseContract<PagedResult<AdminFeedLogDto>>.Ok(new PagedResult<AdminFeedLogDto>
+            {
+                Page = page.Page,
+                PageSize = page.PageSize,
+                TotalItems = total,
+                Items = rows.Select(r =>
+                {
+                    posts.TryGetValue(r.FeedPostId, out var p);
+                    var text = p?.Text ?? "";
+                    return new AdminFeedLogDto
+                    {
+                        CreatedAt = Utc(r.CreatedAt),
+                        ModeratorName = names[r.ModeratorId].Name,
+                        Action = r.Action,
+                        Reason = r.Reason,
+                        ReasonLabel = r.Reason == null ? null : FeedModerationReasons.Label(r.Reason),
+                        Note = r.Note,
+                        PostId = r.FeedPostId,
+                        PostAuthorName = p == null ? "Publicación eliminada" : names[p.AuthorId].Name,
+                        PostExcerpt = text.Length > 140 ? text[..140] + "…" : text,
+                    };
+                }).ToList(),
+            });
+        }
+
+        public async Task<ResponseContract<bool>> AdminDeleteAsync(Guid adminId, Guid postId, CancellationToken ct = default)
+        {
+            var result = await DeleteAsync(adminId, postId, true, ct);
+            if (!result.Success) return result;
+            context.FeedModerationLogs.Add(new FeedModerationLog
+            {
+                FeedModerationLogId = Guid.NewGuid(), FeedPostId = postId, ModeratorId = adminId, Action = "delete", CreatedAt = DateTime.UtcNow,
+            });
+            await context.FeedReports.Where(r => r.FeedPostId == postId && r.Status == "open")
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, "actioned"), ct);
+            await context.SaveChangesAsync(ct);
+            return result;
+        }
+
+        // ── Moderadores ──
+
+        public async Task<ResponseContract<List<FeedModeratorDto>>> ModeratorsAsync(CancellationToken ct = default)
+        {
+            var roles = await context.UserRoles.AsNoTracking().Where(r => r.RolId == RoleIds.Moderator)
+                .Select(r => new { r.UserId, r.DateCreation }).ToListAsync(ct);
+            var ids = roles.Select(r => r.UserId).Distinct().ToList();
+            var users = await context.Users.AsNoTracking().Where(u => ids.Contains(u.UserId))
+                .Select(u => new { u.UserId, u.FirstName, u.LastName, u.Email, u.Image, u.DisabledAt }).ToListAsync(ct);
+            var since30 = DateTime.UtcNow.AddDays(-30);
+            var stats = await context.FeedModerationLogs.AsNoTracking().Where(l => ids.Contains(l.ModeratorId))
+                .GroupBy(l => l.ModeratorId)
+                .Select(g => new
+                {
+                    g.Key,
+                    Reviewed = g.Count(),
+                    Hidden = g.Count(l => l.Action == "hide"),
+                    Restored = g.Count(l => l.Action == "restore"),
+                    Last30 = g.Count(l => l.CreatedAt >= since30),
+                    Last = g.Max(l => (DateTime?)l.CreatedAt),
+                }).ToListAsync(ct);
+            var list = users.Select(u =>
+            {
+                var st = stats.FirstOrDefault(x => x.Key == u.UserId);
+                return new FeedModeratorDto
+                {
+                    UserId = u.UserId,
+                    Name = Name(u.FirstName, u.LastName),
+                    Email = u.Email,
+                    Image = u.Image,
+                    Disabled = u.DisabledAt != null,
+                    Since = roles.Where(r => r.UserId == u.UserId).Min(r => (DateTime?)r.DateCreation),
+                    Reviewed = st?.Reviewed ?? 0,
+                    Hidden = st?.Hidden ?? 0,
+                    Restored = st?.Restored ?? 0,
+                    Last30Days = st?.Last30 ?? 0,
+                    LastActionAt = st?.Last is { } l ? Utc(l) : null,
+                };
+            }).OrderBy(m => m.Disabled).ThenBy(m => m.Name).ToList();
+            return ResponseContract<List<FeedModeratorDto>>.Ok(list);
+        }
+
+        public async Task<ResponseContract<List<FeedModeratorDto>>> AddModeratorAsync(Guid adminId, Guid userId, CancellationToken ct = default)
+        {
+            var user = await context.Users.AsNoTracking().Where(u => u.UserId == userId)
+                .Select(u => new { u.UserId, u.DisabledAt }).FirstOrDefaultAsync(ct);
+            if (user == null) return ResponseContract<List<FeedModeratorDto>>.NotFound("El usuario no existe.");
+            if (user.DisabledAt != null) return ResponseContract<List<FeedModeratorDto>>.Invalid("La cuenta está desactivada.");
+            if (!await context.UserRoles.AnyAsync(r => r.UserId == userId && r.RolId == RoleIds.Moderator, ct))
+            {
+                context.UserRoles.Add(new UserRol { Id = Guid.NewGuid(), UserId = userId, RolId = RoleIds.Moderator });
+                await context.SaveChangesAsync(ct);
+                try
+                {
+                    await notifier.NotifyAsync(userId, adminId, NotificationKinds.General,
+                        "Ahora eres moderador de la comunidad",
+                        "Entra al back office de Boccia Coaching con tu misma cuenta para revisar que las publicaciones respeten el deporte y no estén fuera de contexto.",
+                        null, ct);
                 }
                 catch { }
             }
-            var admin = new Viewer(adminId, null, null, new(), new());
-            return ResponseContract<FeedPostDto>.Ok((await MapAsync(admin, new() { post }, ct))[0]);
+            var list = await ModeratorsAsync(ct);
+            return ResponseContract<List<FeedModeratorDto>>.Ok(list.Data!,
+                "Moderador agregado. Si tenía la sesión abierta, el acceso se activa al renovarla (máximo 15 minutos).");
+        }
+
+        public async Task<ResponseContract<List<FeedModeratorDto>>> RemoveModeratorAsync(Guid adminId, Guid userId, CancellationToken ct = default)
+        {
+            await context.UserRoles.Where(r => r.UserId == userId && r.RolId == RoleIds.Moderator).ExecuteDeleteAsync(ct);
+            var list = await ModeratorsAsync(ct);
+            return ResponseContract<List<FeedModeratorDto>>.Ok(list.Data!, "Ya no es moderador. Pierde el acceso al renovar su sesión (máximo 15 minutos).");
         }
     }
 }

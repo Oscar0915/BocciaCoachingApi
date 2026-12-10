@@ -39,6 +39,15 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Oculta por moderación (solo la ven su autor y el back office).</summary>
         public DateTime? HiddenAt { get; set; }
 
+        /// <summary>ES: Motivo de moderación (ver <see cref="FeedModerationReasons"/>).</summary>
+        [MaxLength(24)]
+        public string? ModerationReason { get; set; }
+
+        /// <summary>ES: Revisada por un moderador (se borra si el autor la edita).</summary>
+        public DateTime? ReviewedAt { get; set; }
+
+        public Guid? ReviewedById { get; set; }
+
         [MaxLength(300)]
         public string? HiddenReason { get; set; }
 
@@ -204,6 +213,59 @@ namespace BocciaCoaching.Models.Entities
             var k = (v ?? "").Trim().ToLowerInvariant();
             return All.Contains(k) ? k : null;
         }
+    }
+
+    /// <summary>ES: Acción de un moderador sobre una publicación (historial de moderación).</summary>
+    [Table("FeedModerationLog")]
+    public class FeedModerationLog
+    {
+        [Key]
+        public Guid FeedModerationLogId { get; set; }
+
+        public Guid FeedPostId { get; set; }
+
+        public Guid ModeratorId { get; set; }
+
+        /// <summary>ES: approve | hide | restore | dismiss | delete.</summary>
+        [MaxLength(12)]
+        public string Action { get; set; } = "approve";
+
+        [MaxLength(24)]
+        public string? Reason { get; set; }
+
+        [MaxLength(300)]
+        public string? Note { get; set; }
+
+        public DateTime CreatedAt { get; set; }
+    }
+
+    /// <summary>ES: Motivos para ocultar una publicación (normas de la comunidad).</summary>
+    public static class FeedModerationReasons
+    {
+        public const string OffTopic = "fuera_de_contexto";
+        public const string Disrespect = "irrespetuoso";
+        public const string Spam = "spam";
+        public const string Privacy = "privacidad";
+        public const string False = "falso";
+        public const string Other = "otro";
+
+        public static readonly string[] All = { OffTopic, Disrespect, Spam, Privacy, False, Other };
+
+        public static string? Normalize(string? v)
+        {
+            var k = (v ?? "").Trim().ToLowerInvariant();
+            return All.Contains(k) ? k : null;
+        }
+
+        public static string Label(string? v) => v switch
+        {
+            OffTopic => "No tiene relación con el deporte",
+            Disrespect => "Irrespetuosa u ofensiva",
+            Spam => "Spam o publicidad",
+            Privacy => "Expone datos o imágenes de alguien sin permiso",
+            False => "Información falsa",
+            _ => "Incumple las normas de la comunidad",
+        };
     }
 
     public static class FeedReportReasons
