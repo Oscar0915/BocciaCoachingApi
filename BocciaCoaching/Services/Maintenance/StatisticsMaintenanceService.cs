@@ -662,6 +662,17 @@ namespace BocciaCoaching.Services.Maintenance
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
             await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `FeedCommentReaction` (
+                    `FeedCommentReactionId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `FeedCommentId`         char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `UserId`                char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Kind`                  varchar(12) NOT NULL,
+                    `CreatedAt`             datetime(6) NOT NULL,
+                    PRIMARY KEY (`FeedCommentReactionId`),
+                    UNIQUE INDEX `UX_FeedCommentReaction_CommentUser` (`FeedCommentId`, `UserId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `FeedReport` (
                     `FeedReportId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
                     `FeedPostId`   char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,

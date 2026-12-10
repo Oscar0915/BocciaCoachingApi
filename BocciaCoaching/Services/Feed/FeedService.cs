@@ -98,6 +98,9 @@ namespace BocciaCoaching.Services.Feed
         public bool Mine { get; set; }
         /// <summary>ES: Quien comentó o el autor de la publicación.</summary>
         public bool CanDelete { get; set; }
+        public Dictionary<string, int> Reactions { get; set; } = new();
+        public int ReactionCount { get; set; }
+        public string? MyReaction { get; set; }
     }
 
     public sealed class PostFeedCommentDto
@@ -189,6 +192,7 @@ namespace BocciaCoaching.Services.Feed
         Task<ResponseContract<List<FeedCommentDto>>> CommentsAsync(Guid me, Guid postId, CancellationToken ct = default);
         Task<ResponseContract<FeedCommentDto>> CommentAsync(Guid me, Guid postId, string text, CancellationToken ct = default);
         Task<ResponseContract<bool>> DeleteCommentAsync(Guid me, Guid commentId, bool isAdmin, CancellationToken ct = default);
+        Task<ResponseContract<ReactResultDto>> ReactCommentAsync(Guid me, Guid commentId, string? kind, CancellationToken ct = default);
         Task<ResponseContract<bool>> ReportAsync(Guid me, Guid postId, ReportFeedPostDto dto, CancellationToken ct = default);
 
         Task<ResponseContract<FeedProfileDto>> ProfileAsync(Guid me, Guid userId, CancellationToken ct = default);
@@ -641,7 +645,16 @@ namespace BocciaCoaching.Services.Feed
                 });
             }
             else existing.Kind = k;
-            await context.SaveChangesAsync(ct);
+            try
+            {
+                await context.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                // Doble toque: la otra petición ya creó la reacción; se vuelve a leer.
+                context.ChangeTracker.Clear();
+                isNew = false;
+            }
 
             var counts = await context.FeedReactions.AsNoTracking().Where(r => r.FeedPostId == postId)
                 .GroupBy(r => r.Kind).Select(g => new { g.Key, N = g.Count() }).ToListAsync(ct);
@@ -662,7 +675,8 @@ namespace BocciaCoaching.Services.Feed
             }
             return ResponseContract<ReactResultDto>.Ok(new ReactResultDto
             {
-                MyReaction = k,
+                MyReaction = await context.FeedReactions.AsNoTracking()
+                    .Where(r => r.FeedPostId == postId && r.UserId == me).Select(r => r.Kind).FirstOrDefaultAsync(ct),
                 ReactionCount = total,
                 Reactions = counts.OrderByDescending(c => c.N).ToDictionary(c => c.Key, c => c.N),
             });
@@ -677,14 +691,28 @@ namespace BocciaCoaching.Services.Feed
                 .Where(c => c.FeedPostId == postId && c.DeletedAt == null)
                 .OrderBy(c => c.CreatedAt).Take(500).ToListAsync(ct);
             var authors = await AuthorsAsync(rows.Select(r => r.AuthorId), ct);
-            return ResponseContract<List<FeedCommentDto>>.Ok(rows.Select(c => new FeedCommentDto
+            var ids = rows.Select(r => r.FeedCommentId).ToList();
+            var counts = await context.FeedCommentReactions.AsNoTracking().Where(r => ids.Contains(r.FeedCommentId))
+                .GroupBy(r => new { r.FeedCommentId, r.Kind })
+                .Select(g => new { g.Key.FeedCommentId, g.Key.Kind, N = g.Count() }).ToListAsync(ct);
+            var mine = await context.FeedCommentReactions.AsNoTracking().Where(r => ids.Contains(r.FeedCommentId) && r.UserId == me)
+                .Select(r => new { r.FeedCommentId, r.Kind }).ToListAsync(ct);
+            return ResponseContract<List<FeedCommentDto>>.Ok(rows.Select(c =>
             {
-                CommentId = c.FeedCommentId,
-                Author = authors[c.AuthorId],
-                Text = c.Text,
-                CreatedAt = Utc(c.CreatedAt),
-                Mine = c.AuthorId == me,
-                CanDelete = c.AuthorId == me || post.AuthorId == me,
+                var reactions = counts.Where(x => x.FeedCommentId == c.FeedCommentId)
+                    .OrderByDescending(x => x.N).ToDictionary(x => x.Kind, x => x.N);
+                return new FeedCommentDto
+                {
+                    CommentId = c.FeedCommentId,
+                    Author = authors[c.AuthorId],
+                    Text = c.Text,
+                    CreatedAt = Utc(c.CreatedAt),
+                    Mine = c.AuthorId == me,
+                    CanDelete = c.AuthorId == me || post.AuthorId == me,
+                    Reactions = reactions,
+                    ReactionCount = reactions.Values.Sum(),
+                    MyReaction = mine.FirstOrDefault(m => m.FeedCommentId == c.FeedCommentId)?.Kind,
+                };
             }).ToList());
         }
 
@@ -737,6 +765,68 @@ namespace BocciaCoaching.Services.Feed
             await context.SaveChangesAsync(ct);
             await RecountCommentsAsync(c.FeedPostId, ct);
             return ResponseContract<bool>.Ok(true, "Comentario eliminado");
+        }
+
+        public async Task<ResponseContract<ReactResultDto>> ReactCommentAsync(Guid me, Guid commentId, string? kind, CancellationToken ct = default)
+        {
+            var comment = await context.FeedComments.AsNoTracking()
+                .FirstOrDefaultAsync(c => c.FeedCommentId == commentId && c.DeletedAt == null, ct);
+            if (comment == null) return ResponseContract<ReactResultDto>.NotFound("El comentario no existe.");
+            var v = await ViewerAsync(me, ct);
+            var post = await VisiblePostAsync(v, comment.FeedPostId, ct);
+            if (post == null || post.HiddenAt != null) return ResponseContract<ReactResultDto>.NotFound("La publicación no existe o no puedes verla.");
+            var k = FeedReactionKinds.Normalize(kind);
+            if (!string.IsNullOrWhiteSpace(kind) && k == null) return ResponseContract<ReactResultDto>.Invalid("Reacción no válida.");
+
+            var existing = await context.FeedCommentReactions.FirstOrDefaultAsync(r => r.FeedCommentId == commentId && r.UserId == me, ct);
+            var isNew = false;
+            if (k == null)
+            {
+                if (existing != null) context.FeedCommentReactions.Remove(existing);
+            }
+            else if (existing == null)
+            {
+                isNew = true;
+                context.FeedCommentReactions.Add(new FeedCommentReaction
+                {
+                    FeedCommentReactionId = Guid.NewGuid(), FeedCommentId = commentId, UserId = me, Kind = k, CreatedAt = DateTime.UtcNow,
+                });
+            }
+            else existing.Kind = k;
+            try
+            {
+                await context.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                // Doble toque: la otra petición ya creó la reacción; se vuelve a leer.
+                context.ChangeTracker.Clear();
+                isNew = false;
+            }
+
+            var counts = await context.FeedCommentReactions.AsNoTracking().Where(r => r.FeedCommentId == commentId)
+                .GroupBy(r => r.Kind).Select(g => new { g.Key, N = g.Count() }).ToListAsync(ct);
+            var my = await context.FeedCommentReactions.AsNoTracking()
+                .Where(r => r.FeedCommentId == commentId && r.UserId == me).Select(r => r.Kind).FirstOrDefaultAsync(ct);
+
+            if (isNew && comment.AuthorId != me)
+            {
+                var who = (await AuthorsAsync(new[] { me }, ct))[me].Name;
+                try
+                {
+                    await notifier.NotifyAsync(comment.AuthorId, me, NotificationKinds.General,
+                        "Reaccionaron a tu comentario",
+                        $"{who} reaccionó a tu comentario: {(comment.Text.Length > 80 ? comment.Text[..80] + "…" : comment.Text)}",
+                        comment.FeedPostId, ct, $"{TargetPost}:{comment.FeedPostId}");
+                }
+                catch { }
+            }
+            return ResponseContract<ReactResultDto>.Ok(new ReactResultDto
+            {
+                MyReaction = my,
+                ReactionCount = counts.Sum(c => c.N),
+                Reactions = counts.OrderByDescending(c => c.N).ToDictionary(c => c.Key, c => c.N),
+            });
         }
 
         public async Task<ResponseContract<bool>> ReportAsync(Guid me, Guid postId, ReportFeedPostDto dto, CancellationToken ct = default)

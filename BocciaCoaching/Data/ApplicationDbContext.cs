@@ -120,6 +120,7 @@ namespace BocciaCoaching.Data
         public DbSet<FeedPostImage> FeedPostImages { get; set; }
         public DbSet<FeedReaction> FeedReactions { get; set; }
         public DbSet<FeedComment> FeedComments { get; set; }
+        public DbSet<FeedCommentReaction> FeedCommentReactions { get; set; }
         public DbSet<FeedReport> FeedReports { get; set; }
         public DbSet<UserFollow> UserFollows { get; set; }
 

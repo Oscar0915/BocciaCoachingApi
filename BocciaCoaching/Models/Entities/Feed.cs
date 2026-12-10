@@ -103,6 +103,24 @@ namespace BocciaCoaching.Models.Entities
         public DateTime? DeletedAt { get; set; }
     }
 
+    /// <summary>ES: Reacción de un usuario a un comentario (una por usuario, se puede cambiar).</summary>
+    [Table("FeedCommentReaction")]
+    public class FeedCommentReaction
+    {
+        [Key]
+        public Guid FeedCommentReactionId { get; set; }
+
+        public Guid FeedCommentId { get; set; }
+
+        public Guid UserId { get; set; }
+
+        /// <summary>ES: like | clap | strength | precision | fire.</summary>
+        [MaxLength(12)]
+        public string Kind { get; set; } = FeedReactionKinds.Like;
+
+        public DateTime CreatedAt { get; set; }
+    }
+
     /// <summary>ES: Reporte de una publicación; el back office la oculta o descarta el reporte.</summary>
     [Table("FeedReport")]
     public class FeedReport
