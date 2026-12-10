@@ -184,6 +184,9 @@ namespace BocciaCoaching.Models.Entities
         /// </summary>
         public DateTime? DeletedAt { get; set; }
 
+        /// <summary>ES: Cuándo aceptó los términos y la política de tratamiento de datos (Ley 1581) al registrarse (UTC).</summary>
+        public DateTime? TermsAcceptedAt { get; set; }
+
         /// <summary>ES: Perfil verificado (identidad y rol) por el back office (UTC). Null: sin verificar.</summary>
         public DateTime? VerifiedAt { get; set; }
 
