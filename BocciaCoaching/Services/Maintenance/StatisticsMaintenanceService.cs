@@ -553,6 +553,21 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("TrainingSession", "PausedAt", "datetime(6) NULL", ct);
             await EnsureColumnAsync("TrainingSession", "PausedSeconds", "int NOT NULL DEFAULT 0", ct);
             await EnsureColumnAsync("SessionPart", "PlayOrder", "int NULL", ct);
+            // Semana por secuencia: número de la sesión y marcas de día (festivo, partido simulado, evaluación).
+            await EnsureColumnAsync("TrainingSession", "Sequence", "int NULL", ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `MicrocycleDayMark` (
+                    `MicrocycleDayMarkId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `MicrocycleId`        char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `DayOfWeek`           varchar(12) NOT NULL,
+                    `Kind`                varchar(20) NOT NULL,
+                    `Note`                varchar(200) NULL,
+                    `CreatedById`         char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `CreatedAt`           datetime(6) NOT NULL,
+                    PRIMARY KEY (`MicrocycleDayMarkId`),
+                    UNIQUE KEY `UX_MicrocycleDayMark_Day` (`MicrocycleId`, `DayOfWeek`)
+                ) CHARACTER SET utf8mb4;
+                """, ct);
             // Hora programada (varias sesiones el mismo día).
             await EnsureColumnAsync("TrainingSession", "ScheduledTime", "varchar(5) NULL", ct);
 

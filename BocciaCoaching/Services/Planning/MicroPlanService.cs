@@ -25,6 +25,7 @@ namespace BocciaCoaching.Services.Planning
         Task<ResponseContract<AthleteThrowTimeDto>> SaveSessionReferenceAsync(Guid userId, bool isAdmin, Guid athleteId, SessionReferenceDto dto, CancellationToken ct = default);
 
         Task<ResponseContract<MicroPlanDto>> PreviewAsync(Guid userId, bool isAdmin, Guid microcycleId, int? vpm, string? type, CancellationToken ct = default, string? day = null, Guid? sessionId = null);
+        Task<ResponseContract<MicroDayMarkResultDto>> SetDayMarkAsync(Guid userId, bool isAdmin, Guid microcycleId, string day, MicroDayMarkDto? dto, CancellationToken ct = default);
         Task<ResponseContract<MicroPlanSaveResultDto>> SaveAsync(Guid userId, bool isAdmin, Guid microcycleId, MicroPlanSaveDto dto, CancellationToken ct = default);
         Task<ResponseContract<PlanningAlertsDto>> AlertsAsync(Guid userId, bool isAdmin, Guid athleteId, DateTime? date, CancellationToken ct = default);
     }
@@ -438,6 +439,165 @@ namespace BocciaCoaching.Services.Planning
         // PLAN DEL MICROCICLO
         // ══════════════════════════════════════════════════════════════
 
+        // ══════════════════════════════════════════════════════════════
+        // SEMANA POR SECUENCIA
+        // ══════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// ES: Numera los días de entrenamiento (Día 1, Día 2…) y aplica las marcas. Con un festivo
+        /// la secuencia corre: el contenido de ese día pasa al siguiente día de entrenamiento, el de
+        /// ese al siguiente, etc. (el atleta no pierde siempre la sesión de mayor carga). Partido
+        /// simulado y evaluación reemplazan la sesión de ese día (sin tandas) y el resto no se mueve.
+        /// Devuelve los avisos (lo que no cupo).
+        /// </summary>
+        public static List<string> ApplySequence(List<MicroPlanDayDto> days, IReadOnlyDictionary<string, MicrocycleDayMark> marks)
+        {
+            var seq = 0;
+            foreach (var d in days.Where(d => !d.Blocked && d.Throws > 0)) d.Sequence = ++seq;
+
+            var notes = new List<string>();
+            var queue = new Queue<MicroPlanDayDto>();
+            foreach (var d in days)
+            {
+                marks.TryGetValue(Normalize(d.Day), out var mark);
+                var trainable = !d.Blocked && d.Throws > 0;
+                if (mark != null)
+                {
+                    d.Mark = mark.Kind;
+                    d.MarkNote = mark.Note;
+                }
+                if (mark?.Kind == MicrocycleDayMark.Holiday)
+                {
+                    if (trainable) queue.Enqueue(CloneContent(d));
+                    ClearDay(d, string.IsNullOrWhiteSpace(mark.Note) ? "Festivo: la sesión pasa al siguiente día" : mark.Note);
+                    continue;
+                }
+                if (mark?.Kind is MicrocycleDayMark.SimulatedMatch or MicrocycleDayMark.Evaluation)
+                {
+                    // El partido o la evaluación ocupan ese día (son su carga): no hay tandas y el resto no se mueve.
+                    ClearDay(d, mark.Kind == MicrocycleDayMark.SimulatedMatch ? "Partido simulado" : "Evaluación");
+                    continue;
+                }
+                if (!trainable) continue;
+                queue.Enqueue(CloneContent(d));
+                CopyContent(queue.Dequeue(), d);
+            }
+            foreach (var left in queue)
+                notes.Add($"El Día {left.Sequence} ({left.Throws} lanzamientos) no cabe esta semana: muévelo a otro día o márcalo para la próxima.");
+            return notes;
+        }
+
+        private static MicroPlanDayDto CloneContent(MicroPlanDayDto d) => new()
+        {
+            Day = d.Day, Label = d.Label, Date = d.Date,
+            Percent = d.Percent, Throws = d.Throws, Duration = d.Duration, OwnDiagonal = d.OwnDiagonal,
+            Note = d.Note, Sequence = d.Sequence, PlannedRpe = d.PlannedRpe, ScheduledTime = d.ScheduledTime,
+            Components = d.Components,
+        };
+
+        private static void CopyContent(MicroPlanDayDto from, MicroPlanDayDto to)
+        {
+            to.Percent = from.Percent;
+            to.Throws = from.Throws;
+            to.Duration = from.Duration;
+            to.OwnDiagonal = from.OwnDiagonal;
+            to.Sequence = from.Sequence;
+            to.PlannedRpe = from.PlannedRpe;
+            to.ScheduledTime = from.ScheduledTime;
+            to.Components = from.Components;
+            if (from.Day != to.Day) to.Note = $"Día {from.Sequence} (corrió desde el {from.Label.ToLowerInvariant()})";
+        }
+
+        private static void ClearDay(MicroPlanDayDto d, string note)
+        {
+            d.Percent = 0;
+            d.Throws = 0;
+            d.Duration = 0;
+            d.Sequence = null;
+            d.Note = note;
+            d.Components = d.Components.Select(c => new MicroPlanComponentDto
+            {
+                // Copia sin ejercicios: los del día (si corrieron a otro) siguen intactos.
+                Key = c.Key, Name = c.Name, Percent = 0, Throws = 0,
+            }).ToList();
+        }
+
+        public async Task<ResponseContract<MicroDayMarkResultDto>> SetDayMarkAsync(
+            Guid userId, bool isAdmin, Guid microcycleId, string day, MicroDayMarkDto? dto, CancellationToken ct = default)
+        {
+            var key = Normalize(day);
+            if (!Days.Contains(key) && key != "domingo")
+                return ResponseContract<MicroDayMarkResultDto>.Invalid("Día no válido.");
+            var kind = Normalize(dto?.Kind);
+            if (dto != null && !MicrocycleDayMark.Kinds.Contains(kind))
+                return ResponseContract<MicroDayMarkResultDto>.Invalid("La marca debe ser festivo, partido_simulado o evaluacion.");
+
+            var micro = await LoadMicroAsync(microcycleId, ct);
+            if (micro is null) return ResponseContract<MicroDayMarkResultDto>.NotFound("El microciclo no existe.");
+            if (!isAdmin && !await CanManageMacroAsync(userId, micro, ct))
+                return ResponseContract<MicroDayMarkResultDto>.Forbidden("Solo el entrenador del macrociclo puede marcar días.");
+
+            var existing = await context.MicrocycleDayMarks
+                .FirstOrDefaultAsync(m => m.MicrocycleId == microcycleId && m.DayOfWeek == key, ct);
+            var result = new MicroDayMarkResultDto();
+            if (dto == null)
+            {
+                if (existing != null) context.MicrocycleDayMarks.Remove(existing);
+                await context.SaveChangesAsync(ct);
+                return ResponseContract<MicroDayMarkResultDto>.Ok(result, "Marca quitada.");
+            }
+
+            if (existing == null)
+            {
+                existing = new MicrocycleDayMark { MicrocycleId = microcycleId, DayOfWeek = key, CreatedById = userId };
+                context.MicrocycleDayMarks.Add(existing);
+            }
+            existing.Kind = kind;
+            existing.Note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim()[..Math.Min(200, dto.Note.Trim().Length)];
+
+            // Festivo con sesiones ya programadas: la secuencia corre a los días de entrenamiento siguientes.
+            if (kind == MicrocycleDayMark.Holiday)
+            {
+                var order = Days.Append("domingo").ToList();
+                var from = order.IndexOf(key);
+                var sessions = await context.TrainingSessions
+                    .Where(s => s.MicrocycleId == microcycleId && s.Status == "programada")
+                    .ToListAsync(ct);
+                var groups = sessions
+                    .Where(s => order.IndexOf(Normalize(s.DayOfWeek)) >= from)
+                    .GroupBy(s => Normalize(s.DayOfWeek))
+                    .OrderBy(g => order.IndexOf(g.Key))
+                    .ToList();
+                if (groups.Count > 0 && groups[0].Key == key)
+                {
+                    var slots = groups.Skip(1).Select(g => g.Key).ToList();
+                    for (var i = 0; i < groups.Count; i++)
+                    {
+                        if (i < slots.Count)
+                        {
+                            foreach (var s in groups[i]) { s.DayOfWeek = slots[i]; s.UpdatedAt = DateTime.Now; }
+                            result.Moved += groups[i].Count();
+                        }
+                        else
+                        {
+                            var seq = groups[i].First().Sequence;
+                            result.Notes.Add($"La sesión del {DayLabels.GetValueOrDefault(groups[i].Key, groups[i].Key).ToLowerInvariant()}" +
+                                             $"{(seq is null ? "" : $" (Día {seq})")} no tiene otro día esta semana: muévela o cancélala.");
+                        }
+                    }
+                }
+            }
+            await context.SaveChangesAsync(ct);
+            var label = kind switch
+            {
+                MicrocycleDayMark.Holiday => "Festivo marcado",
+                MicrocycleDayMark.SimulatedMatch => "Partido simulado marcado",
+                _ => "Evaluación marcada",
+            };
+            return ResponseContract<MicroDayMarkResultDto>.Ok(result,
+                result.Moved > 0 ? $"{label}: {result.Moved} {(result.Moved == 1 ? "sesión corrió" : "sesiones corrieron")} al siguiente día." : $"{label}.");
+        }
+
         /// <summary>
         /// ES: Una sesión ya creada como día del plan, para editarla en el planificador. Las tandas
         /// del mismo ejercicio se vuelven a juntar; los bloques teóricos no entran (se conservan).
@@ -800,8 +960,16 @@ namespace BocciaCoaching.Services.Planning
                         Day = s.DayOfWeek,
                         Status = s.Status,
                         Throws = (int)(s.TotalThrowsBase * s.ThrowPercentage / 100),
+                        Sequence = s.Sequence,
                     })
                     .ToListAsync(ct);
+
+                // ── Secuencia de la semana (Día 1, Día 2…) y días marcados ──
+                // El saldo (100 %) es lo que el macro le da a la semana, antes de los festivos.
+                var weekTarget = days.Where(d => d.Day != "domingo").Sum(d => d.Throws);
+                var marks = await context.MicrocycleDayMarks.AsNoTracking()
+                    .Where(m => m.MicrocycleId == microcycleId).ToListAsync(ct);
+                var sequenceNotes = ApplySequence(days, marks.ToDictionary(m => Normalize(m.DayOfWeek), m => m));
 
                 // ── Editar una sesión: su día viene con lo que tiene hoy, no con la plantilla ──
                 if (sessionId is { } editId)
@@ -862,6 +1030,8 @@ namespace BocciaCoaching.Services.Planning
                     TemplateIsCustom = template.IsCustom,
                     Days = days,
                     DefaultThrowsPerSet = teamSetSize,
+                    WeekTarget = weekTarget,
+                    SequenceNotes = sequenceNotes,
                     ExerciseAverages = averages,
                     EditingSessionId = sessionId,
                     WeekThrows = days.Sum(d => d.Throws),
@@ -1104,6 +1274,7 @@ namespace BocciaCoaching.Services.Planning
                         PlannedRpe = day.PlannedRpe is >= 0 and <= 10 ? day.PlannedRpe : null,
                         PlannedRpeAt = day.PlannedRpe is >= 0 and <= 10 ? DateTime.Now : null,
                         ScheduledTime = Utils.SessionTime.Normalize(day.ScheduledTime),
+                        Sequence = day.Sequence is > 0 ? day.Sequence : null,
                     };
                     foreach (var part in BuildParts(day, setups, names, teamSetSize))
                         session.Parts.Add(part);
