@@ -172,6 +172,10 @@ public sealed class TrainingPlayerSectionDto
     public int? SetIndex { get; set; }
     public int? SetCount { get; set; }
 
+    /// <summary>ES: Bola blanca en cm (X 0–600, Y desde la línea de lanzamiento).</summary>
+    public int? JackX { get; set; }
+    public int? JackY { get; set; }
+
     /// <summary>ES: Meta: "volumen" o "aciertos"; aciertos mínimos, aciertos pedidos y tope.</summary>
     public string? GoalMode { get; set; }
     public int? MinHits { get; set; }

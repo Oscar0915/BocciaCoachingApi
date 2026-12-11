@@ -76,6 +76,12 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Lanzamientos por tanda que eligió el entrenador (0 = sin dividir).</summary>
         public int? SetSize { get; set; }
 
+        // ── Ubicación de la blanca ─────────────────────────────────────
+        /// <summary>ES: Posición de la bola blanca en cm: X a lo ancho (0–600, desde el cajón 1) y Y
+        /// desde la línea de lanzamiento (0–1000). Cuadrícula de 50 cm.</summary>
+        public int? JackX { get; set; }
+        public int? JackY { get; set; }
+
         // ── Meta del ejercicio ─────────────────────────────────────────
         /// <summary>ES: "volumen" (lanzamientos fijos, con aciertos mínimos opcionales) o "aciertos"
         /// (volumen abierto: lanza hasta lograr <see cref="TargetHits"/>). Null = volumen sin meta.</summary>

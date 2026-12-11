@@ -490,6 +490,8 @@ namespace BocciaCoaching.Services
                 SetIndex = section.SetIndex,
                 SetCount = section.SetCount,
                 SetSize = section.SetSize,
+                JackX = section.JackX,
+                JackY = section.JackY,
                 GoalMode = section.GoalMode,
                 MinHits = section.MinHits,
                 TargetHits = section.TargetHits,

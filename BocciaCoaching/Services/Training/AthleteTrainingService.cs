@@ -870,6 +870,8 @@ namespace BocciaCoaching.Services.Training
             SetGroupId = x.SetGroupId,
             SetIndex = x.SetIndex,
             SetCount = x.SetCount,
+            JackX = x.JackX,
+            JackY = x.JackY,
             GoalMode = x.GoalMode,
             MinHits = x.MinHits,
             TargetHits = x.TargetHits,
