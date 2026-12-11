@@ -590,6 +590,41 @@ namespace BocciaCoaching.Services.Maintenance
                     KEY `IX_DoubleLoadRequest_National` (`NationalTeamId`, `Status`)
                 ) CHARACTER SET utf8mb4;
                 """, ct);
+            // Banco de ejercicios (los del Modelo COA salen del catálogo técnico).
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `BankExercise` (
+                    `BankExerciseId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `OwnerId`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `TeamId`        char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `ComponentKey`  varchar(20) NOT NULL,
+                    `Code`          varchar(10) NOT NULL,
+                    `Name`          varchar(80) NOT NULL,
+                    `Objective`     varchar(500) NULL,
+                    `Description`   varchar(2000) NULL,
+                    `Method`        varchar(30) NOT NULL,
+                    `Modalities`    varchar(60) NULL,
+                    `Categories`    varchar(30) NULL,
+                    `Level`         varchar(15) NOT NULL,
+                    `DefaultThrows` int NULL,
+                    `ThrowsPerSet`  int NULL,
+                    `GoalMode`      varchar(10) NULL,
+                    `MinHitsPerSet` int NULL,
+                    `TargetHits`    int NULL,
+                    `Modality`      varchar(15) NULL,
+                    `Box`           int NULL,
+                    `Distance`      varchar(10) NULL,
+                    `Meters`        double NULL,
+                    `JackX`         int NULL,
+                    `JackY`         int NULL,
+                    `Visibility`    varchar(10) NOT NULL,
+                    `CreatedAt`     datetime(6) NOT NULL,
+                    `UpdatedAt`     datetime(6) NOT NULL,
+                    `DeletedAt`     datetime(6) NULL,
+                    PRIMARY KEY (`BankExerciseId`),
+                    KEY `IX_BankExercise_Owner` (`OwnerId`),
+                    KEY `IX_BankExercise_Visibility` (`Visibility`, `DeletedAt`)
+                ) CHARACTER SET utf8mb4;
+                """, ct);
             // Hora programada (varias sesiones el mismo día).
             await EnsureColumnAsync("TrainingSession", "ScheduledTime", "varchar(5) NULL", ct);
 
