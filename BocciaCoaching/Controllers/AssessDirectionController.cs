@@ -13,10 +13,12 @@ namespace BocciaCoaching.Controllers
     public class AssessDirectionController : ControllerBase
     {
         private readonly IAssessDirectionService _assessDirectionService;
+        private readonly IAccessGuard _access;
 
-        public AssessDirectionController(IAssessDirectionService assessDirectionService)
+        public AssessDirectionController(IAssessDirectionService assessDirectionService, IAccessGuard access)
         {
             _assessDirectionService = assessDirectionService;
+            _access = access;
         }
 
         /// <summary>
@@ -27,6 +29,7 @@ namespace BocciaCoaching.Controllers
         public async Task<ActionResult<ResponseContract<ResponseAddAssessDirectionDto>>> NewEvaluation(
             AddAssessDirectionDto dto)
         {
+            if (!(await _access.CanManageTeamAsync(User, dto.TeamId, HttpContext.RequestAborted) && _access.IsSelfOrAdmin(User, dto.CoachId))) return this.Denied<ResponseAddAssessDirectionDto>();
             var result = await _assessDirectionService.CreateEvaluation(dto);
             return Ok(result);
         }
@@ -38,6 +41,7 @@ namespace BocciaCoaching.Controllers
         public async Task<ActionResult<ResponseContract<AthletesToEvaluatedDirection>>> AthletesToEvaluated(
             RequestAddAthleteToDirectionEvaluationDto dto)
         {
+            if (!(await _access.CanManageEvaluationAsync(User, EvaluationKind.Direction, dto.AssessDirectionId, HttpContext.RequestAborted))) return this.Denied<AthletesToEvaluatedDirection>();
             var result = await _assessDirectionService.AgregarAtletaAEvaluacion(dto);
             return Ok(result);
         }
@@ -51,6 +55,7 @@ namespace BocciaCoaching.Controllers
         public async Task<ActionResult<bool>> AddDetailsToEvaluation(
             RequestAddDetailToDirectionEvaluation dto)
         {
+            if (!(await _access.CanManageEvaluationAsync(User, EvaluationKind.Direction, dto.AssessDirectionId, HttpContext.RequestAborted))) return this.Denied<bool>();
             var result = await _assessDirectionService.AgregarDetalleDeEvaluacion(dto);
             return Ok(result);
         }
@@ -62,6 +67,7 @@ namespace BocciaCoaching.Controllers
         public async Task<ActionResult<ResponseContract<ActiveDirectionEvaluationDto>>> GetActiveEvaluation(
             Guid teamId, Guid coachId)
         {
+            if (!(await _access.CanViewTeamAsync(User, teamId, HttpContext.RequestAborted))) return this.Denied<ActiveDirectionEvaluationDto>();
             var result = await _assessDirectionService.GetActiveEvaluationWithDetails(teamId, coachId);
             return Ok(result);
         }
@@ -84,6 +90,7 @@ namespace BocciaCoaching.Controllers
         public async Task<ActionResult<ResponseContract<bool>>> UpdateEvaluationState(
             UpdateAssessDirectionDto updateDto)
         {
+            if (!(await _access.CanManageEvaluationAsync(User, EvaluationKind.Direction, updateDto.Id, HttpContext.RequestAborted))) return this.Denied<bool>();
             var result = await _assessDirectionService.UpdateEvaluationState(updateDto);
             return Ok(result);
         }
@@ -95,6 +102,7 @@ namespace BocciaCoaching.Controllers
         public async Task<ActionResult<ResponseContract<bool>>> CancelEvaluation(
             CancelAssessDirectionDto cancelDto)
         {
+            if (!(await _access.CanManageEvaluationAsync(User, EvaluationKind.Direction, cancelDto.AssessDirectionId, HttpContext.RequestAborted))) return this.Denied<bool>();
             var result = await _assessDirectionService.CancelEvaluation(cancelDto);
             return Ok(result);
         }
@@ -106,6 +114,7 @@ namespace BocciaCoaching.Controllers
         public async Task<ActionResult<ResponseContract<List<DirectionEvaluationSummaryDto>>>> GetTeamEvaluations(
             Guid teamId)
         {
+            if (!(await _access.CanViewTeamAsync(User, teamId, HttpContext.RequestAborted))) return this.Denied<List<DirectionEvaluationSummaryDto>>();
             var result = await _assessDirectionService.GetTeamEvaluations(teamId);
             return Ok(result);
         }
@@ -117,6 +126,7 @@ namespace BocciaCoaching.Controllers
         public async Task<ActionResult<ResponseContract<List<DirectionAthleteStatisticsDto>>>> GetEvaluationStatistics(
             Guid assessDirectionId)
         {
+            if (!(await _access.CanViewEvaluationAsync(User, EvaluationKind.Direction, assessDirectionId, HttpContext.RequestAborted))) return this.Denied<List<DirectionAthleteStatisticsDto>>();
             var result = await _assessDirectionService.GetEvaluationStatistics(assessDirectionId);
             return Ok(result);
         }
@@ -128,6 +138,7 @@ namespace BocciaCoaching.Controllers
         public async Task<ActionResult<ResponseContract<DirectionEvaluationDetailsDto>>> GetEvaluationDetails(
             Guid assessDirectionId)
         {
+            if (!(await _access.CanViewEvaluationAsync(User, EvaluationKind.Direction, assessDirectionId, HttpContext.RequestAborted))) return this.Denied<DirectionEvaluationDetailsDto>();
             var result = await _assessDirectionService.GetEvaluationDetails(assessDirectionId);
             return Ok(result);
         }
@@ -140,6 +151,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("CoachHasEvaluations/{coachId}")]
         public async Task<ActionResult<ResponseContract<CoachHasDirectionEvaluationsDto>>> CoachHasEvaluations(Guid coachId)
         {
+            if (!(_access.IsSelfOrAdmin(User, coachId))) return this.Denied<CoachHasDirectionEvaluationsDto>();
             var result = await _assessDirectionService.CoachHasEvaluations(coachId);
             return Ok(result);
         }

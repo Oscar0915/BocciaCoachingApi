@@ -75,7 +75,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<ResponseAddSaremasDto>.Fail($"Error al crear la evaluación SAREMAS+: {e.Message}");
+                return ResponseContract<ResponseAddSaremasDto>.Fail("Error al crear la evaluación SAREMAS+. Intenta nuevamente.");
             }
         }
 
@@ -148,7 +148,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<bool>.Fail($"Error al registrar el lanzamiento: {e.Message}");
+                return ResponseContract<bool>.Fail("Error al registrar el lanzamiento. Intenta nuevamente.");
             }
         }
 
@@ -169,7 +169,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<ActiveSaremasEvaluationDto>.Fail($"Error al obtener la evaluación activa: {e.Message}");
+                return ResponseContract<ActiveSaremasEvaluationDto>.Fail("Error al obtener la evaluación activa. Intenta nuevamente.");
             }
         }
 
@@ -186,7 +186,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<bool>.Fail($"Error al actualizar el estado: {e.Message}");
+                return ResponseContract<bool>.Fail("Error al actualizar el estado. Intenta nuevamente.");
             }
         }
 
@@ -211,7 +211,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<List<SaremasEvaluationSummaryDto>>.Fail($"Error al obtener evaluaciones: {e.Message}");
+                return ResponseContract<List<SaremasEvaluationSummaryDto>>.Fail("Error al obtener evaluaciones. Intenta nuevamente.");
             }
         }
 
@@ -228,7 +228,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<SaremasEvaluationDetailsDto>.Fail($"Error al obtener detalles: {e.Message}");
+                return ResponseContract<SaremasEvaluationDetailsDto>.Fail("Error al obtener detalles. Intenta nuevamente.");
             }
         }
 
@@ -245,7 +245,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<SaremasStatisticsDto>.Fail($"Error al obtener estadísticas: {e.Message}");
+                return ResponseContract<SaremasStatisticsDto>.Fail("Error al obtener estadísticas. Intenta nuevamente.");
             }
         }
 
@@ -262,7 +262,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<SaremasAthleteHistoryDto>.Fail($"Error al obtener el historial: {e.Message}");
+                return ResponseContract<SaremasAthleteHistoryDto>.Fail("Error al obtener el historial. Intenta nuevamente.");
             }
         }
 
@@ -279,7 +279,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine($"Error en CoachHasEvaluations (Saremas): {e.Message}");
-                return ResponseContract<CoachHasSaremasEvaluationsDto>.Fail($"Error al consultar las evaluaciones: {e.Message}");
+                return ResponseContract<CoachHasSaremasEvaluationsDto>.Fail("Error al consultar las evaluaciones. Intenta nuevamente.");
             }
         }
     }

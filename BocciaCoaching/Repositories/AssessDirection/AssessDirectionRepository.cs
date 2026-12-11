@@ -73,7 +73,7 @@ namespace BocciaCoaching.Repositories.AssessDirection
                     Console.WriteLine($"Error al hacer rollback: {rollbackEx.Message}");
                 }
 
-                return ResponseContract<ResponseAddAssessDirectionDto>.Fail($"Error al crear la evaluación: {ex.Message}");
+                return ResponseContract<ResponseAddAssessDirectionDto>.Fail("Error al crear la evaluación. Intenta nuevamente.");
             }
         }
 
@@ -237,7 +237,7 @@ namespace BocciaCoaching.Repositories.AssessDirection
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en UpdateState: {ex.Message}");
-                return ResponseContract<bool>.Fail($"Error al actualizar el estado: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al actualizar el estado. Intenta nuevamente.");
             }
         }
 
@@ -778,7 +778,7 @@ namespace BocciaCoaching.Repositories.AssessDirection
             {
                 Console.WriteLine($"Error en CancelAssessmentAsync: {ex.Message}");
                 try { await _context.Database.RollbackTransactionAsync(); } catch { /* ignore */ }
-                return ResponseContract<bool>.Fail($"Error al cancelar la evaluacin: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al cancelar la evaluacin. Intenta nuevamente.");
             }
         }
 

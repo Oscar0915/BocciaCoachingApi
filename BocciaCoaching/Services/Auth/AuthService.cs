@@ -70,7 +70,10 @@ namespace BocciaCoaching.Services.Auth
             if (!result.Success || result.Data is null)
             {
                 logger.LogWarning("Login fallido desde {Ip}", ipAddress);
-                return ResponseContract<LoginResponseDto>.Unauthorized(InvalidCredentialsMessage);
+                return ResponseContract<LoginResponseDto>.Unauthorized(
+                    result.Message == BocciaCoaching.Repositories.UserRepository.AccountLockedMessage
+                        ? result.Message
+                        : InvalidCredentialsMessage);
             }
 
             return await AttachTokensAsync(result.Data, ipAddress, cancellationToken);

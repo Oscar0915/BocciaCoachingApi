@@ -47,7 +47,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<MicrocycleTypeResponseDto>.Fail($"Error al crear tipo de microciclo: {ex.Message}");
+                return ResponseContract<MicrocycleTypeResponseDto>.Fail("Error al crear tipo de microciclo. Intenta nuevamente.");
             }
         }
 
@@ -61,7 +61,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<List<MicrocycleTypeResponseDto>>.Fail($"Error al obtener tipos de microciclo: {ex.Message}");
+                return ResponseContract<List<MicrocycleTypeResponseDto>>.Fail("Error al obtener tipos de microciclo. Intenta nuevamente.");
             }
         }
 
@@ -76,7 +76,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<MicrocycleTypeResponseDto>.Fail($"Error al obtener tipo de microciclo: {ex.Message}");
+                return ResponseContract<MicrocycleTypeResponseDto>.Fail("Error al obtener tipo de microciclo. Intenta nuevamente.");
             }
         }
 
@@ -93,7 +93,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<MicrocycleTypeResponseDto>.Fail($"Error al obtener tipo de microciclo para coach: {ex.Message}");
+                return ResponseContract<MicrocycleTypeResponseDto>.Fail("Error al obtener tipo de microciclo para coach. Intenta nuevamente.");
             }
         }
 
@@ -114,7 +114,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<List<MicrocycleTypeResponseDto>>.Fail($"Error al obtener tipos de microciclo para coach: {ex.Message}");
+                return ResponseContract<List<MicrocycleTypeResponseDto>>.Fail("Error al obtener tipos de microciclo para coach. Intenta nuevamente.");
             }
         }
 
@@ -142,7 +142,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error al actualizar porcentajes: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al actualizar porcentajes. Intenta nuevamente.");
             }
         }
 
@@ -157,7 +157,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error al restablecer porcentajes: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al restablecer porcentajes. Intenta nuevamente.");
             }
         }
 
@@ -209,7 +209,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<MicrocycleTypesOverviewDto>.Fail($"Error al obtener el resumen de tipos de microciclo: {ex.Message}");
+                return ResponseContract<MicrocycleTypesOverviewDto>.Fail("Error al obtener el resumen de tipos de microciclo. Intenta nuevamente.");
             }
         }
 
@@ -246,7 +246,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<MicrocycleTypeDayDefaultResponseDto>.Fail($"Error al crear día por defecto: {ex.Message}");
+                return ResponseContract<MicrocycleTypeDayDefaultResponseDto>.Fail("Error al crear día por defecto. Intenta nuevamente.");
             }
         }
 
@@ -342,7 +342,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<CoachMicrocycleTypeDistributionDto>.Fail($"Error al guardar distribución: {ex.Message}");
+                return ResponseContract<CoachMicrocycleTypeDistributionDto>.Fail("Error al guardar distribución. Intenta nuevamente.");
             }
         }
 
@@ -362,7 +362,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<CoachMicrocycleTypeDistributionDto?>.Fail($"Error al obtener distribución: {ex.Message}");
+                return ResponseContract<CoachMicrocycleTypeDistributionDto?>.Fail("Error al obtener distribución. Intenta nuevamente.");
             }
         }
 
@@ -377,7 +377,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<List<CoachMicrocycleTypeDistributionDto>>.Fail($"Error al obtener distribuciones: {ex.Message}");
+                return ResponseContract<List<CoachMicrocycleTypeDistributionDto>>.Fail("Error al obtener distribuciones. Intenta nuevamente.");
             }
         }
 
@@ -392,7 +392,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error al eliminar distribución: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al eliminar distribución. Intenta nuevamente.");
             }
         }
 

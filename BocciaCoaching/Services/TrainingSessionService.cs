@@ -122,7 +122,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<TrainingSessionResponseDto>.Fail($"Error al crear la sesión: {ex.Message}");
+                return ResponseContract<TrainingSessionResponseDto>.Fail("Error al crear la sesión. Intenta nuevamente.");
             }
         }
 
@@ -138,7 +138,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<TrainingSessionResponseDto>.Fail($"Error al obtener la sesión: {ex.Message}");
+                return ResponseContract<TrainingSessionResponseDto>.Fail("Error al obtener la sesión. Intenta nuevamente.");
             }
         }
 
@@ -172,7 +172,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<List<TrainingSessionSummaryDto>>.Fail($"Error al obtener sesiones: {ex.Message}");
+                return ResponseContract<List<TrainingSessionSummaryDto>>.Fail("Error al obtener sesiones. Intenta nuevamente.");
             }
         }
 
@@ -226,7 +226,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<TrainingSessionResponseDto>.Fail($"Error al actualizar la sesión: {ex.Message}");
+                return ResponseContract<TrainingSessionResponseDto>.Fail("Error al actualizar la sesión. Intenta nuevamente.");
             }
         }
 
@@ -256,7 +256,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error al eliminar la sesión: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al eliminar la sesión. Intenta nuevamente.");
             }
         }
 
@@ -304,7 +304,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<TrainingSessionResponseDto>.Fail($"Error al subir la foto: {ex.Message}");
+                return ResponseContract<TrainingSessionResponseDto>.Fail("Error al subir la foto. Intenta nuevamente.");
             }
         }
 
@@ -345,7 +345,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<SessionSectionResponseDto>.Fail($"Error al agregar sección: {ex.Message}");
+                return ResponseContract<SessionSectionResponseDto>.Fail("Error al agregar sección. Intenta nuevamente.");
             }
         }
 
@@ -393,7 +393,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<SessionSectionResponseDto>.Fail($"Error al actualizar la sección: {ex.Message}");
+                return ResponseContract<SessionSectionResponseDto>.Fail("Error al actualizar la sección. Intenta nuevamente.");
             }
         }
 
@@ -413,7 +413,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error al eliminar la sección: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al eliminar la sección. Intenta nuevamente.");
             }
         }
 
@@ -541,7 +541,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<List<AthleteSessionSummaryDto>>.Fail($"Error al obtener sesiones del atleta: {ex.Message}");
+                return ResponseContract<List<AthleteSessionSummaryDto>>.Fail("Error al obtener sesiones del atleta. Intenta nuevamente.");
             }
         }
 
@@ -562,7 +562,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<TrainingSessionResponseDto>.Fail($"Error al obtener el detalle de la sesión: {ex.Message}");
+                return ResponseContract<TrainingSessionResponseDto>.Fail("Error al obtener el detalle de la sesión. Intenta nuevamente.");
             }
         }
 
@@ -595,7 +595,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<TrainingSessionResponseDto>.Fail($"Error al iniciar la sesión: {ex.Message}");
+                return ResponseContract<TrainingSessionResponseDto>.Fail("Error al iniciar la sesión. Intenta nuevamente.");
             }
         }
 
@@ -628,7 +628,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<TrainingSessionResponseDto>.Fail($"Error al finalizar la sesión: {ex.Message}");
+                return ResponseContract<TrainingSessionResponseDto>.Fail("Error al finalizar la sesión. Intenta nuevamente.");
             }
         }
 

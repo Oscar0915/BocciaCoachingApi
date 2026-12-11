@@ -13,6 +13,9 @@ public static class AuthenticationSetup
     /// <summary>Política de rate limiting para login, refresh, códigos y restablecimiento.</summary>
     public const string AuthRateLimitPolicy = "auth";
 
+    /// <summary>Política de uso de la IA (borradores de jugadas): 20 por día por usuario.</summary>
+    public const string AiRateLimitPolicy = "ai";
+
     /// <summary>
     /// ES: Registra JWT Bearer, la política de autorización global y el rate limiting.
     /// - TODA petición exige un access token válido salvo los endpoints con <c>[AllowAnonymous]</c>.
@@ -89,11 +92,24 @@ public static class AuthenticationSetup
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0
                     }));
+            // Cada llamada a la IA tiene costo: cupo diario por usuario (o por IP si no hay sesión).
+            options.AddPolicy(AiRateLimitPolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    httpContext.User.FindFirst("sub")?.Value ?? $"ip:{httpContext.Connection.RemoteIpAddress}",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 20,
+                        Window = TimeSpan.FromDays(1),
+                        QueueLimit = 0
+                    }));
             options.OnRejected = async (context, cancellationToken) =>
             {
-                context.HttpContext.Response.Headers.RetryAfter = "60";
+                var isAi = context.HttpContext.Request.Path.Value?.Contains("play-draft", StringComparison.OrdinalIgnoreCase) == true;
+                context.HttpContext.Response.Headers.RetryAfter = isAi ? "86400" : "60";
                 await context.HttpContext.Response.WriteAsJsonAsync(new ResponseContract<object?>(false,
-                    "Demasiados intentos. Espera un minuto e inténtalo de nuevo.", null), cancellationToken);
+                    isAi
+                        ? "Llegaste al límite de borradores con IA por hoy. Puedes armar la jugada a mano en la cancha."
+                        : "Demasiados intentos. Espera un minuto e inténtalo de nuevo.", null), cancellationToken);
             };
         });
 

@@ -19,18 +19,21 @@ namespace BocciaCoaching.Controllers
        private readonly IUserService _user;
        private readonly IFileStorageService _fileStorage;
        private readonly IAuthService _auth;
+       private readonly IAccessGuard _access;
 
 
-        public UserController(IUserService user, IFileStorageService fileStorage, IAuthService auth)
+        public UserController(IUserService user, IFileStorageService fileStorage, IAuthService auth, IAccessGuard access)
         {
             _user = user;
             _fileStorage = fileStorage;
             _auth = auth;
+            _access = access;
         }
 
         private string? ClientIp => HttpContext.Connection.RemoteIpAddress?.ToString();
 
         [HttpGet(Name = "GetInfoUser")]
+        [Authorize(Roles = AuthRoles.Admin)]
         public async Task<ActionResult<ResponseContract<IEnumerable<InfoBasicUserDto>>>> Get()
         {
             var response = await _user.GetAllAsync();
@@ -87,9 +90,16 @@ namespace BocciaCoaching.Controllers
         }
 
 
+        /// <summary>El entrenador crea la cuenta de un atleta (con contraseña que el atleta cambia al entrar).</summary>
         [HttpPost("AddAthlete")]
+        [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]
         public async Task<ActionResult<ResponseContract<int>>> NewAthlete(AtlheteInfoSave user)
         {
+            if (!User.IsAdmin()) user.CoachId = User.GetUserId();
+            // Solo invita a un equipo que el entrenador administra.
+            if (user.TeamId is { } teamId && teamId != Guid.Empty &&
+                !await _access.CanManageTeamAsync(User, teamId, HttpContext.RequestAborted))
+                return this.Denied<Guid>();
             var response = await _user.RegistrarAtleta(user);
             return Ok(response);
         }
@@ -107,6 +117,7 @@ namespace BocciaCoaching.Controllers
 
 
         [HttpPost("SearchAthletesForNameAndTeams")]
+        [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]
         public async Task<ActionResult<ResponseContract<List<AtlheteInfo>>>> SearchAthletesForNameAndTeams(SearchDataAthleteDto email)
         {
             var response = await _user.GetAthleteForName(email);

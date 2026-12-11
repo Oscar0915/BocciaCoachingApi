@@ -75,11 +75,11 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<PaymentIntentResponseDto>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<PaymentIntentResponseDto>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
             catch (Exception ex)
             {
-                return ResponseContract<PaymentIntentResponseDto>.Fail($"Error creating payment intent: {ex.Message}");
+                return ResponseContract<PaymentIntentResponseDto>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -109,7 +109,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<PaymentIntentResponseDto>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<PaymentIntentResponseDto>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -133,7 +133,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<PaymentIntentResponseDto>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<PaymentIntentResponseDto>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -146,7 +146,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<bool>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -174,7 +174,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<string>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<string>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -204,7 +204,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<string>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<string>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -226,7 +226,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<bool>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -267,7 +267,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<string>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<string>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -292,7 +292,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<bool>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -321,7 +321,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<bool>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -334,7 +334,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<object>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<object>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -358,7 +358,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<string>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<string>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -383,7 +383,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<string>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<string>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -405,7 +405,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<bool>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -424,7 +424,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<bool>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -447,7 +447,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<object>.Fail($"Stripe webhook error: {ex.Message}");
+                return ResponseContract<object>.Fail("Stripe webhook error. Intenta nuevamente.");
             }
         }
 
@@ -481,7 +481,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<string>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<string>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -494,7 +494,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<object>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<object>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -517,7 +517,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<string>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<string>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -530,7 +530,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<bool>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -543,7 +543,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<object>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<object>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -561,7 +561,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<object>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<object>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 
@@ -580,7 +580,7 @@ namespace BocciaCoaching.Services
             }
             catch (StripeException ex)
             {
-                return ResponseContract<bool>.Fail($"Stripe error: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error con el servicio de pagos. Intenta nuevamente.");
             }
         }
 

@@ -35,6 +35,7 @@ namespace BocciaCoaching.Controllers.V1.Admin
 
         /// <summary>Borrador de la jugada a partir de la descripción (IA).</summary>
         [HttpPost("play-draft")]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(AuthenticationSetup.AiRateLimitPolicy)]
         public async Task<ActionResult<ResponseContract<PlayDraftDto>>> PlayDraft(PlayDraftRequestDto dto, CancellationToken ct)
             => FromResult(await drafts.DraftAsync(dto, ct));
     }

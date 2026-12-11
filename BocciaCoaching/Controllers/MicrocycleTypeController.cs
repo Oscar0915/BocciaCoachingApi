@@ -1,3 +1,4 @@
+using BocciaCoaching.Infrastructure.Auth;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.DTO.MicrocycleType;
 using BocciaCoaching.Services.Interfaces;
@@ -10,16 +11,19 @@ namespace BocciaCoaching.Controllers
     public class MicrocycleTypeController : ControllerBase
     {
         private readonly IMicrocycleTypeService _service;
+        private readonly IAccessGuard _access;
 
-        public MicrocycleTypeController(IMicrocycleTypeService service)
+        public MicrocycleTypeController(IMicrocycleTypeService service, IAccessGuard access)
         {
             _service = service;
+            _access = access;
         }
 
         /// <summary>Crear un nuevo tipo de microciclo (administrador)</summary>
         [HttpPost("Create")]
         public async Task<ActionResult<ResponseContract<MicrocycleTypeResponseDto>>> Create(CreateMicrocycleTypeDto dto)
         {
+            if (!(User.IsAdmin())) return this.Denied<MicrocycleTypeResponseDto>();
             var result = await _service.Create(dto);
             return Ok(result);
         }
@@ -44,6 +48,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetAllForCoach/{coachId}")]
         public async Task<ActionResult<ResponseContract<List<MicrocycleTypeResponseDto>>>> GetAllForCoach(Guid coachId)
         {
+            if (!(_access.IsSelfOrAdmin(User, coachId))) return this.Denied<List<MicrocycleTypeResponseDto>>();
             var result = await _service.GetAllForCoach(coachId);
             return Ok(result);
         }
@@ -52,6 +57,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetForCoach/{id}/{coachId}")]
         public async Task<ActionResult<ResponseContract<MicrocycleTypeResponseDto>>> GetForCoach(Guid id, Guid coachId)
         {
+            if (!(_access.IsSelfOrAdmin(User, coachId))) return this.Denied<MicrocycleTypeResponseDto>();
             var result = await _service.GetByIdForCoach(id, coachId);
             return Ok(result);
         }
@@ -60,6 +66,7 @@ namespace BocciaCoaching.Controllers
         [HttpPut("UpdateCoachPercentages")]
         public async Task<ActionResult<ResponseContract<bool>>> UpdateCoachPercentages(UpdateCoachPercentagesDto dto)
         {
+            if (!(_access.IsSelfOrAdmin(User, dto.CoachId))) return this.Denied<bool>();
             var result = await _service.UpdateCoachPercentages(dto);
             return Ok(result);
         }
@@ -68,6 +75,7 @@ namespace BocciaCoaching.Controllers
         [HttpDelete("ResetCoachPercentages/{coachId}/{microcycleTypeId}")]
         public async Task<ActionResult<ResponseContract<bool>>> ResetCoachPercentages(Guid coachId, Guid microcycleTypeId)
         {
+            if (!(_access.IsSelfOrAdmin(User, coachId))) return this.Denied<bool>();
             var result = await _service.ResetCoachPercentages(coachId, microcycleTypeId);
             return Ok(result);
         }
@@ -87,6 +95,7 @@ namespace BocciaCoaching.Controllers
         [HttpPost("CreateDayDefault")]
         public async Task<ActionResult<ResponseContract<MicrocycleTypeDayDefaultResponseDto>>> CreateDayDefault(CreateMicrocycleTypeDayDefaultDto dto)
         {
+            if (!(User.IsAdmin())) return this.Denied<MicrocycleTypeDayDefaultResponseDto>();
             var result = await _service.CreateDayDefault(dto);
             return Ok(result);
         }
@@ -103,6 +112,7 @@ namespace BocciaCoaching.Controllers
         public async Task<ActionResult<ResponseContract<CoachMicrocycleTypeDistributionDto>>> UpsertCoachDistribution(
             UpsertCoachMicrocycleTypeDistributionDto dto)
         {
+            if (!(_access.IsSelfOrAdmin(User, dto.CoachId))) return this.Denied<CoachMicrocycleTypeDistributionDto>();
             var result = await _service.UpsertCoachDistribution(dto);
             return Ok(result);
         }
@@ -115,6 +125,7 @@ namespace BocciaCoaching.Controllers
         public async Task<ActionResult<ResponseContract<CoachMicrocycleTypeDistributionDto?>>> GetCoachDistribution(
             Guid coachId, Guid microcycleTypeId)
         {
+            if (!(_access.IsSelfOrAdmin(User, coachId))) return this.Denied<CoachMicrocycleTypeDistributionDto?>();
             var result = await _service.GetCoachDistribution(coachId, microcycleTypeId);
             return Ok(result);
         }
@@ -126,6 +137,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetAllCoachDistributions/{coachId}")]
         public async Task<ActionResult<ResponseContract<List<CoachMicrocycleTypeDistributionDto>>>> GetAllCoachDistributions(Guid coachId)
         {
+            if (!(_access.IsSelfOrAdmin(User, coachId))) return this.Denied<List<CoachMicrocycleTypeDistributionDto>>();
             var result = await _service.GetAllCoachDistributions(coachId);
             return Ok(result);
         }
@@ -137,6 +149,7 @@ namespace BocciaCoaching.Controllers
         [HttpDelete("DeleteCoachDistribution/{coachId}/{microcycleTypeId}")]
         public async Task<ActionResult<ResponseContract<bool>>> DeleteCoachDistribution(Guid coachId, Guid microcycleTypeId)
         {
+            if (!(_access.IsSelfOrAdmin(User, coachId))) return this.Denied<bool>();
             var result = await _service.DeleteCoachDistribution(coachId, microcycleTypeId);
             return Ok(result);
         }

@@ -33,7 +33,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<RolResponseDto>.Fail($"Error al crear el rol: {ex.Message}");
+                return ResponseContract<RolResponseDto>.Fail("Error al crear el rol. Intenta nuevamente.");
             }
         }
 
@@ -47,7 +47,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<List<RolResponseDto>>.Fail($"Error al obtener los roles: {ex.Message}");
+                return ResponseContract<List<RolResponseDto>>.Fail("Error al obtener los roles. Intenta nuevamente.");
             }
         }
 
@@ -63,7 +63,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<RolResponseDto>.Fail($"Error al obtener el rol: {ex.Message}");
+                return ResponseContract<RolResponseDto>.Fail("Error al obtener el rol. Intenta nuevamente.");
             }
         }
 
@@ -88,7 +88,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<RolResponseDto>.Fail($"Error al actualizar el rol: {ex.Message}");
+                return ResponseContract<RolResponseDto>.Fail("Error al actualizar el rol. Intenta nuevamente.");
             }
         }
 
@@ -111,7 +111,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error al eliminar el rol: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al eliminar el rol. Intenta nuevamente.");
             }
         }
 

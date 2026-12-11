@@ -363,7 +363,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<string>.Fail($"Test de conectividad SMTP falló: {ex.Message}");
+                return ResponseContract<string>.Fail("Test de conectividad SMTP falló. Intenta nuevamente.");
             }
         }
     }

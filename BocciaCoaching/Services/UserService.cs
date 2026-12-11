@@ -201,7 +201,7 @@ namespace BocciaCoaching.Services
                     NotificationTypeId = WellKnownIds.NotificationTypeGeneral,
                     ReceiverId = result.Data,
                     SenderId = atlheteInfoSave.CoachId,
-                    Message = "Bienvenido a Boccia Coaching. Tu contraseña por defecto es: boccia123. Por favor, cámbiala en tu primer inicio de sesión.",
+                    Message = "Bienvenido a Boccia Coaching. Tu entrenador te dará tus datos de acceso; al entrar por primera vez deberás cambiar la contraseña.",
                     Status = true
                 };
                 

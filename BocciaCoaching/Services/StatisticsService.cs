@@ -30,7 +30,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<List<StrengthTestSummaryDto>>.Fail($"Error al obtener estadísticas recientes: {e.Message}");
+                return ResponseContract<List<StrengthTestSummaryDto>>.Fail("Error al obtener estadísticas recientes. Intenta nuevamente.");
             }
         }
 
@@ -48,7 +48,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<TeamStrengthStatisticsDto>.Fail($"Error al obtener estadísticas del equipo: {e.Message}");
+                return ResponseContract<TeamStrengthStatisticsDto>.Fail("Error al obtener estadísticas del equipo. Intenta nuevamente.");
             }
         }
 
@@ -66,7 +66,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<object>.Fail($"Error al obtener información de depuración: {e.Message}");
+                return ResponseContract<object>.Fail("Error al obtener información de depuración. Intenta nuevamente.");
             }
         }
 
@@ -84,7 +84,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<TeamStrengthStatisticsDto>.Fail($"Error al obtener estadísticas individualizadas: {e.Message}");
+                return ResponseContract<TeamStrengthStatisticsDto>.Fail("Error al obtener estadísticas individualizadas. Intenta nuevamente.");
             }
         }
 
@@ -97,7 +97,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<DashboardIndicatorsDto>.Fail($"Error al obtener indicadores del dashboard: {e.Message}");
+                return ResponseContract<DashboardIndicatorsDto>.Fail("Error al obtener indicadores del dashboard. Intenta nuevamente.");
             }
         }
 
@@ -110,7 +110,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<DashboardCompleteDto>.Fail($"Error al obtener dashboard completo: {e.Message}");
+                return ResponseContract<DashboardCompleteDto>.Fail("Error al obtener dashboard completo. Intenta nuevamente.");
             }
         }
 
@@ -123,7 +123,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<List<TopPerformanceAthleteDto>>.Fail($"Error al obtener atletas top: {e.Message}");
+                return ResponseContract<List<TopPerformanceAthleteDto>>.Fail("Error al obtener atletas top. Intenta nuevamente.");
             }
         }
 
@@ -136,7 +136,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<List<RecentTestDto>>.Fail($"Error al obtener pruebas recientes: {e.Message}");
+                return ResponseContract<List<RecentTestDto>>.Fail("Error al obtener pruebas recientes. Intenta nuevamente.");
             }
         }
 
@@ -149,7 +149,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<List<PendingTaskDto>>.Fail($"Error al obtener tareas pendientes: {e.Message}");
+                return ResponseContract<List<PendingTaskDto>>.Fail("Error al obtener tareas pendientes. Intenta nuevamente.");
             }
         }
 
@@ -162,7 +162,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<List<MonthlyEvolutionDto>>.Fail($"Error al obtener evolución mensual: {e.Message}");
+                return ResponseContract<List<MonthlyEvolutionDto>>.Fail("Error al obtener evolución mensual. Intenta nuevamente.");
             }
         }
 
@@ -175,7 +175,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<NextSessionInfo>.Fail($"Error al obtener próxima sesión: {e.Message}");
+                return ResponseContract<NextSessionInfo>.Fail("Error al obtener próxima sesión. Intenta nuevamente.");
             }
         }
 
@@ -188,7 +188,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<List<TeamOverviewDto>>.Fail($"Error al obtener resumen de equipos: {e.Message}");
+                return ResponseContract<List<TeamOverviewDto>>.Fail("Error al obtener resumen de equipos. Intenta nuevamente.");
             }
         }
 
@@ -246,7 +246,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<SaremasTeamStatsDto>.Fail($"Error: {e.Message}");
+                return ResponseContract<SaremasTeamStatsDto>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -298,7 +298,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<SaremasAthleteEvolutionDto>.Fail($"Error: {e.Message}");
+                return ResponseContract<SaremasAthleteEvolutionDto>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -347,7 +347,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<MacrocycleProgressDto>.Fail($"Error: {e.Message}");
+                return ResponseContract<MacrocycleProgressDto>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -429,7 +429,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<AthleteFullDashboardDto>.Fail($"Error: {e.Message}");
+                return ResponseContract<AthleteFullDashboardDto>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
     }

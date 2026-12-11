@@ -1,3 +1,4 @@
+using BocciaCoaching.Infrastructure.Auth;
 using BocciaCoaching.Models.DTO.AssessSaremas;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.Entities;
@@ -11,10 +12,12 @@ namespace BocciaCoaching.Controllers
     public class AssessSaremasController : ControllerBase
     {
         private readonly IAssessSaremasService _service;
+        private readonly IAccessGuard _access;
 
-        public AssessSaremasController(IAssessSaremasService service)
+        public AssessSaremasController(IAssessSaremasService service, IAccessGuard access)
         {
             _service = service;
+            _access = access;
         }
 
         /// <summary>
@@ -24,6 +27,7 @@ namespace BocciaCoaching.Controllers
         [HttpPost("AddEvaluation")]
         public async Task<ActionResult<ResponseContract<ResponseAddSaremasDto>>> AddEvaluation(AddSaremasEvaluationDto dto)
         {
+            if (!(await _access.CanManageTeamAsync(User, dto.TeamId, HttpContext.RequestAborted) && _access.IsSelfOrAdmin(User, dto.CoachId))) return this.Denied<ResponseAddSaremasDto>();
             var result = await _service.CreateEvaluation(dto);
             return Ok(result);
         }
@@ -34,6 +38,7 @@ namespace BocciaCoaching.Controllers
         [HttpPost("AthletesToEvaluated")]
         public async Task<ActionResult<ResponseContract<SaremasAthleteEvaluation>>> AthletesToEvaluated(RequestAddAthleteToSaremasDto dto)
         {
+            if (!(await _access.CanManageEvaluationAsync(User, EvaluationKind.Saremas, dto.SaremasEvalId, HttpContext.RequestAborted))) return this.Denied<SaremasAthleteEvaluation>();
             var result = await _service.AddAthleteToEvaluation(dto);
             return Ok(result);
         }
@@ -44,6 +49,7 @@ namespace BocciaCoaching.Controllers
         [HttpPost("AddDetailsToEvaluation")]
         public async Task<ActionResult<ResponseContract<bool>>> AddDetailsToEvaluation(RequestAddSaremasDetailDto dto)
         {
+            if (!(await _access.CanManageEvaluationAsync(User, EvaluationKind.Saremas, dto.SaremasEvalId, HttpContext.RequestAborted))) return this.Denied<bool>();
             var result = await _service.AddThrowDetail(dto);
             return Ok(result);
         }
@@ -54,6 +60,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetActiveEvaluation/{teamId}/{coachId}")]
         public async Task<ActionResult<ResponseContract<ActiveSaremasEvaluationDto>>> GetActiveEvaluation(Guid teamId, Guid coachId)
         {
+            if (!(await _access.CanViewTeamAsync(User, teamId, HttpContext.RequestAborted))) return this.Denied<ActiveSaremasEvaluationDto>();
             var result = await _service.GetActiveEvaluation(teamId, coachId);
             return Ok(result);
         }
@@ -64,6 +71,7 @@ namespace BocciaCoaching.Controllers
         [HttpPut("UpdateState")]
         public async Task<ActionResult<ResponseContract<bool>>> UpdateState(UpdateSaremasStateDto dto)
         {
+            if (!(await _access.CanManageEvaluationAsync(User, EvaluationKind.Saremas, dto.Id, HttpContext.RequestAborted))) return this.Denied<bool>();
             var result = await _service.UpdateState(dto);
             return Ok(result);
         }
@@ -74,6 +82,7 @@ namespace BocciaCoaching.Controllers
         [HttpPost("Cancel")]
         public async Task<ActionResult<ResponseContract<bool>>> Cancel(CancelSaremasDto dto)
         {
+            if (!(await _access.CanManageEvaluationAsync(User, EvaluationKind.Saremas, dto.SaremasEvalId, HttpContext.RequestAborted))) return this.Denied<bool>();
             var result = await _service.CancelEvaluation(dto);
             return Ok(result);
         }
@@ -84,6 +93,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetTeamEvaluations/{teamId}")]
         public async Task<ActionResult<ResponseContract<List<SaremasEvaluationSummaryDto>>>> GetTeamEvaluations(Guid teamId)
         {
+            if (!(await _access.CanViewTeamAsync(User, teamId, HttpContext.RequestAborted))) return this.Denied<List<SaremasEvaluationSummaryDto>>();
             var result = await _service.GetTeamEvaluations(teamId);
             return Ok(result);
         }
@@ -94,6 +104,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetEvaluationDetails/{saremasEvalId}")]
         public async Task<ActionResult<ResponseContract<SaremasEvaluationDetailsDto>>> GetEvaluationDetails(Guid saremasEvalId)
         {
+            if (!(await _access.CanViewEvaluationAsync(User, EvaluationKind.Saremas, saremasEvalId, HttpContext.RequestAborted))) return this.Denied<SaremasEvaluationDetailsDto>();
             var result = await _service.GetEvaluationDetails(saremasEvalId);
             return Ok(result);
         }
@@ -104,6 +115,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetEvaluationStatistics/{saremasEvalId}")]
         public async Task<ActionResult<ResponseContract<SaremasStatisticsDto>>> GetEvaluationStatistics(Guid saremasEvalId)
         {
+            if (!(await _access.CanViewEvaluationAsync(User, EvaluationKind.Saremas, saremasEvalId, HttpContext.RequestAborted))) return this.Denied<SaremasStatisticsDto>();
             var result = await _service.GetEvaluationStatistics(saremasEvalId);
             return Ok(result);
         }
@@ -114,6 +126,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetAthleteHistory/{athleteId}")]
         public async Task<ActionResult<ResponseContract<SaremasAthleteHistoryDto>>> GetAthleteHistory(Guid athleteId)
         {
+            if (!(await _access.CanViewAthleteAsync(User, athleteId, HttpContext.RequestAborted))) return this.Denied<SaremasAthleteHistoryDto>();
             var result = await _service.GetAthleteHistory(athleteId);
             return Ok(result);
         }
@@ -126,6 +139,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("CoachHasEvaluations/{coachId}")]
         public async Task<ActionResult<ResponseContract<CoachHasSaremasEvaluationsDto>>> CoachHasEvaluations(Guid coachId)
         {
+            if (!(_access.IsSelfOrAdmin(User, coachId))) return this.Denied<CoachHasSaremasEvaluationsDto>();
             var result = await _service.CoachHasEvaluations(coachId);
             return Ok(result);
         }

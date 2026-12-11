@@ -66,7 +66,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en CreateEvaluationIfNoneActiveAsync: {ex.Message}");
-                return ResponseContract<ResponseAddSaremasDto>.Fail($"Error al crear la evaluación: {ex.Message}");
+                return ResponseContract<ResponseAddSaremasDto>.Fail("Error al crear la evaluación. Intenta nuevamente.");
             }
         }
 
@@ -301,7 +301,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en UpdateStateAsync: {ex.Message}");
-                return ResponseContract<bool>.Fail($"Error al actualizar el estado: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al actualizar el estado. Intenta nuevamente.");
             }
         }
 
@@ -333,7 +333,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en CancelAsync: {ex.Message}");
-                return ResponseContract<bool>.Fail($"Error al cancelar: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al cancelar. Intenta nuevamente.");
             }
         }
 
