@@ -40,6 +40,7 @@ namespace BocciaCoaching.Services.Training
         TimeProvider timeProvider,
         IFileStorageService fileStorage,
         Notifications.INotifier notifier,
+        Planning.ITechnicalCatalogService catalog,
         ILogger<AthleteTrainingService> logger) : IAthleteTrainingService
     {
         public const string Pending = "pendiente";
@@ -855,7 +856,7 @@ namespace BocciaCoaching.Services.Training
             var team = await context.Teams.AsNoTracking()
                 .Where(t => t.TeamId == s.Microcycle!.Macrocycle!.TeamId).Select(t => t.Bc3).FirstOrDefaultAsync(ct);
 
-            return new TrainingPlayerDto
+            var player = new TrainingPlayerDto
             {
                 TrainingSessionId = s.TrainingSessionId,
                 Date = s.Microcycle!.StartDate.Date.AddDays(DayOffset(s.DayOfWeek)),
@@ -906,6 +907,50 @@ namespace BocciaCoaching.Services.Training
                     At = s.FeedbackAt,
                 },
             };
+            await WithBasePlaysAsync(player, ct);
+            return player;
+        }
+
+        /// <summary>
+        /// ES: Tandas sin jugada propia de un ejercicio del Modelo COA: muestran la jugada que el
+        /// administrador definió para ese ejercicio en el back office.
+        /// </summary>
+        private async Task WithBasePlaysAsync(TrainingPlayerDto player, CancellationToken ct)
+        {
+            try
+            {
+                var missing = player.Parts.SelectMany(p => p.Sections).Any(x => x.PlayJson == null);
+                if (!missing) return;
+                var plays = await Planning.ExerciseBankService.BasePlaysAsync(context, ct);
+                if (plays.Count == 0) return;
+                var names = await catalog.GetNamesAsync(ct);
+                static string N(string? v) => (v ?? "").Trim().ToLowerInvariant();
+                foreach (var part in player.Parts)
+                {
+                    // El bloque lleva el nombre vigente del componente (o el original).
+                    var key = Planning.MicroTemplateCatalog.ComponentKeys.FirstOrDefault(k =>
+                        N(names.Component(k)) == N(part.Name) ||
+                        N(Planning.MicroTemplateCatalog.ComponentNames.GetValueOrDefault(k)) == N(part.Name));
+                    foreach (var x in part.Sections.Where(x => x.PlayJson == null))
+                    {
+                        var code = Planning.MicroPlanService.SplitSectionName(x.Name).Code;
+                        if (code.Length == 0) continue;
+                        if (key != null && plays.TryGetValue((key, code), out var json))
+                        {
+                            x.PlayJson = json;
+                            continue;
+                        }
+                        // Sin bloque reconocido: solo si el código es de un único componente.
+                        var matches = plays.Where(kv => kv.Key.Code == code).ToList();
+                        if (key == null && matches.Count == 1) x.PlayJson = matches[0].Value;
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                // La animación genérica sirve igual: no se interrumpe el entrenamiento.
+                logger.LogWarning(e, "No se pudieron leer las jugadas del Modelo COA");
+            }
         }
 
         // ══════════════════════════════════════════════════════════════

@@ -628,6 +628,8 @@ namespace BocciaCoaching.Services.Maintenance
             // Jugada animada del ejercicio (banco y sesiones).
             await EnsureColumnAsync("BankExercise", "PlayJson", "text NULL", ct);
             await EnsureColumnAsync("SessionSection", "PlayJson", "text NULL", ct);
+            // Ejercicios base del Modelo COA editados en el back office.
+            await EnsureColumnAsync("BankExercise", "BaseKey", "varchar(40) NULL", ct);
             // Hora programada (varias sesiones el mismo día).
             await EnsureColumnAsync("TrainingSession", "ScheduledTime", "varchar(5) NULL", ct);
 

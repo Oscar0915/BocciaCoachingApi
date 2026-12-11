@@ -61,14 +61,19 @@ namespace BocciaCoaching.Services.Planning
 
             Jugada:
             - balls: bolas que ya están en la cancha al empezar (blanca, rojas, azules) con id corto (j, a1, r1…).
-            - elements: conos (type "cono", x, y), obstáculos (type "obstaculo", barra de x,y a x2,y2) y zonas
-              objetivo (type "zona", centro x,y y radio r en metros), con id corto (e1, e2…).
+            - elements: con id corto (e1, e2…) y label opcional (nombre corto que se muestra):
+              conos (type "cono", x, y), obstáculos (type "obstaculo", barra de x,y a x2,y2), zonas objetivo
+              (type "zona", centro x,y y radio r en metros), zonas prohibidas donde la bola no debe quedar
+              (type "prohibida", centro y radio), flechas de indicación (type "flecha", de x,y a x2,y2) y
+              textos sobre la cancha (type "texto", x, y y label).
             - throws: lanzamientos en orden. color, box (1-6), kind: rodando | aerea (pasa por encima) |
               banda (rebota en la banda) | desplaza (choca y mueve otras bolas) | montar (queda encima de
-              onBallId) | empuja (empuja la blanca), toX/toY (dónde queda la lanzada), viaX/viaY opcional
-              (punto de paso para rodear un obstáculo), hits: bolas que golpea (ballId de balls o "t1", "t2"…
-              de lanzamientos anteriores) y dónde terminan, y successZoneId si el ejercicio vale cuando la bola
-              lanzada queda en esa zona.
+              onBallId) | empuja (empuja la blanca) | bloquea (queda delante tapando el paso), toX/toY (dónde
+              queda la lanzada), viaX/viaY opcional (punto de paso para rodear un obstáculo), hits: bolas que
+              golpea (ballId de balls o "t1", "t2"… de lanzamientos anteriores) y dónde terminan; en una
+              carambola la bola golpeada por otra bola desplazada lleva "by" con el ballId de esa bola; "out":
+              true si la bola sale de la cancha (termina en el borde). successZoneId si vale cuando la bola
+              lanzada queda en esa zona y failZoneId si no vale cuando queda en esa zona prohibida.
             - caption: una frase corta en español que explica la jugada (máx. 120 caracteres).
             Si la descripción no menciona la blanca pero el ejercicio la necesita, ponla en un lugar razonable.
             """;
@@ -84,7 +89,8 @@ namespace BocciaCoaching.Services.Planning
                     "type": "object",
                     "properties": {
                       "id": { "type": "string" },
-                      "type": { "type": "string", "enum": ["cono", "obstaculo", "zona"] },
+                      "type": { "type": "string", "enum": ["cono", "obstaculo", "zona", "prohibida", "flecha", "texto"] },
+                      "label": { "type": "string" },
                       "x": { "type": "number" },
                       "y": { "type": "number" },
                       "x2": { "type": "number" },
@@ -114,11 +120,12 @@ namespace BocciaCoaching.Services.Planning
                     "properties": {
                       "color": { "type": "string", "enum": ["blanca", "roja", "azul"] },
                       "box": { "type": "integer" },
-                      "kind": { "type": "string", "enum": ["rodando", "aerea", "banda", "desplaza", "montar", "empuja"] },
+                      "kind": { "type": "string", "enum": ["rodando", "aerea", "banda", "desplaza", "montar", "empuja", "bloquea"] },
                       "viaX": { "type": "number" },
                       "viaY": { "type": "number" },
                       "onBallId": { "type": "string" },
                       "successZoneId": { "type": "string" },
+                      "failZoneId": { "type": "string" },
                       "toX": { "type": "number" },
                       "toY": { "type": "number" },
                       "hits": {
@@ -128,7 +135,9 @@ namespace BocciaCoaching.Services.Planning
                           "properties": {
                             "ballId": { "type": "string" },
                             "toX": { "type": "number" },
-                            "toY": { "type": "number" }
+                            "toY": { "type": "number" },
+                            "by": { "type": "string" },
+                            "out": { "type": "boolean" }
                           },
                           "required": ["ballId", "toX", "toY"]
                         }

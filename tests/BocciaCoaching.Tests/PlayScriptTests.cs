@@ -78,4 +78,49 @@ public class PlayScriptTests
         p.Throws[0].SuccessZoneId.Should().Be("e1");
         p.Throws[1].OnBallId.Should().Be("a");
     }
+
+    [Fact]
+    public void Keeps_arrows_texts_forbidden_zones_caroms_and_balls_out()
+    {
+        const string json = """
+            {
+              "elements": [
+                { "id": "ok", "type": "zona", "x": 9, "y": 2, "label": "Zona A" },
+                { "id": "no", "type": "Prohibida", "x": 7, "y": 3, "r": 0.8 },
+                { "type": "flecha", "x": 4, "y": 1, "x2": 6, "y2": 1.5 },
+                { "type": "texto", "x": 6, "y": 5, "label": "  Abrir por aquí  " },
+                { "type": "texto", "x": 6, "y": 5 }
+              ],
+              "balls": [
+                { "id": "j", "color": "blanca", "x": 9, "y": 2 },
+                { "id": "a1", "color": "azul", "x": 8.4, "y": 2.2 },
+                { "id": "a2", "color": "azul", "x": 9.6, "y": 2.4 }
+              ],
+              "throws": [
+                { "color": "roja", "box": 3, "kind": "desplaza", "toX": 8.4, "toY": 2.2,
+                  "successZoneId": "ok", "failZoneId": "no",
+                  "hits": [
+                    { "ballId": "a1", "toX": 9.5, "toY": 2.3, "by": "a2" },
+                    { "ballId": "a2", "toX": 12.5, "toY": 2.5, "by": "a1", "out": true }
+                  ] },
+                { "color": "roja", "box": 3, "kind": "Bloquea", "toX": 6, "toY": 2.5, "failZoneId": "ok" }
+              ]
+            }
+            """;
+        var p = PlayScript.Parse(json)!;
+
+        p.Elements.Select(e => e.Type).Should().Equal("zona", "prohibida", "flecha", "texto");
+        p.Elements[0].Label.Should().Be("Zona A");
+        p.Elements[1].R.Should().Be(0.8);
+        p.Elements[2].X2.Should().Be(6);
+        p.Elements[3].Label.Should().Be("Abrir por aquí");
+        p.Throws[0].SuccessZoneId.Should().Be("e1");
+        p.Throws[0].FailZoneId.Should().Be("e2");
+        p.Throws[0].Hits[0].By.Should().BeNull(); // a2 todavía no fue golpeada
+        p.Throws[0].Hits[1].By.Should().Be("a1"); // carambola
+        p.Throws[0].Hits[1].Out.Should().BeTrue();
+        p.Throws[1].Kind.Should().Be("bloquea");
+        p.Throws[1].FailZoneId.Should().BeNull(); // "ok" no es una zona prohibida
+        p.ToJson().Should().NotContain("\"out\":false");
+    }
 }

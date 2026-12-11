@@ -40,6 +40,36 @@ public class ExerciseBankTests
     }
 
     [Fact]
+    public void Base_exercise_shows_the_admin_edits_keeping_its_id_code_and_name()
+    {
+        var edited = new BankExercise
+        {
+            BaseKey = ExerciseBankService.BaseKeyOf("saremas", "Ez"),
+            ComponentKey = "saremas",
+            Code = "Ez",
+            Name = "Otro nombre",
+            Objective = "Llevar la blanca al fondo",
+            Description = "Empuja la blanca hacia la azul",
+            Level = "avanzado",
+            DefaultThrows = 40,
+            Box = 3,
+            PlayJson = """{"balls":[{"id":"j","color":"blanca","x":8,"y":3}],"throws":[]}""",
+        };
+        var list = ExerciseBankService.BaseExercises(TechnicalNames.Empty,
+            new Dictionary<string, BankExercise> { [edited.BaseKey!] = edited });
+
+        var ez = list.Single(e => e.ComponentKey == "saremas" && e.Code == "Ez");
+        ez.Id.Should().Be("coa:saremas:Ez");
+        ez.Name.Should().NotBe("Otro nombre"); // el nombre lo define el catálogo técnico
+        ez.IsBase.Should().BeTrue();
+        ez.IsCustomized.Should().BeTrue();
+        ez.Objective.Should().Be("Llevar la blanca al fondo");
+        ez.Level.Should().Be("avanzado");
+        ez.PlayJson.Should().Contain("blanca");
+        list.Where(e => e.Code != "Ez").Should().OnlyContain(e => !e.IsCustomized && e.PlayJson == null);
+    }
+
+    [Fact]
     public void Valid_exercise_is_normalized()
     {
         var e = new BankExercise();
