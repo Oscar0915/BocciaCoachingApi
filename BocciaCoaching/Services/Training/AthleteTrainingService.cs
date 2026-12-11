@@ -265,10 +265,18 @@ namespace BocciaCoaching.Services.Training
 
         public async Task<ResponseContract<TrainingPlayerDto>> GetSessionAsync(Guid athleteId, Guid sessionId, TimeZoneInfo zone, CancellationToken ct = default)
         {
-            var player = await PlayerAsync(athleteId, sessionId, zone, ct);
-            return player is null
-                ? ResponseContract<TrainingPlayerDto>.NotFound("La sesión no existe o no es tuya.")
-                : ResponseContract<TrainingPlayerDto>.Ok(player);
+            try
+            {
+                var player = await PlayerAsync(athleteId, sessionId, zone, ct);
+                return player is null
+                    ? ResponseContract<TrainingPlayerDto>.NotFound("La sesión no existe o no es tuya.")
+                    : ResponseContract<TrainingPlayerDto>.Ok(player);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger.LogError(e, "Error al abrir la sesión {Session} del atleta {Athlete}", sessionId, athleteId);
+                return ResponseContract<TrainingPlayerDto>.Error("No se pudo abrir la sesión. Intenta de nuevo en un momento.");
+            }
         }
 
         public async Task<ResponseContract<TrainingPlayerDto>> StartAsync(
@@ -827,7 +835,19 @@ namespace BocciaCoaching.Services.Training
                 : (int)((s.PausedAt ?? DateTime.Now) - s.StartTime.Value).TotalSeconds - s.PausedSeconds;
 
             // Bloque que se viene quedando atrás en la semana: si el atleta no eligió otro orden, va primero.
-            var lagging = IsDone(s.Status) ? null : await LaggingAsync(s, ct);
+            LaggingBlockDto? lagging = null;
+            if (!IsDone(s.Status))
+            {
+                try
+                {
+                    lagging = await LaggingAsync(s, ct);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    // Es solo una sugerencia: si falla, la sesión se abre igual.
+                    logger.LogWarning(e, "No se pudo calcular el bloque rezagado de la sesión {Session}", s.TrainingSessionId);
+                }
+            }
             var chosenOrder = s.Parts.Any(p => p.PlayOrder != null);
             int OrderOf(SessionPart p) =>
                 chosenOrder ? p.PlayOrder ?? 1000 + p.Order
@@ -955,18 +975,30 @@ namespace BocciaCoaching.Services.Training
         /// </summary>
         private async Task<LaggingBlockDto?> LaggingAsync(TrainingSession s, CancellationToken ct)
         {
-            var week = await context.TrainingSessions.AsNoTracking()
-                .Where(x => x.MicrocycleId == s.MicrocycleId && x.TrainingSessionId != s.TrainingSessionId &&
-                            (x.Status == "finalizada" || x.Status == "terminada"))
-                .SelectMany(x => x.Parts.Where(p => p.QuizId == null).Select(p => new
+            // Ejercicios planos y se agrupan en memoria: MySQL no traduce bien la suma por bloque
+            // dentro de un SelectMany (subconsulta correlacionada).
+            var rows = await context.SessionSections.AsNoTracking()
+                .Where(y => y.SessionPart!.QuizId == null &&
+                            y.SessionPart.TrainingSession!.MicrocycleId == s.MicrocycleId &&
+                            y.SessionPart.TrainingSessionId != s.TrainingSessionId &&
+                            (y.SessionPart.TrainingSession.Status == "finalizada" ||
+                             y.SessionPart.TrainingSession.Status == "terminada"))
+                .Select(y => new
                 {
-                    x.TrainingSessionId,
-                    p.Name,
-                    Planned = p.Sections.Sum(y => y.PlannedThrows ?? y.NumberOfThrows),
-                    Done = p.Sections.Where(y => y.Status == Done).Sum(y => y.NumberOfThrows),
-                }))
+                    y.SessionPartId,
+                    PartName = y.SessionPart!.Name,
+                    y.PlannedThrows,
+                    y.NumberOfThrows,
+                    y.Status,
+                })
                 .ToListAsync(ct);
-            if (week.Count == 0) return null;
+            if (rows.Count == 0) return null;
+            var week = rows.GroupBy(r => r.SessionPartId).Select(g => new
+            {
+                Name = g.First().PartName,
+                Planned = g.Sum(y => y.PlannedThrows ?? y.NumberOfThrows),
+                Done = g.Where(y => Norm(y.Status) == Done).Sum(y => y.NumberOfThrows),
+            }).ToList();
             var byName = week.GroupBy(w => Norm(w.Name)).ToDictionary(g => g.Key, g => new
             {
                 Planned = g.Sum(x => x.Planned),
