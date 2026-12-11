@@ -48,4 +48,34 @@ public class PlayScriptTests
         error.Should().BeNull();
         saved.Should().Contain("\"color\":\"blanca\"");
     }
+
+    [Fact]
+    public void Keeps_elements_via_point_mount_and_success_zone()
+    {
+        const string json = """
+            {
+              "elements": [
+                { "id": "zz", "type": "zona", "x": 9.3, "y": 2, "r": 9 },
+                { "id": "c", "type": "Cono", "x": 4.6, "y": 3.9 },
+                { "type": "obstaculo", "x": 6.2, "y": 1.2, "x2": 6.2, "y2": 2.6 },
+                { "type": "nube", "x": 1, "y": 1 }
+              ],
+              "balls": [ { "id": "j", "color": "blanca", "x": 9.2, "y": 2 }, { "id": "a", "color": "azul", "x": 8.3, "y": 2.3 } ],
+              "throws": [
+                { "color": "roja", "box": 3, "kind": "golpea", "toX": 8.5, "toY": 2.3, "viaX": 5.4, "viaY": 3.4,
+                  "successZoneId": "zz", "hits": [ { "ballId": "a", "toX": 9.7, "toY": 3.5 } ] },
+                { "color": "roja", "box": 3, "kind": "montar", "toX": 9.7, "toY": 3.5, "onBallId": "a" }
+              ]
+            }
+            """;
+        var p = PlayScript.Parse(json)!;
+
+        p.Elements.Select(e => e.Type).Should().Equal("zona", "cono", "obstaculo");
+        p.Elements[0].R.Should().Be(2.5);
+        p.Elements[2].Y2.Should().Be(2.6);
+        p.Throws[0].Kind.Should().Be("desplaza");
+        p.Throws[0].ViaX.Should().Be(5.4);
+        p.Throws[0].SuccessZoneId.Should().Be("e1");
+        p.Throws[1].OnBallId.Should().Be("a");
+    }
 }
