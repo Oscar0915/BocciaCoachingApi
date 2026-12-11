@@ -471,7 +471,7 @@ namespace BocciaCoaching.Services.Planning
                     {
                         Code = code,
                         Name = name,
-                        Throws = group.Sum(x => x.NumberOfThrows),
+                        Throws = group.Sum(x => x.PlannedThrows ?? x.NumberOfThrows),
                         OwnDiagonal = first.IsOwnDiagonal,
                         Modality = first.Modality,
                         Box = first.Box,
@@ -481,6 +481,9 @@ namespace BocciaCoaching.Services.Planning
                         Meters = first.Meters,
                         // Sesiones de antes de las tandas: el ejercicio quedó en una sola.
                         ThrowsPerSet = first.SetSize ?? 0,
+                        GoalMode = first.GoalMode,
+                        MinHitsPerSet = first.MinHits,
+                        TargetHits = first.TargetHits,
                     });
                 }
                 comp.Throws = comp.Sections.Sum(x => x.Throws);
@@ -495,6 +498,38 @@ namespace BocciaCoaching.Services.Planning
                 c.Percent = day.Throws == 0 ? 0 : Math.Round(c.Throws * 1.0 / day.Throws, 4);
             return day;
         }
+
+        /// <summary>
+        /// ES: Efectividad del atleta por código de ejercicio en los últimos 120 días (tandas con
+        /// aciertos registrados). Sirve para avisar si una meta queda por debajo de su promedio.
+        /// </summary>
+        private async Task<List<ExerciseAverageDto>> ExerciseAveragesAsync(Guid athleteId, CancellationToken ct)
+        {
+            var since = DateTime.Today.AddDays(-120);
+            var rows = await context.SessionSections.AsNoTracking()
+                .Where(x => x.Hits != null && x.NumberOfThrows > 0 && x.EndTime != null && x.EndTime >= since &&
+                            x.SessionPart!.TrainingSession!.Microcycle!.Macrocycle!.AthleteId == athleteId)
+                .Select(x => new { x.Name, Hits = x.Hits!.Value, x.NumberOfThrows })
+                .Take(5000)
+                .ToListAsync(ct);
+            return rows
+                .Select(r => (Code: SplitSectionName(r.Name).Code, r.Hits, r.NumberOfThrows))
+                .Where(r => r.Code.Length > 0)
+                .GroupBy(r => r.Code, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new ExerciseAverageDto
+                {
+                    Code = g.Key,
+                    Throws = g.Sum(r => r.NumberOfThrows),
+                    Effectiveness = Math.Round(g.Sum(r => r.Hits) * 1.0 / g.Sum(r => r.NumberOfThrows), 4),
+                })
+                .Where(a => a.Throws >= 10)
+                .OrderBy(a => a.Code)
+                .ToList();
+        }
+
+        /// <summary>ES: Ejercicio en modo "solo aciertos" con meta válida.</summary>
+        private static bool IsOpenGoal(MicroPlanSectionDto s) =>
+            string.Equals(s.GoalMode?.Trim(), "aciertos", StringComparison.OrdinalIgnoreCase) && s.TargetHits is > 0;
 
         /// <summary>ES: "S2 · Arrime al jack" → ("S2", "Arrime al jack"); sin código → ("", nombre).</summary>
         internal static (string Code, string Name) SplitSectionName(string? text)
@@ -535,7 +570,9 @@ namespace BocciaCoaching.Services.Planning
                 };
                 foreach (var s in compSections)
                 {
-                    var size = Math.Clamp(s.ThrowsPerSet ?? teamSetSize ?? 0, 0, BocciaCoaching.Services.Training.SessionSets.MaxSize);
+                    // Solo aciertos: una sola tanda con tope (el volumen queda abierto dentro del saldo).
+                    var open = IsOpenGoal(s);
+                    var size = open ? 0 : Math.Clamp(s.ThrowsPerSet ?? teamSetSize ?? 0, 0, BocciaCoaching.Services.Training.SessionSets.MaxSize);
                     var sets = BocciaCoaching.Services.Training.SessionSets.Split(s.Throws, size, key == TwoByOne ? 2 : 1);
                     var group = Guid.NewGuid();
                     for (var i = 0; i < sets.Count; i++)
@@ -558,6 +595,10 @@ namespace BocciaCoaching.Services.Planning
                             SetIndex = i + 1,
                             SetCount = sets.Count,
                             SetSize = size,
+                            GoalMode = open ? "aciertos" : (s.MinHitsPerSet is > 0 ? "volumen" : null),
+                            MinHits = open || s.MinHitsPerSet is not > 0 ? null : Math.Min(s.MinHitsPerSet.Value, sets[i]),
+                            TargetHits = open ? s.TargetHits : null,
+                            PlannedThrows = open ? sets[i] : null,
                             CreatedAt = stamp = stamp.AddMilliseconds(10),
                         });
                     }
@@ -774,6 +815,7 @@ namespace BocciaCoaching.Services.Planning
                 }
                 var teamSetSize = await context.TeamTrainingSettings.AsNoTracking()
                     .Where(t => t.TeamId == micro.TeamId).Select(t => t.ThrowsPerSet).FirstOrDefaultAsync(ct);
+                var averages = await ExerciseAveragesAsync(micro.AthleteId, ct);
 
                 var plan = new MicroPlanDto
                 {
@@ -816,6 +858,7 @@ namespace BocciaCoaching.Services.Planning
                     TemplateIsCustom = template.IsCustom,
                     Days = days,
                     DefaultThrowsPerSet = teamSetSize,
+                    ExerciseAverages = averages,
                     EditingSessionId = sessionId,
                     WeekThrows = days.Sum(d => d.Throws),
                     Existing = existing,
@@ -937,6 +980,11 @@ namespace BocciaCoaching.Services.Planning
                     var (values, error) = SectionSetup.Validate(s.Modality, s.Box, s.BallColor, s.Distance, s.RightHandPercent, s.Meters);
                     if (error != null)
                         return ResponseContract<MicroPlanSaveResultDto>.Invalid($"{s.Code} {s.Name}: {error}");
+                    if (IsOpenGoal(s) && s.TargetHits > s.Throws)
+                        return ResponseContract<MicroPlanSaveResultDto>.Invalid(
+                            $"{s.Code} {s.Name}: los aciertos pedidos ({s.TargetHits}) no pueden ser más que el tope de lanzamientos ({s.Throws}).");
+                    if (s.MinHitsPerSet is < 0)
+                        return ResponseContract<MicroPlanSaveResultDto>.Invalid($"{s.Code} {s.Name}: los aciertos mínimos no pueden ser negativos.");
                     setups[s] = values;
                 }
 

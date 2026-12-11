@@ -54,6 +54,9 @@ namespace BocciaCoaching.Services.Training
         private static bool IsCancelled(string? status) => Norm(status) == "cancelada";
         private static bool IsInProgress(string? status) => Norm(status) == "en_proceso";
 
+        /// <summary>ES: Ejercicio de "solo aciertos": lanza hasta lograr la meta, con tope.</summary>
+        private static bool OpenGoal(SessionSection s) => Norm(s.GoalMode) == "aciertos" && s.TargetHits is > 0;
+
         /// <summary>
         /// ES: El atleta solo registra mientras la sesión está en curso; terminada queda cerrada
         /// (solo la ve). El entrenador, en modo entrenador, todavía puede completar o corregir.
@@ -383,6 +386,8 @@ namespace BocciaCoaching.Services.Training
                 section.StartTime = null;
                 section.EndTime = null;
                 section.Hits = null;
+                // Solo aciertos: vuelve a reservar el tope completo.
+                if (section.PlannedThrows is { } reserved) section.NumberOfThrows = reserved;
             }
             else
             {
@@ -392,8 +397,20 @@ namespace BocciaCoaching.Services.Training
                         a.SessionPartId == section.SessionPartId && a.SubmittedAt != null, ct))
                     return ResponseContract<TrainingPlayerSectionDto>.Invalid("Primero responde el cuestionario teórico.");
 
-                if (dto.Done == true && dto.Hits is { } hits && (hits < 0 || hits > section.NumberOfThrows))
-                    return ResponseContract<TrainingPlayerSectionDto>.Invalid($"Los aciertos deben estar entre 0 y {section.NumberOfThrows}.");
+                // Solo aciertos: los lanzamientos usados salen del tope reservado; al cerrar, la tanda
+                // queda con los que usó (así el saldo, el ritmo y la efectividad son los reales).
+                var openGoal = OpenGoal(section);
+                var cap = section.PlannedThrows ?? section.NumberOfThrows;
+                var used = section.NumberOfThrows;
+                if (openGoal && dto.Done == true)
+                {
+                    if (dto.ThrowsUsed is not { } u || u < 1 || u > cap)
+                        return ResponseContract<TrainingPlayerSectionDto>.Invalid($"Indica cuántos lanzamientos usaste (de 1 a {cap}).");
+                    used = u;
+                }
+
+                if (dto.Done == true && dto.Hits is { } hits && (hits < 0 || hits > used))
+                    return ResponseContract<TrainingPlayerSectionDto>.Invalid($"Los aciertos deben estar entre 0 y {used}.");
 
                 // Tiempo de ejecución automático: desde la última tanda registrada (o el inicio de la sesión).
                 var lastMark = await context.SessionSections.AsNoTracking()
@@ -405,12 +422,18 @@ namespace BocciaCoaching.Services.Training
                 var elapsed = (int)(now - since).TotalSeconds;
 
                 // Velocidad según el VPM: no se puede marcar como hecha antes del tiempo mínimo.
-                var min = MinSeconds(section.NumberOfThrows, rules);
+                var min = MinSeconds(used, rules);
                 if (!ByCoach && dto.Done == true && min > 0 && elapsed < min)
                     return ResponseContract<TrainingPlayerSectionDto>.Invalid(
-                        $"Vas muy rápido: esta tanda de {section.NumberOfThrows} lanzamientos toma al menos {FormatDuration(min)} " +
+                        $"Vas muy rápido: esta tanda de {used} lanzamientos toma al menos {FormatDuration(min)} " +
                         $"según tu tiempo por bola. Faltan {FormatDuration(min - elapsed)}.");
 
+                if (openGoal)
+                {
+                    section.PlannedThrows = cap;
+                    // Hecha: lo que usó; no hecha: no consumió nada del tope.
+                    section.NumberOfThrows = dto.Done == true ? used : cap;
+                }
                 section.Status = dto.Done == true ? Done : Skipped;
                 section.StartTime = since;
                 section.EndTime = now;
@@ -489,7 +512,7 @@ namespace BocciaCoaching.Services.Training
                     SectionsDone = done.Count,
                     SectionsSkipped = sections.Count - done.Count,
                     ThrowsDone = done.Sum(s => s.NumberOfThrows),
-                    ThrowsPlanned = sections.Sum(s => s.NumberOfThrows),
+                    ThrowsPlanned = sections.Sum(s => s.PlannedThrows ?? s.NumberOfThrows),
                     XpEarned = done.Count * XpPerSection + XpPerSession,
                     Streak = await BuildStreakAsync(athleteId, zone, ct),
                     Hits = done.Where(s => s.Hits != null).Sum(s => s.Hits!.Value),
@@ -830,7 +853,8 @@ namespace BocciaCoaching.Services.Training
             DurationSeconds = x.StartTime != null && x.EndTime != null
                 ? Math.Max(0, (int)(x.EndTime.Value - x.StartTime.Value).TotalSeconds)
                 : null,
-            MinSeconds = MinSeconds(x.NumberOfThrows, rules),
+            // Solo aciertos: el ritmo se valida con los lanzamientos que use, no con el tope.
+            MinSeconds = OpenGoal(x) ? 0 : MinSeconds(x.NumberOfThrows, rules),
             SessionSectionId = x.SessionSectionId,
             Name = x.Name,
             Throws = x.NumberOfThrows,
@@ -846,6 +870,10 @@ namespace BocciaCoaching.Services.Training
             SetGroupId = x.SetGroupId,
             SetIndex = x.SetIndex,
             SetCount = x.SetCount,
+            GoalMode = x.GoalMode,
+            MinHits = x.MinHits,
+            TargetHits = x.TargetHits,
+            PlannedThrows = x.PlannedThrows,
         };
 
         private static int DayOffset(string? day) => (day ?? "").Trim().ToLowerInvariant() switch
