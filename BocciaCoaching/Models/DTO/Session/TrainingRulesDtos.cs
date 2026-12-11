@@ -28,6 +28,20 @@ public sealed class StartTrainingDto
 
     /// <summary>ES: Fatiga percibida al iniciar (RPE de fatiga 0-10).</summary>
     public int? FatigueRpe { get; set; }
+
+    /// <summary>ES: Bienestar al llegar (1-5).</summary>
+    public int? Wellbeing { get; set; }
+    /// <summary>ES: Fatiga (0-10) y bienestar (1-5) según el auxiliar (BC3).</summary>
+    public int? AssistantFatigue { get; set; }
+    public int? AssistantWellbeing { get; set; }
+    /// <summary>ES: Orden de los bloques que eligió (ids de SessionPart).</summary>
+    public List<Guid>? PartOrder { get; set; }
+}
+
+/// <summary>ES: Nuevo orden de los bloques (los que ya empezaron se quedan donde están).</summary>
+public sealed class PartOrderDto
+{
+    public List<Guid> PartIds { get; set; } = new();
 }
 
 /// <summary>ES: RPE del atleta al terminar un bloque.</summary>
@@ -49,6 +63,12 @@ public sealed class FinishTrainingDto
     /// <summary>ES: Cómo se sintió: 1 (mal) a 5 (excelente).</summary>
     public int? Satisfaction { get; set; }
     public string? Comment { get; set; }
+
+    /// <summary>ES: Fatiga (0-10) y bienestar (1-5) al terminar, del atleta y del auxiliar (BC3).</summary>
+    public int? EndFatigue { get; set; }
+    public int? EndWellbeing { get; set; }
+    public int? AssistantEndFatigue { get; set; }
+    public int? AssistantEndWellbeing { get; set; }
 }
 
 /// <summary>ES: Reglas que aplican a la sesión del atleta (las del equipo + su tiempo por bola).</summary>

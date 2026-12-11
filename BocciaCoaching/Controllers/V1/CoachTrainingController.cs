@@ -64,6 +64,18 @@ namespace BocciaCoaching.Controllers.V1
         public Task<ActionResult<ResponseContract<TrainingPlayerDto>>> UploadPhoto(Guid sessionId, IFormFile file, CancellationToken ct)
             => AsAthlete(sessionId, null, null, a => training.UploadPhotoAsync(a, sessionId, file, Zone, ct), ct);
 
+        [HttpPut("sessions/{sessionId:guid}/order")]
+        public Task<ActionResult<ResponseContract<TrainingPlayerDto>>> SetOrder(Guid sessionId, PartOrderDto dto, CancellationToken ct)
+            => AsAthlete(sessionId, null, null, a => training.SetOrderAsync(a, sessionId, dto, Zone, ct), ct);
+
+        [HttpPost("sessions/{sessionId:guid}/pause")]
+        public Task<ActionResult<ResponseContract<TrainingPlayerDto>>> Pause(Guid sessionId, CancellationToken ct)
+            => AsAthlete(sessionId, null, null, a => training.PauseAsync(a, sessionId, true, Zone, ct), ct);
+
+        [HttpPost("sessions/{sessionId:guid}/resume")]
+        public Task<ActionResult<ResponseContract<TrainingPlayerDto>>> Resume(Guid sessionId, CancellationToken ct)
+            => AsAthlete(sessionId, null, null, a => training.PauseAsync(a, sessionId, false, Zone, ct), ct);
+
         [HttpDelete("sessions/{sessionId:guid}/photos/{slot:int}")]
         public Task<ActionResult<ResponseContract<TrainingPlayerDto>>> DeletePhoto(Guid sessionId, int slot, CancellationToken ct)
             => AsAthlete(sessionId, null, null, a => training.DeletePhotoAsync(a, sessionId, slot, Zone, ct), ct);

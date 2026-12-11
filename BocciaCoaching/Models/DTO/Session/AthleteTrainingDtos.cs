@@ -97,6 +97,39 @@ public sealed class TrainingPlayerDto
 
     /// <summary>ES: Fatiga percibida (RPE 0-10) que reportó al iniciar.</summary>
     public int? StartFatigueRpe { get; set; }
+    public int? StartWellbeing { get; set; }
+
+    /// <summary>ES: En pausa (el cronómetro no corre) y segundos en pausa acumulados.</summary>
+    public bool IsPaused { get; set; }
+    public int PausedSeconds { get; set; }
+
+    /// <summary>ES: Bloque que se viene quedando atrás en la semana (va primero si el atleta no eligió otro orden).</summary>
+    public LaggingBlockDto? Lagging { get; set; }
+
+    /// <summary>ES: Pedir también fatiga y bienestar del auxiliar (equipos con BC3).</summary>
+    public bool AskAssistant { get; set; }
+}
+
+public sealed class LaggingBlockDto
+{
+    public Guid SessionPartId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    /// <summary>ES: Cumplimiento del componente en la semana (0-100) y cuántas sesiones quedó incompleto.</summary>
+    public double WeekPercent { get; set; }
+    public int IncompleteSessions { get; set; }
+}
+
+/// <summary>ES: Planificado vs. ejecutado de un bloque.</summary>
+public sealed class TrainingBlockResultDto
+{
+    public string Name { get; set; } = string.Empty;
+    public int ThrowsPlanned { get; set; }
+    public int ThrowsDone { get; set; }
+    public int Hits { get; set; }
+    public int HitsThrows { get; set; }
+    /// <summary>ES: Tandas con meta y cuántas la cumplieron.</summary>
+    public int GoalSets { get; set; }
+    public int GoalSetsMet { get; set; }
 }
 
 public sealed class TrainingPhotoDto
@@ -209,4 +242,8 @@ public sealed class TrainingFinishResultDto
     public int Hits { get; set; }
     public int HitsThrows { get; set; }
     public double? Effectiveness { get; set; }
+
+    /// <summary>ES: Segundos en pausa (no cuentan en la duración).</summary>
+    public int PausedSeconds { get; set; }
+    public List<TrainingBlockResultDto> Blocks { get; set; } = new();
 }
