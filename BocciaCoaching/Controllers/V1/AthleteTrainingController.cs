@@ -82,6 +82,20 @@ namespace BocciaCoaching.Controllers.V1
             => FromResult(await service.DeletePartPhotoAsync(User.GetUserId(), partId, Zone, ct));
 
         /// <summary>Borra la foto de evidencia de la posición indicada (1-4).</summary>
+        /// <summary>ES: Cambia el orden de los bloques (antes de empezar o mientras se hace).</summary>
+        [HttpPut("sessions/{sessionId:guid}/order")]
+        public async Task<ActionResult<ResponseContract<TrainingPlayerDto>>> SetOrder(Guid sessionId, PartOrderDto dto, CancellationToken ct)
+            => FromResult(await service.SetOrderAsync(User.GetUserId(), sessionId, dto, Zone, ct));
+
+        /// <summary>ES: Pausa o reanuda el cronómetro de la sesión.</summary>
+        [HttpPost("sessions/{sessionId:guid}/pause")]
+        public async Task<ActionResult<ResponseContract<TrainingPlayerDto>>> Pause(Guid sessionId, CancellationToken ct)
+            => FromResult(await service.PauseAsync(User.GetUserId(), sessionId, true, Zone, ct));
+
+        [HttpPost("sessions/{sessionId:guid}/resume")]
+        public async Task<ActionResult<ResponseContract<TrainingPlayerDto>>> Resume(Guid sessionId, CancellationToken ct)
+            => FromResult(await service.PauseAsync(User.GetUserId(), sessionId, false, Zone, ct));
+
         [HttpDelete("sessions/{sessionId:guid}/photos/{slot:int}")]
         public async Task<ActionResult<ResponseContract<TrainingPlayerDto>>> DeletePhoto(Guid sessionId, int slot, CancellationToken ct)
             => FromResult(await service.DeletePhotoAsync(User.GetUserId(), sessionId, slot, Zone, ct));

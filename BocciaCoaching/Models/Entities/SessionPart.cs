@@ -36,6 +36,9 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Autoevaluación del atleta al terminar el bloque: cómo le salió (1 mal - 5 excelente).</summary>
         public int? AthleteScore { get; set; }
 
+        /// <summary>ES: Orden en que el atleta hace el bloque hoy (lo puede cambiar; null = el del plan).</summary>
+        public int? PlayOrder { get; set; }
+
         /// <summary>ES: Calificación del entrenador del bloque: RPE observado (0-10), calidad de ejecución (1-5) y nota.</summary>
         public int? CoachRpe { get; set; }
         public int? CoachScore { get; set; }

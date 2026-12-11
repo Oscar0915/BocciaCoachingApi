@@ -546,6 +546,13 @@ namespace BocciaCoaching.Services.Maintenance
             // Ubicación de la blanca en la cancha (cm), para las distancias lineal y diagonal.
             await EnsureColumnAsync("SessionSection", "JackX", "int NULL", ct);
             await EnsureColumnAsync("SessionSection", "JackY", "int NULL", ct);
+            // Ejecución adaptativa: bienestar pre/post (atleta y auxiliar), pausas y orden de los bloques.
+            foreach (var col in new[] { "StartWellbeing", "EndFatigueRpe", "EndWellbeing", "AssistantStartFatigue",
+                         "AssistantStartWellbeing", "AssistantEndFatigue", "AssistantEndWellbeing" })
+                await EnsureColumnAsync("TrainingSession", col, "int NULL", ct);
+            await EnsureColumnAsync("TrainingSession", "PausedAt", "datetime(6) NULL", ct);
+            await EnsureColumnAsync("TrainingSession", "PausedSeconds", "int NOT NULL DEFAULT 0", ct);
+            await EnsureColumnAsync("SessionPart", "PlayOrder", "int NULL", ct);
             // Hora programada (varias sesiones el mismo día).
             await EnsureColumnAsync("TrainingSession", "ScheduledTime", "varchar(5) NULL", ct);
 

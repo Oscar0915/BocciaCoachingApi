@@ -20,6 +20,8 @@ namespace BocciaCoaching.Services.Training
         Task<ResponseContract<TrainingPlayerDto>> SetPartRpeAsync(Guid athleteId, Guid partId, PartRpeDto dto, TimeZoneInfo zone, CancellationToken ct = default);
         Task<ResponseContract<TrainingPlayerDto>> UploadPartPhotoAsync(Guid athleteId, Guid partId, IFormFile file, TimeZoneInfo zone, CancellationToken ct = default);
         Task<ResponseContract<TrainingPlayerDto>> DeletePartPhotoAsync(Guid athleteId, Guid partId, TimeZoneInfo zone, CancellationToken ct = default);
+        Task<ResponseContract<TrainingPlayerDto>> SetOrderAsync(Guid athleteId, Guid sessionId, PartOrderDto dto, TimeZoneInfo zone, CancellationToken ct = default);
+        Task<ResponseContract<TrainingPlayerDto>> PauseAsync(Guid athleteId, Guid sessionId, bool pause, TimeZoneInfo zone, CancellationToken ct = default);
 
         /// <summary>
         /// ES: Entrenador que conduce la sesión desde su dispositivo (el atleta no tiene uno). Sin ubicación
@@ -332,6 +334,15 @@ namespace BocciaCoaching.Services.Training
                         return ResponseContract<TrainingPlayerDto>.Invalid("La fatiga debe estar entre 0 y 10.");
                     session.StartFatigueRpe = fatigue;
                 }
+                if (dto.Wellbeing is < 1 or > 5 || dto.AssistantWellbeing is < 1 or > 5)
+                    return ResponseContract<TrainingPlayerDto>.Invalid("El bienestar va de 1 a 5.");
+                if (dto.AssistantFatigue is < 0 or > 10)
+                    return ResponseContract<TrainingPlayerDto>.Invalid("La fatiga del auxiliar debe estar entre 0 y 10.");
+                session.StartWellbeing = dto.Wellbeing ?? session.StartWellbeing;
+                session.AssistantStartFatigue = dto.AssistantFatigue ?? session.AssistantStartFatigue;
+                session.AssistantStartWellbeing = dto.AssistantWellbeing ?? session.AssistantStartWellbeing;
+                if (dto.PartOrder is { Count: > 0 })
+                    await ApplyOrderAsync(session.TrainingSessionId, dto.PartOrder, ct);
 
                 session.Status = "en_proceso";
                 session.StartTime = DateTime.Now;
@@ -375,6 +386,9 @@ namespace BocciaCoaching.Services.Training
             if (!IsInProgress(session.Status))
                 return ResponseContract<TrainingPlayerSectionDto>.Invalid(
                     IsDone(session.Status) ? ClosedMessage : "Inicia la sesión para registrar tus ejercicios.");
+
+            if (session.PausedAt != null)
+                return ResponseContract<TrainingPlayerSectionDto>.Invalid("La sesión está en pausa: reanúdala para seguir registrando.");
 
             var now = DateTime.Now;
             var rules = await RulesAsync(session.Microcycle!.Macrocycle!.TeamId, athleteId, ct);
@@ -476,6 +490,10 @@ namespace BocciaCoaching.Services.Training
                     return ResponseContract<TrainingFinishResultDto>.Invalid("Cómo te sentiste va de 1 a 5.");
                 if ((dto.Comment ?? "").Length > 1000)
                     return ResponseContract<TrainingFinishResultDto>.Invalid("El comentario no puede superar 1000 caracteres.");
+                if (dto.EndFatigue is < 0 or > 10 || dto.AssistantEndFatigue is < 0 or > 10)
+                    return ResponseContract<TrainingFinishResultDto>.Invalid("La fatiga va de 0 a 10.");
+                if (dto.EndWellbeing is < 1 or > 5 || dto.AssistantEndWellbeing is < 1 or > 5)
+                    return ResponseContract<TrainingFinishResultDto>.Invalid("El bienestar va de 1 a 5.");
 
                 if (!alreadyDone)
                 {
@@ -487,10 +505,16 @@ namespace BocciaCoaching.Services.Training
                             $"Tu entrenador pide {settings.MinPhotos} {(settings.MinPhotos == 1 ? "foto" : "fotos")} de evidencia para terminar la sesión " +
                             $"(llevas {photos}).");
 
+                    // Si quedó en pausa, la pausa termina con la sesión.
+                    ClosePause(session, DateTime.Now);
                     session.Status = "finalizada";
                     session.EndTime = DateTime.Now;
                     session.UpdatedAt = DateTime.Now;
                 }
+                session.EndFatigueRpe = dto.EndFatigue ?? session.EndFatigueRpe;
+                session.EndWellbeing = dto.EndWellbeing ?? session.EndWellbeing;
+                session.AssistantEndFatigue = dto.AssistantEndFatigue ?? session.AssistantEndFatigue;
+                session.AssistantEndWellbeing = dto.AssistantEndWellbeing ?? session.AssistantEndWellbeing;
                 if (dto.Rpe != null || dto.Satisfaction != null || !string.IsNullOrWhiteSpace(dto.Comment))
                 {
                     session.AthleteRpe = dto.Rpe ?? session.AthleteRpe;
@@ -506,9 +530,12 @@ namespace BocciaCoaching.Services.Training
                 var done = sections.Where(s => Norm(s.Status) == Done).ToList();
                 var result = new TrainingFinishResultDto
                 {
+                    // Sin las pausas: es el tiempo real de trabajo.
                     DurationSeconds = session.StartTime.HasValue && session.EndTime.HasValue
-                        ? Math.Max(0, (int)(session.EndTime.Value - session.StartTime.Value).TotalSeconds)
+                        ? Math.Max(0, (int)(session.EndTime.Value - session.StartTime.Value).TotalSeconds - session.PausedSeconds)
                         : 0,
+                    PausedSeconds = session.PausedSeconds,
+                    Blocks = BlockResults(session),
                     SectionsDone = done.Count,
                     SectionsSkipped = sections.Count - done.Count,
                     ThrowsDone = done.Sum(s => s.NumberOfThrows),
@@ -793,9 +820,20 @@ namespace BocciaCoaching.Services.Training
                 .Where(a => a.AthleteId == athleteId && partIds.Contains(a.SessionPartId) && a.SubmittedAt != null)
                 .ToListAsync(ct);
 
+            // Tiempo de trabajo: sin las pausas (ni la que esté en curso).
+            var paused = s.PausedSeconds + (s.PausedAt is { } pa ? (int)(DateTime.Now - pa).TotalSeconds : 0);
             var elapsed = s.StartTime is null ? 0
-                : IsDone(s.Status) && s.EndTime.HasValue ? (int)(s.EndTime.Value - s.StartTime.Value).TotalSeconds
-                : (int)(DateTime.Now - s.StartTime.Value).TotalSeconds;
+                : IsDone(s.Status) && s.EndTime.HasValue ? (int)(s.EndTime.Value - s.StartTime.Value).TotalSeconds - s.PausedSeconds
+                : (int)((s.PausedAt ?? DateTime.Now) - s.StartTime.Value).TotalSeconds - s.PausedSeconds;
+
+            // Bloque que se viene quedando atrás en la semana: si el atleta no eligió otro orden, va primero.
+            var lagging = IsDone(s.Status) ? null : await LaggingAsync(s, ct);
+            var chosenOrder = s.Parts.Any(p => p.PlayOrder != null);
+            int OrderOf(SessionPart p) =>
+                chosenOrder ? p.PlayOrder ?? 1000 + p.Order
+                : lagging != null && p.SessionPartId == lagging.SessionPartId ? -1 : p.Order;
+            var team = await context.Teams.AsNoTracking()
+                .Where(t => t.TeamId == s.Microcycle!.Macrocycle!.TeamId).Select(t => t.Bc3).FirstOrDefaultAsync(ct);
 
             return new TrainingPlayerDto
             {
@@ -812,7 +850,7 @@ namespace BocciaCoaching.Services.Training
                 PlannedDuration = s.Duration,
                 ElapsedSeconds = Math.Max(0, elapsed),
                 TotalThrows = s.Parts.SelectMany(p => p.Sections).Sum(x => x.NumberOfThrows),
-                Parts = s.Parts.OrderBy(p => p.Order).Select(p => new TrainingPlayerPartDto
+                Parts = s.Parts.OrderBy(OrderOf).ThenBy(p => p.Order).Select(p => new TrainingPlayerPartDto
                 {
                     SessionPartId = p.SessionPartId,
                     Name = p.Name,
@@ -830,6 +868,11 @@ namespace BocciaCoaching.Services.Training
                     Score = p.AthleteScore,
                 }).ToList(),
                 StartFatigueRpe = s.StartFatigueRpe,
+                StartWellbeing = s.StartWellbeing,
+                IsPaused = s.PausedAt != null && IsInProgress(s.Status),
+                PausedSeconds = Math.Max(0, paused),
+                Lagging = lagging,
+                AskAssistant = team == true,
                 IsToday = date == Today(zone),
                 SinceLastMarkSeconds = SinceLastMark(s),
                 Rules = rules,
@@ -844,6 +887,128 @@ namespace BocciaCoaching.Services.Training
                 },
             };
         }
+
+        // ══════════════════════════════════════════════════════════════
+        // EJECUCIÓN ADAPTATIVA: ORDEN, PAUSAS, BLOQUE REZAGADO
+        // ══════════════════════════════════════════════════════════════
+
+        public async Task<ResponseContract<TrainingPlayerDto>> SetOrderAsync(
+            Guid athleteId, Guid sessionId, PartOrderDto dto, TimeZoneInfo zone, CancellationToken ct = default)
+        {
+            var session = await context.TrainingSessions.AsNoTracking()
+                .FirstOrDefaultAsync(s => s.TrainingSessionId == sessionId &&
+                                          s.Microcycle!.Macrocycle!.AthleteId == athleteId, ct);
+            if (session is null) return ResponseContract<TrainingPlayerDto>.NotFound("La sesión no existe o no es tuya.");
+            if (IsDone(session.Status)) return ResponseContract<TrainingPlayerDto>.Invalid(ClosedMessage);
+            if (dto.PartIds.Count == 0) return ResponseContract<TrainingPlayerDto>.Invalid("Indica el orden de los bloques.");
+            await ApplyOrderAsync(sessionId, dto.PartIds, ct);
+            await context.SaveChangesAsync(ct);
+            return ResponseContract<TrainingPlayerDto>.Ok((await PlayerAsync(athleteId, sessionId, zone, ct))!, "Orden actualizado");
+        }
+
+        public async Task<ResponseContract<TrainingPlayerDto>> PauseAsync(
+            Guid athleteId, Guid sessionId, bool pause, TimeZoneInfo zone, CancellationToken ct = default)
+        {
+            var session = await context.TrainingSessions
+                .FirstOrDefaultAsync(s => s.TrainingSessionId == sessionId &&
+                                          s.Microcycle!.Macrocycle!.AthleteId == athleteId, ct);
+            if (session is null) return ResponseContract<TrainingPlayerDto>.NotFound("La sesión no existe o no es tuya.");
+            if (!IsInProgress(session.Status)) return ResponseContract<TrainingPlayerDto>.Invalid("La sesión no está en curso.");
+            var now = DateTime.Now;
+            if (pause) session.PausedAt ??= now;
+            else ClosePause(session, now);
+            session.UpdatedAt = now;
+            await context.SaveChangesAsync(ct);
+            return ResponseContract<TrainingPlayerDto>.Ok((await PlayerAsync(athleteId, sessionId, zone, ct))!,
+                pause ? "Sesión en pausa" : "Sesión reanudada");
+        }
+
+        /// <summary>ES: Cierra la pausa en curso sumando su duración.</summary>
+        private static void ClosePause(TrainingSession session, DateTime now)
+        {
+            if (session.PausedAt is not { } at) return;
+            session.PausedSeconds += Math.Max(0, (int)(now - at).TotalSeconds);
+            session.PausedAt = null;
+        }
+
+        /// <summary>
+        /// ES: Guarda el orden elegido. Los bloques que ya tienen tandas registradas conservan su lugar
+        /// al principio (ya se hicieron); los demás siguen el orden pedido.
+        /// </summary>
+        private async Task ApplyOrderAsync(Guid sessionId, IReadOnlyList<Guid> partIds, CancellationToken ct)
+        {
+            var parts = await context.SessionParts.Include(p => p.Sections)
+                .Where(p => p.TrainingSessionId == sessionId).ToListAsync(ct);
+            int Current(SessionPart p) => p.PlayOrder ?? p.Order;
+            var started = parts.Where(p => p.Sections.Any(x => Norm(x.Status) != Pending)).OrderBy(Current).ToList();
+            var rest = parts.Except(started)
+                .OrderBy(p => { var i = partIds.ToList().IndexOf(p.SessionPartId); return i < 0 ? int.MaxValue : i; })
+                .ThenBy(Current)
+                .ToList();
+            var order = 1;
+            foreach (var p in started.Concat(rest)) p.PlayOrder = order++;
+        }
+
+        /// <summary>
+        /// ES: Componente que se viene quedando atrás: en las sesiones terminadas de la semana se compara lo
+        /// hecho con lo planificado por bloque; el de menor cumplimiento (si está bajo el 80 %) se prioriza.
+        /// </summary>
+        private async Task<LaggingBlockDto?> LaggingAsync(TrainingSession s, CancellationToken ct)
+        {
+            var week = await context.TrainingSessions.AsNoTracking()
+                .Where(x => x.MicrocycleId == s.MicrocycleId && x.TrainingSessionId != s.TrainingSessionId &&
+                            (x.Status == "finalizada" || x.Status == "terminada"))
+                .SelectMany(x => x.Parts.Where(p => p.QuizId == null).Select(p => new
+                {
+                    x.TrainingSessionId,
+                    p.Name,
+                    Planned = p.Sections.Sum(y => y.PlannedThrows ?? y.NumberOfThrows),
+                    Done = p.Sections.Where(y => y.Status == Done).Sum(y => y.NumberOfThrows),
+                }))
+                .ToListAsync(ct);
+            if (week.Count == 0) return null;
+            var byName = week.GroupBy(w => Norm(w.Name)).ToDictionary(g => g.Key, g => new
+            {
+                Planned = g.Sum(x => x.Planned),
+                Done = g.Sum(x => x.Done),
+                Incomplete = g.Count(x => x.Planned > 0 && x.Done < x.Planned * 0.9),
+            });
+            return s.Parts.Where(p => p.QuizId == null && byName.ContainsKey(Norm(p.Name)))
+                .Select(p => (Part: p, Stat: byName[Norm(p.Name)]))
+                .Where(x => x.Stat.Planned > 0)
+                .Select(x => new LaggingBlockDto
+                {
+                    SessionPartId = x.Part.SessionPartId,
+                    Name = x.Part.Name,
+                    WeekPercent = Math.Round(x.Stat.Done * 100.0 / x.Stat.Planned, 1),
+                    IncompleteSessions = x.Stat.Incomplete,
+                })
+                .Where(x => x.WeekPercent < 80)
+                .OrderBy(x => x.WeekPercent)
+                .FirstOrDefault();
+        }
+
+        /// <summary>ES: Planificado vs. ejecutado de cada bloque práctico.</summary>
+        private static List<TrainingBlockResultDto> BlockResults(TrainingSession session) =>
+            session.Parts.Where(p => p.QuizId == null)
+                .OrderBy(p => p.PlayOrder ?? p.Order)
+                .Select(p =>
+                {
+                    var done = p.Sections.Where(x => Norm(x.Status) == Done).ToList();
+                    var withGoal = done.Where(x => x.MinHits is > 0 || (OpenGoal(x))).ToList();
+                    return new TrainingBlockResultDto
+                    {
+                        Name = p.Name,
+                        ThrowsPlanned = p.Sections.Sum(x => x.PlannedThrows ?? x.NumberOfThrows),
+                        ThrowsDone = done.Sum(x => x.NumberOfThrows),
+                        Hits = done.Where(x => x.Hits != null).Sum(x => x.Hits!.Value),
+                        HitsThrows = done.Where(x => x.Hits != null).Sum(x => x.NumberOfThrows),
+                        GoalSets = withGoal.Count,
+                        GoalSetsMet = withGoal.Count(x => x.Hits != null &&
+                            x.Hits >= (OpenGoal(x) ? x.TargetHits : x.MinHits)),
+                    };
+                })
+                .ToList();
 
         private static TrainingPlayerSectionDto Section(SessionSection x, TrainingRulesDto rules) => new()
         {

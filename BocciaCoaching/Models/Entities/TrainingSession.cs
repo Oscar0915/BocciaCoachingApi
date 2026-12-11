@@ -50,6 +50,21 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Fatiga percibida al iniciar la sesión (RPE de fatiga, 0-10).</summary>
         public int? StartFatigueRpe { get; set; }
 
+        /// <summary>ES: Bienestar al iniciar (1-5: sueño, ánimo) y fatiga y bienestar al terminar.</summary>
+        public int? StartWellbeing { get; set; }
+        public int? EndFatigueRpe { get; set; }
+        public int? EndWellbeing { get; set; }
+
+        /// <summary>ES: Lo mismo según el auxiliar (BC3), registrado aparte del atleta.</summary>
+        public int? AssistantStartFatigue { get; set; }
+        public int? AssistantStartWellbeing { get; set; }
+        public int? AssistantEndFatigue { get; set; }
+        public int? AssistantEndWellbeing { get; set; }
+
+        /// <summary>ES: Pausas: inicio de la pausa actual (null si no está en pausa) y segundos en pausa ya cerrados.</summary>
+        public DateTime? PausedAt { get; set; }
+        public int PausedSeconds { get; set; }
+
         /// <summary>ES: Esfuerzo percibido (RPE) 1-10.</summary>
         public int? AthleteRpe { get; set; }
 
