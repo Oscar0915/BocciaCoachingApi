@@ -15,16 +15,29 @@ namespace BocciaCoaching.Services.Planning
     {
         public const int MaxBalls = 13;
         public const int MaxThrows = 12;
-        public const int MaxElements = 20;
+        public const int MaxElements = 24;
+        public const int MaxHits = 6;
         public const int MaxJsonLength = 12000;
 
         public static readonly string[] Colors = { "blanca", "roja", "azul" };
         /// <summary>
         /// ES: rodando | aerea | banda | desplaza (choca y mueve otras bolas) | montar (queda encima de
-        /// otra) | empuja (empuja la blanca). "golpea" (versión anterior) se lee como desplaza.
+        /// otra) | empuja (empuja la blanca) | bloquea (queda delante tapando el paso). "golpea"
+        /// (versión anterior) se lee como desplaza.
         /// </summary>
-        public static readonly string[] Kinds = { "rodando", "aerea", "banda", "desplaza", "montar", "empuja" };
-        public static readonly string[] ElementTypes = { "cono", "obstaculo", "zona" };
+        public static readonly string[] Kinds = { "rodando", "aerea", "banda", "desplaza", "montar", "empuja", "bloquea" };
+
+        /// <summary>
+        /// ES: cono | obstaculo (barra) | zona (objetivo) | prohibida (zona donde no vale) | flecha
+        /// (indicación de X,Y a X2,Y2) | texto (etiqueta en X,Y).
+        /// </summary>
+        public static readonly string[] ElementTypes = { "cono", "obstaculo", "zona", "prohibida", "flecha", "texto" };
+
+        /// <summary>ES: Elementos con dos puntas (X,Y)–(X2,Y2).</summary>
+        private static bool HasEnd(string type) => type is "obstaculo" or "flecha";
+
+        /// <summary>ES: Elementos con radio.</summary>
+        private static bool IsArea(string type) => type is "zona" or "prohibida";
 
         /// <summary>ES: Qué pasa en la jugada (lo que escribió el entrenador).</summary>
         public string? Description { get; set; }
@@ -103,10 +116,16 @@ namespace BocciaCoaching.Services.Planning
 
             var elements = new List<PlayElement>();
             var zones = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var forbidden = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            // Las referencias a zonas usan el id viejo: se traduce al nuevo (e1, e2…).
+            var zoneRename = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var e in (Elements ?? new()).Take(MaxElements))
             {
                 var type = Norm(e.Type);
                 if (!ElementTypes.Contains(type)) continue;
+                var label = Trim(e.Label, 40);
+                // Un texto sin nada escrito no se muestra.
+                if (type == "texto" && label is null) continue;
                 var id = $"e{elements.Count + 1}";
                 elements.Add(new PlayElement
                 {
@@ -114,17 +133,15 @@ namespace BocciaCoaching.Services.Planning
                     Type = type,
                     X = X(e.X),
                     Y = Y(e.Y),
-                    X2 = type == "obstaculo" ? X(e.X2 ?? e.X) : null,
-                    Y2 = type == "obstaculo" ? Y(e.Y2 ?? e.Y + 1) : null,
-                    R = type == "zona" ? Math.Round(Math.Clamp(e.R ?? 0.6, 0.2, 2.5), 2) : null,
+                    X2 = HasEnd(type) ? X(e.X2 ?? e.X + (type == "flecha" ? 1 : 0)) : null,
+                    Y2 = HasEnd(type) ? Y(e.Y2 ?? e.Y + (type == "flecha" ? 0 : 1)) : null,
+                    R = IsArea(type) ? Math.Round(Math.Clamp(e.R ?? 0.6, 0.2, 2.5), 2) : null,
+                    Label = label,
                 });
                 if (type == "zona") zones.Add(id);
+                if (type == "prohibida") forbidden.Add(id);
+                if (!string.IsNullOrWhiteSpace(e.Id)) zoneRename[e.Id.Trim()] = id;
             }
-            // Las referencias a zonas usan el id viejo: se traduce por posición.
-            var zoneRename = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var oldElements = (Elements ?? new()).Take(MaxElements).Where(e => ElementTypes.Contains(Norm(e.Type))).ToList();
-            for (var i = 0; i < oldElements.Count; i++)
-                if (!string.IsNullOrWhiteSpace(oldElements[i].Id)) zoneRename[oldElements[i].Id.Trim()] = elements[i].Id;
             Elements = elements;
 
             var throws = new List<PlayThrow>();
@@ -136,18 +153,32 @@ namespace BocciaCoaching.Services.Planning
                 if (kind == "golpea") kind = "desplaza";
                 if (!Kinds.Contains(kind)) kind = "rodando";
                 var id = $"t{throws.Count + 1}";
-                var hits = (t.Hits ?? new())
-                    .Where(h => !string.IsNullOrWhiteSpace(h.BallId) && ids.Contains(h.BallId.Trim()))
-                    .GroupBy(h => h.BallId.Trim(), StringComparer.OrdinalIgnoreCase)
-                    .Select(g => g.First())
-                    .Take(4)
-                    .Select(h => new PlayHit { BallId = h.BallId.Trim(), ToX = X(h.ToX), ToY = Y(h.ToY) })
-                    .ToList();
+                var hits = new List<PlayHit>();
+                foreach (var h in (t.Hits ?? new()).Where(h => !string.IsNullOrWhiteSpace(h.BallId)))
+                {
+                    var ballId = h.BallId.Trim();
+                    if (!ids.Contains(ballId) || hits.Any(x => x.BallId.Equals(ballId, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (hits.Count >= MaxHits) break;
+                    // Carambola: la golpea otra bola desplazada antes en este mismo lanzamiento.
+                    var by = string.IsNullOrWhiteSpace(h.By) ? null : h.By.Trim();
+                    if (by != null && !hits.Any(x => x.BallId.Equals(by, StringComparison.OrdinalIgnoreCase))) by = null;
+                    hits.Add(new PlayHit
+                    {
+                        BallId = ballId,
+                        ToX = X(h.ToX),
+                        ToY = Y(h.ToY),
+                        By = by,
+                        Out = h.Out == true ? true : null,
+                    });
+                }
                 var onBall = kind == "montar" && !string.IsNullOrWhiteSpace(t.OnBallId) && ids.Contains(t.OnBallId.Trim())
                     ? t.OnBallId.Trim()
                     : null;
                 var zone = !string.IsNullOrWhiteSpace(t.SuccessZoneId) && zoneRename.TryGetValue(t.SuccessZoneId.Trim(), out var z) && zones.Contains(z)
                     ? z
+                    : null;
+                var fail = !string.IsNullOrWhiteSpace(t.FailZoneId) && zoneRename.TryGetValue(t.FailZoneId.Trim(), out var f) && forbidden.Contains(f)
+                    ? f
                     : null;
                 throws.Add(new PlayThrow
                 {
@@ -161,6 +192,7 @@ namespace BocciaCoaching.Services.Planning
                     ViaY = t.ViaY is { } vy && t.ViaX is not null ? Y(vy) : null,
                     OnBallId = onBall,
                     SuccessZoneId = zone,
+                    FailZoneId = fail,
                     Hits = hits,
                     Note = Trim(t.Note, 160),
                 });
@@ -178,12 +210,17 @@ namespace BocciaCoaching.Services.Planning
         }
     }
 
-    /// <summary>ES: Elemento de la cancha: cono, obstáculo (barra de (X,Y) a (X2,Y2)) o zona objetivo (radio R).</summary>
+    /// <summary>
+    /// ES: Elemento de la cancha: cono, obstáculo (barra de (X,Y) a (X2,Y2)), zona objetivo o
+    /// prohibida (radio R), flecha de indicación (de (X,Y) a (X2,Y2)) o texto.
+    /// </summary>
     public sealed class PlayElement
     {
         public string Id { get; set; } = string.Empty;
-        /// <summary>ES: cono | obstaculo | zona.</summary>
+        /// <summary>ES: cono | obstaculo | zona | prohibida | flecha | texto.</summary>
         public string Type { get; set; } = "cono";
+        /// <summary>ES: Nombre o texto que se muestra (obligatorio en "texto").</summary>
+        public string? Label { get; set; }
         public double X { get; set; }
         public double Y { get; set; }
         public double? X2 { get; set; }
@@ -210,7 +247,7 @@ namespace BocciaCoaching.Services.Planning
         public string Color { get; set; } = "roja";
         /// <summary>ES: Cajón desde el que se lanza (1-6).</summary>
         public int Box { get; set; } = 3;
-        /// <summary>ES: rodando | aerea | banda | golpea.</summary>
+        /// <summary>ES: rodando | aerea | banda | desplaza | montar | empuja | bloquea.</summary>
         public string Kind { get; set; } = "rodando";
         /// <summary>ES: Dónde queda la bola lanzada.</summary>
         public double ToX { get; set; }
@@ -225,15 +262,28 @@ namespace BocciaCoaching.Services.Planning
         /// <summary>ES: Éxito si la bola lanzada queda dentro de esta zona objetivo.</summary>
         public string? SuccessZoneId { get; set; }
 
+        /// <summary>ES: No vale si la bola lanzada queda dentro de esta zona prohibida.</summary>
+        public string? FailZoneId { get; set; }
+
         /// <summary>ES: Bolas que golpea y dónde terminan.</summary>
         public List<PlayHit> Hits { get; set; } = new();
         public string? Note { get; set; }
     }
 
+    /// <summary>ES: Bola desplazada en un lanzamiento y dónde termina.</summary>
     public sealed class PlayHit
     {
         public string BallId { get; set; } = string.Empty;
         public double ToX { get; set; }
         public double ToY { get; set; }
+
+        /// <summary>
+        /// ES: Carambola: id de la bola desplazada (en este lanzamiento) que la golpea. Null = la
+        /// golpea la bola lanzada.
+        /// </summary>
+        public string? By { get; set; }
+
+        /// <summary>ES: La bola sale de la cancha (termina en el borde y se retira).</summary>
+        public bool? Out { get; set; }
     }
 }

@@ -5,7 +5,8 @@ namespace BocciaCoaching.Models.Entities
 {
     /// <summary>
     /// ES: Ejercicio del banco creado por un entrenador. Los ejercicios del Modelo COA (los del
-    /// planificador) no se guardan aquí: el banco los arma desde el catálogo técnico.
+    /// planificador) se arman desde el catálogo técnico; cuando el administrador edita uno en el
+    /// back office, sus cambios se guardan aquí con <see cref="BaseKey"/>.
     /// </summary>
     [Table("BankExercise")]
     public class BankExercise
@@ -82,6 +83,13 @@ namespace BocciaCoaching.Models.Entities
 
         /// <summary>ES: Jugada para animar (JSON de PlayScript). Null = animación genérica del componente.</summary>
         public string? PlayJson { get; set; }
+
+        /// <summary>
+        /// ES: "{componente}:{código}" cuando la fila guarda la versión editada (back office) de un
+        /// ejercicio base del Modelo COA. Null en los ejercicios de los entrenadores.
+        /// </summary>
+        [MaxLength(40)]
+        public string? BaseKey { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.Now;
         public DateTime UpdatedAt { get; set; } = DateTime.Now;

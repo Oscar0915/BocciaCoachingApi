@@ -42,8 +42,10 @@ namespace BocciaCoaching.Services.Planning
         public string? PlayJson { get; set; }
         /// <summary>ES: "Modelo COA" o el nombre de quien lo creó.</summary>
         public string Author { get; set; } = string.Empty;
-        /// <summary>ES: Base del Modelo COA (no se edita).</summary>
+        /// <summary>ES: Base del Modelo COA (solo el administrador la edita, en el back office).</summary>
         public bool IsBase { get; set; }
+        /// <summary>ES: Base del Modelo COA cambiada por el administrador (no es la de fábrica).</summary>
+        public bool IsCustomized { get; set; }
         public bool IsMine { get; set; }
         public DateTime? UpdatedAt { get; set; }
     }
@@ -83,6 +85,11 @@ namespace BocciaCoaching.Services.Planning
         Task<ResponseContract<BankExerciseDto>> CreateAsync(Guid userId, SaveBankExerciseDto dto, CancellationToken ct = default);
         Task<ResponseContract<BankExerciseDto>> UpdateAsync(Guid userId, bool isAdmin, Guid id, SaveBankExerciseDto dto, CancellationToken ct = default);
         Task<ResponseContract<bool>> DeleteAsync(Guid userId, bool isAdmin, Guid id, CancellationToken ct = default);
+
+        // ── Back office: ejercicios base del Modelo COA ──
+        Task<ResponseContract<List<BankExerciseDto>>> ListBaseAsync(CancellationToken ct = default);
+        Task<ResponseContract<BankExerciseDto>> SaveBaseAsync(Guid adminId, string componentKey, string code, SaveBankExerciseDto dto, CancellationToken ct = default);
+        Task<ResponseContract<BankExerciseDto>> ResetBaseAsync(string componentKey, string code, CancellationToken ct = default);
     }
 
     /// <summary>
@@ -133,11 +140,11 @@ namespace BocciaCoaching.Services.Planning
             try
             {
                 var names = await catalog.GetNamesAsync(ct);
-                var result = BaseExercises(names);
+                var result = BaseExercises(names, await BaseRowsAsync(ct));
 
                 var teams = await CoachTeamsAsync(userId, ct);
                 var rows = await context.BankExercises.AsNoTracking()
-                    .Where(e => e.DeletedAt == null &&
+                    .Where(e => e.DeletedAt == null && e.BaseKey == null &&
                                 (e.OwnerId == userId || e.Visibility == BankExercise.Public ||
                                  (e.Visibility == BankExercise.TeamOnly && e.TeamId != null && teams.Contains(e.TeamId.Value))))
                     .OrderBy(e => e.Name)
@@ -152,8 +159,38 @@ namespace BocciaCoaching.Services.Planning
             }
         }
 
-        /// <summary>ES: Ejercicios del Modelo COA (los del planificador), con su nombre vigente.</summary>
-        public static List<BankExerciseDto> BaseExercises(TechnicalNames names)
+        public static string BaseKeyOf(string componentKey, string code) => $"{componentKey}:{code}";
+
+        /// <summary>ES: Versiones editadas de los ejercicios base, por BaseKey.</summary>
+        private async Task<Dictionary<string, BankExercise>> BaseRowsAsync(CancellationToken ct)
+        {
+            var rows = await context.BankExercises.AsNoTracking()
+                .Where(e => e.DeletedAt == null && e.BaseKey != null)
+                .ToListAsync(ct);
+            return rows.GroupBy(r => r.BaseKey!, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.UpdatedAt).First(), StringComparer.Ordinal);
+        }
+
+        /// <summary>
+        /// ES: Jugadas de los ejercicios base editados: (componente, código) → JSON. Las tandas de una
+        /// sesión sin jugada propia muestran esta.
+        /// </summary>
+        public static async Task<Dictionary<(string Key, string Code), string>> BasePlaysAsync(
+            ApplicationDbContext context, CancellationToken ct)
+        {
+            var rows = await context.BankExercises.AsNoTracking()
+                .Where(e => e.DeletedAt == null && e.BaseKey != null && e.PlayJson != null)
+                .Select(e => new { e.ComponentKey, e.Code, e.PlayJson, e.UpdatedAt })
+                .ToListAsync(ct);
+            return rows.GroupBy(r => (r.ComponentKey, r.Code))
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.UpdatedAt).First().PlayJson!);
+        }
+
+        /// <summary>
+        /// ES: Ejercicios del Modelo COA (los del planificador), con su nombre vigente y lo que el
+        /// administrador cambió en el back office.
+        /// </summary>
+        public static List<BankExerciseDto> BaseExercises(TechnicalNames names, IReadOnlyDictionary<string, BankExercise>? edited = null)
         {
             var template = MicroTemplateCatalog.Default("ordinario");
             var list = new List<BankExerciseDto>();
@@ -175,9 +212,36 @@ namespace BocciaCoaching.Services.Planning
                         Author = "Modelo COA",
                         IsBase = true,
                     });
+                    if (edited != null && edited.TryGetValue(BaseKeyOf(c.Key, s.Code), out var row))
+                        WithEdits(list[^1], row);
                 }
             }
             return list;
+        }
+
+        /// <summary>ES: Copia al ejercicio base lo que cambió el administrador (no el id, el código ni el nombre).</summary>
+        private static BankExerciseDto WithEdits(BankExerciseDto d, BankExercise r)
+        {
+            d.Objective = r.Objective ?? d.Objective;
+            d.Description = r.Description;
+            d.Modalities = SplitCsv(r.Modalities);
+            d.Categories = SplitCsv(r.Categories);
+            d.Level = r.Level;
+            d.DefaultThrows = r.DefaultThrows;
+            d.ThrowsPerSet = r.ThrowsPerSet;
+            d.GoalMode = r.GoalMode;
+            d.MinHitsPerSet = r.MinHitsPerSet;
+            d.TargetHits = r.TargetHits;
+            d.Modality = r.Modality;
+            d.Box = r.Box;
+            d.Distance = r.Distance;
+            d.Meters = r.Meters;
+            d.JackX = r.JackX;
+            d.JackY = r.JackY;
+            d.PlayJson = r.PlayJson;
+            d.UpdatedAt = r.UpdatedAt;
+            d.IsCustomized = true;
+            return d;
         }
 
         private async Task<List<BankExerciseDto>> MapAsync(List<BankExercise> rows, Guid userId, TechnicalNames names, CancellationToken ct)
@@ -342,7 +406,7 @@ namespace BocciaCoaching.Services.Planning
         {
             try
             {
-                var e = await context.BankExercises.FirstOrDefaultAsync(x => x.BankExerciseId == id && x.DeletedAt == null, ct);
+                var e = await context.BankExercises.FirstOrDefaultAsync(x => x.BankExerciseId == id && x.DeletedAt == null && x.BaseKey == null, ct);
                 if (e is null) return ResponseContract<BankExerciseDto>.NotFound("El ejercicio no existe.");
                 if (e.OwnerId != userId && !isAdmin)
                     return ResponseContract<BankExerciseDto>.Forbidden("Solo quien creó el ejercicio puede editarlo.");
@@ -364,7 +428,7 @@ namespace BocciaCoaching.Services.Planning
         {
             try
             {
-                var e = await context.BankExercises.FirstOrDefaultAsync(x => x.BankExerciseId == id && x.DeletedAt == null, ct);
+                var e = await context.BankExercises.FirstOrDefaultAsync(x => x.BankExerciseId == id && x.DeletedAt == null && x.BaseKey == null, ct);
                 if (e is null) return ResponseContract<bool>.NotFound("El ejercicio no existe.");
                 if (e.OwnerId != userId && !isAdmin)
                     return ResponseContract<bool>.Forbidden("Solo quien creó el ejercicio puede borrarlo.");
@@ -377,6 +441,89 @@ namespace BocciaCoaching.Services.Planning
             {
                 logger.LogError(ex, "Error al borrar el ejercicio {Id}", id);
                 return ResponseContract<bool>.Fail("No se pudo borrar el ejercicio.");
+            }
+        }
+
+        // ══════════════════════════════════════════════════════════════
+        // BACK OFFICE: EJERCICIOS BASE DEL MODELO COA
+        // ══════════════════════════════════════════════════════════════
+
+        public async Task<ResponseContract<List<BankExerciseDto>>> ListBaseAsync(CancellationToken ct = default)
+        {
+            try
+            {
+                var list = BaseExercises(await catalog.GetNamesAsync(ct), await BaseRowsAsync(ct));
+                return ResponseContract<List<BankExerciseDto>>.Ok(list, "Ejercicios del Modelo COA");
+            }
+            catch (Exception e)
+            {
+                logger.LogError(e, "Error al leer los ejercicios base del Modelo COA");
+                return ResponseContract<List<BankExerciseDto>>.Fail("No se pudieron cargar los ejercicios del Modelo COA.");
+            }
+        }
+
+        /// <summary>
+        /// ES: Guarda la versión editada de un ejercicio base. La ven todos los entrenadores en el
+        /// banco y los atletas en las tandas de ese ejercicio que no tengan jugada propia.
+        /// </summary>
+        public async Task<ResponseContract<BankExerciseDto>> SaveBaseAsync(
+            Guid adminId, string componentKey, string code, SaveBankExerciseDto dto, CancellationToken ct = default)
+        {
+            try
+            {
+                var names = await catalog.GetNamesAsync(ct);
+                var key = Norm(componentKey);
+                var baseItem = BaseExercises(names).FirstOrDefault(b => b.ComponentKey == key && b.Code == (code ?? "").Trim());
+                if (baseItem is null) return ResponseContract<BankExerciseDto>.NotFound("El ejercicio del Modelo COA no existe.");
+                var baseKey = BaseKeyOf(baseItem.ComponentKey, baseItem.Code);
+
+                var row = await context.BankExercises
+                    .Where(e => e.DeletedAt == null && e.BaseKey == baseKey)
+                    .OrderByDescending(e => e.UpdatedAt)
+                    .FirstOrDefaultAsync(ct);
+                var isNew = row is null;
+                row ??= new BankExercise { OwnerId = adminId, BaseKey = baseKey, CreatedAt = DateTime.Now };
+
+                // El componente, el código y el nombre son los del catálogo técnico; es público y del método COA.
+                dto.ComponentKey = baseItem.ComponentKey;
+                dto.Code = baseItem.Code;
+                dto.Name = baseItem.Name;
+                dto.Method = "coa";
+                dto.Visibility = BankExercise.Public;
+                dto.TeamId = null;
+                var error = Apply(row, dto, Array.Empty<Guid>());
+                if (error != null) return ResponseContract<BankExerciseDto>.Invalid(error);
+                row.BaseKey = baseKey;
+                if (isNew) context.BankExercises.Add(row);
+                await context.SaveChangesAsync(ct);
+                return ResponseContract<BankExerciseDto>.Ok(WithEdits(baseItem, row), "Ejercicio del Modelo COA actualizado para todos");
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Error al guardar el ejercicio base {Component}:{Code}", componentKey, code);
+                return ResponseContract<BankExerciseDto>.Fail("No se pudo guardar el ejercicio.");
+            }
+        }
+
+        /// <summary>ES: Vuelve un ejercicio base a su versión original. Las sesiones ya creadas no cambian.</summary>
+        public async Task<ResponseContract<BankExerciseDto>> ResetBaseAsync(string componentKey, string code, CancellationToken ct = default)
+        {
+            try
+            {
+                var names = await catalog.GetNamesAsync(ct);
+                var key = Norm(componentKey);
+                var baseItem = BaseExercises(names).FirstOrDefault(b => b.ComponentKey == key && b.Code == (code ?? "").Trim());
+                if (baseItem is null) return ResponseContract<BankExerciseDto>.NotFound("El ejercicio del Modelo COA no existe.");
+                var baseKey = BaseKeyOf(baseItem.ComponentKey, baseItem.Code);
+                var rows = await context.BankExercises.Where(e => e.DeletedAt == null && e.BaseKey == baseKey).ToListAsync(ct);
+                foreach (var r in rows) r.DeletedAt = DateTime.Now;
+                await context.SaveChangesAsync(ct);
+                return ResponseContract<BankExerciseDto>.Ok(baseItem, "Ejercicio restaurado a la versión original");
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Error al restaurar el ejercicio base {Component}:{Code}", componentKey, code);
+                return ResponseContract<BankExerciseDto>.Fail("No se pudo restaurar el ejercicio.");
             }
         }
     }
