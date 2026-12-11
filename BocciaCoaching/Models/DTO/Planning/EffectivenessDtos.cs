@@ -70,3 +70,33 @@ public sealed class EffectivenessItemDto
     public double Percent { get; set; }
     public int Throws { get; set; }
 }
+
+/// <summary>
+/// ES: Rendimiento del atleta por distancia (cada 0,5 m), según sus últimas evaluaciones de
+/// control de fuerza y de dirección. Sirve para sortear la blanca donde rinde menos.
+/// </summary>
+public sealed class DistanceProfileDto
+{
+    public Guid AthleteId { get; set; }
+
+    /// <summary>ES: Evaluaciones usadas (fuerza + dirección).</summary>
+    public int Evaluations { get; set; }
+    public DateTime? LastDate { get; set; }
+    public List<DistancePointDto> Points { get; set; } = new();
+
+    /// <summary>ES: Distancias (m) con menor rendimiento, de la peor a la mejor (máx. 3).</summary>
+    public List<double> Weakest { get; set; } = new();
+}
+
+public sealed class DistancePointDto
+{
+    /// <summary>ES: Distancia objetivo en metros (pasos de 0,5).</summary>
+    public double Meters { get; set; }
+    public int Throws { get; set; }
+
+    /// <summary>ES: Puntos obtenidos sobre el máximo (0-100).</summary>
+    public double Percent { get; set; }
+
+    /// <summary>ES: Lanzamientos efectivos (puntaje ≥ 3) sobre el total (0-100).</summary>
+    public double HitPercent { get; set; }
+}

@@ -13,6 +13,9 @@ namespace BocciaCoaching.Services.Planning
 
         /// <summary>ES: Efectividad del atleta dueño de la sesión a la que pertenece la parte.</summary>
         Task<ResponseContract<AthleteEffectivenessDto>> ForSessionPartAsync(Guid userId, bool isAdmin, Guid sessionPartId, CancellationToken ct = default);
+
+        /// <summary>ES: Rendimiento por distancia (últimas evaluaciones de fuerza y dirección).</summary>
+        Task<ResponseContract<DistanceProfileDto>> DistanceProfileAsync(Guid userId, bool isAdmin, Guid athleteId, CancellationToken ct = default);
     }
 
     /// <summary>
@@ -56,6 +59,92 @@ namespace BocciaCoaching.Services.Planning
             ["S"] = new[] { "Sapito Ras", "Sapito AE" },
             ["Ra"] = new[] { "Romper AE" },
         };
+
+        /// <summary>ES: Evaluaciones de cada tipo que se tienen en cuenta (las más recientes).</summary>
+        private const int ProfileEvaluations = 3;
+
+        public async Task<ResponseContract<DistanceProfileDto>> DistanceProfileAsync(
+            Guid userId, bool isAdmin, Guid athleteId, CancellationToken ct = default)
+        {
+            try
+            {
+                if (userId != athleteId && !isAdmin && !await CanManageAthleteAsync(userId, athleteId, ct))
+                    return ResponseContract<DistanceProfileDto>.Forbidden("No tienes acceso a este atleta.");
+
+                var strengthIds = await context.StrengthStatistics.AsNoTracking()
+                    .Where(s => s.AthleteId == athleteId && s.AssessStrength != null)
+                    .OrderByDescending(s => s.AssessStrength!.EvaluationDate)
+                    .Select(s => new { s.AssessStrengthId, s.AssessStrength!.EvaluationDate })
+                    .Take(ProfileEvaluations)
+                    .ToListAsync(ct);
+                var directionIds = await context.DirectionStatistics.AsNoTracking()
+                    .Where(s => s.AthleteId == athleteId && s.AssessDirection != null)
+                    .OrderByDescending(s => s.AssessDirection!.EvaluationDate)
+                    .Select(s => new { s.AssessDirectionId, s.AssessDirection!.EvaluationDate })
+                    .Take(ProfileEvaluations)
+                    .ToListAsync(ct);
+
+                var sIds = strengthIds.Select(x => x.AssessStrengthId).ToList();
+                var dIds = directionIds.Select(x => x.AssessDirectionId).ToList();
+                var throws = new List<(decimal? Distance, decimal? Score)>();
+                if (sIds.Count > 0)
+                    throws.AddRange((await context.EvaluationDetailStrengths.AsNoTracking()
+                            .Where(d => d.AthleteId == athleteId && d.Status && sIds.Contains(d.AssessStrengthId))
+                            .Select(d => new { d.TargetDistance, d.ScoreObtained })
+                            .ToListAsync(ct))
+                        .Select(d => (d.TargetDistance, d.ScoreObtained)));
+                if (dIds.Count > 0)
+                    throws.AddRange((await context.EvaluationDetailDirections.AsNoTracking()
+                            .Where(d => d.AthleteId == athleteId && d.Status && dIds.Contains(d.AssessDirectionId))
+                            .Select(d => new { d.TargetDistance, d.ScoreObtained })
+                            .ToListAsync(ct))
+                        .Select(d => (d.TargetDistance, d.ScoreObtained)));
+
+                var dto = BuildDistanceProfile(throws);
+                dto.AthleteId = athleteId;
+                dto.Evaluations = strengthIds.Count + directionIds.Count;
+                dto.LastDate = strengthIds.Select(x => (DateTime?)x.EvaluationDate)
+                    .Concat(directionIds.Select(x => (DateTime?)x.EvaluationDate))
+                    .Max();
+                return ResponseContract<DistanceProfileDto>.Ok(dto, "Rendimiento por distancia");
+            }
+            catch (Exception e)
+            {
+                logger.LogError(e, "Error al calcular el rendimiento por distancia del atleta {Athlete}", athleteId);
+                return ResponseContract<DistanceProfileDto>.Fail("No se pudo calcular el rendimiento por distancia.");
+            }
+        }
+
+        /// <summary>
+        /// ES: Agrupa los lanzamientos por distancia (redondeada a 0,5 m) y marca las 3 más débiles
+        /// (con al menos 2 lanzamientos), de la peor a la mejor.
+        /// </summary>
+        public static DistanceProfileDto BuildDistanceProfile(IEnumerable<(decimal? Distance, decimal? Score)> throws)
+        {
+            var points = throws
+                .Where(t => t.Distance is > 0 && t.Score != null)
+                .GroupBy(t => Math.Round((double)t.Distance!.Value * 2, MidpointRounding.AwayFromZero) / 2)
+                .Select(g => new DistancePointDto
+                {
+                    Meters = g.Key,
+                    Throws = g.Count(),
+                    Percent = StrengthStatsCalculator.Percent(g.Sum(t => (double)t.Score!.Value),
+                        g.Count() * StrengthStatsCalculator.MaxScorePerThrow),
+                    HitPercent = StrengthStatsCalculator.Percent(
+                        g.Count(t => t.Score >= StrengthStatsCalculator.EffectiveScore), g.Count()),
+                })
+                .OrderBy(p => p.Meters)
+                .ToList();
+            return new DistanceProfileDto
+            {
+                Points = points,
+                Weakest = points.Where(p => p.Throws >= 2)
+                    .OrderBy(p => p.Percent).ThenByDescending(p => p.Meters)
+                    .Take(3)
+                    .Select(p => p.Meters)
+                    .ToList(),
+            };
+        }
 
         public async Task<ResponseContract<AthleteEffectivenessDto>> ForSessionPartAsync(
             Guid userId, bool isAdmin, Guid sessionPartId, CancellationToken ct = default)
