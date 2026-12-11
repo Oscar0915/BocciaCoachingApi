@@ -121,7 +121,7 @@ namespace BocciaCoaching.Services.Planning
 
                 Fill(from, accumulation, Accumulation, (j, len) =>
                     len >= 4 && j == len - 1 ? "descarga" : j == 0 ? "ordinario" : "choque");
-                Fill(from + accumulation, transmutation, Transmutation, (_, _) => "choque");
+                Fill(from + accumulation, transmutation, Transmutation, (_, _) => "intensidad");
                 Fill(from + accumulation + transmutation, realization, Realization, (j, len) =>
                 {
                     var i = from + accumulation + transmutation + j;

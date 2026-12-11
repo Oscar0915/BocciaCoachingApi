@@ -37,7 +37,7 @@ namespace BocciaCoaching.Services.Planning
 
         /// <summary>ES: Tipos de microciclo con plantilla.</summary>
         public static readonly string[] TypeKeys =
-            { "ordinario", "choque", "activacion", "competitivo", "recuperacion", "descarga", "evaluacion" };
+            { "ordinario", "choque", "estabilizacion", "intensidad", "activacion", "competitivo", "recuperacion", "descarga", "evaluacion" };
 
         // ── Ejercicios (código, nombre en español, peso Ordinario, peso Choque) ──
         // Pesos = lanzamientos del lunes en el Excel (VMP 810).
@@ -151,6 +151,18 @@ namespace BocciaCoaching.Services.Planning
                 new[] { 0.7, 0.3, 0.8, 0.3, 0.7, 0.0 },
                 Same(new[] { 0.30, 0.45, 0.25, 0.0 }),
                 ExcelDiagonals, shock: true),
+
+            "estabilizacion" => Template("estabilizacion", "Estabilización",
+                "Consolida lo trabajado: volumen medio (40-50 % del VPM) con los componentes equilibrados y técnica estable.",
+                new[] { 0.5, 0.4, 0.5, 0.4, 0.4, 0.0 },
+                Same(new[] { 0.25, 0.30, 0.25, 0.20 }),
+                ExcelDiagonals),
+
+            "intensidad" => Template("intensidad", "Intensidad",
+                "Menos volumen y más intensidad: precisión con meta de aciertos, 2x1 y escenarios con presión de juego.",
+                new[] { 0.5, 0.3, 0.6, 0.3, 0.5, 0.0 },
+                Same(new[] { 0.15, 0.30, 0.25, 0.30 }),
+                ExcelDiagonals),
 
             "activacion" => Template("activacion", "Activación",
                 "Semana previa a la competencia: volumen moderado, más 2x1 y escenarios para llegar a punto.",

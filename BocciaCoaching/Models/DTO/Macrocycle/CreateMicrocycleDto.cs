@@ -7,7 +7,7 @@ namespace BocciaCoaching.Models.DTO.Macrocycle
         public DateTime StartDate { get; set; }
         public DateTime EndDate { get; set; }
 
-        /// <summary>ordinario, choque, activacion, competitivo, recuperacion, descarga, evaluacion</summary>
+        /// <summary>ordinario, choque, estabilizacion, intensidad, activacion, competitivo, recuperacion, descarga, evaluacion</summary>
         public string Type { get; set; } = string.Empty;
 
         public string? PeriodName { get; set; }

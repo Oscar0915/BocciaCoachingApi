@@ -568,6 +568,28 @@ namespace BocciaCoaching.Services.Maintenance
                     UNIQUE KEY `UX_MicrocycleDayMark_Day` (`MicrocycleId`, `DayOfWeek`)
                 ) CHARACTER SET utf8mb4;
                 """, ct);
+            // Autorizaciones de doble carga (Selección vs. equipo regional, liga o club).
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `DoubleLoadRequest` (
+                    `DoubleLoadRequestId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AthleteId`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Date`            datetime(6) NOT NULL,
+                    `RequesterId`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `RequesterTeamId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `MicrocycleId`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `NationalTeamId`  char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Reason`          varchar(500) NULL,
+                    `Status`          varchar(12) NOT NULL,
+                    `DecidedById`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `DecidedAt`       datetime(6) NULL,
+                    `DecisionNote`    varchar(500) NULL,
+                    `CreatedAt`       datetime(6) NOT NULL,
+                    `UpdatedAt`       datetime(6) NOT NULL,
+                    PRIMARY KEY (`DoubleLoadRequestId`),
+                    KEY `IX_DoubleLoadRequest_Athlete_Date` (`AthleteId`, `Date`),
+                    KEY `IX_DoubleLoadRequest_National` (`NationalTeamId`, `Status`)
+                ) CHARACTER SET utf8mb4;
+                """, ct);
             // Hora programada (varias sesiones el mismo día).
             await EnsureColumnAsync("TrainingSession", "ScheduledTime", "varchar(5) NULL", ct);
 
