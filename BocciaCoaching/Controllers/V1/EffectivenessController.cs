@@ -24,6 +24,11 @@ namespace BocciaCoaching.Controllers.V1
         public async Task<ActionResult<ResponseContract<AthleteEffectivenessDto>>> ForAthlete(Guid athleteId, CancellationToken ct)
             => FromResult(await service.ForAthleteAsync(User.GetUserId(), IsAdmin, athleteId, ct));
 
+        /// <summary>Rendimiento por distancia (cada 0,5 m) y las 3 distancias más débiles.</summary>
+        [HttpGet("athletes/{athleteId:guid}/distance-profile")]
+        public async Task<ActionResult<ResponseContract<DistanceProfileDto>>> DistanceProfile(Guid athleteId, CancellationToken ct)
+            => FromResult(await service.DistanceProfileAsync(User.GetUserId(), IsAdmin, athleteId, ct));
+
         /// <summary>Efectividad del atleta dueño de la sesión a la que pertenece la parte.</summary>
         [HttpGet("session-parts/{sessionPartId:guid}/effectiveness")]
         public async Task<ActionResult<ResponseContract<AthleteEffectivenessDto>>> ForSessionPart(Guid sessionPartId, CancellationToken ct)
