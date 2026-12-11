@@ -1069,6 +1069,7 @@ namespace BocciaCoaching.Services.Training
             SetCount = x.SetCount,
             JackX = x.JackX,
             JackY = x.JackY,
+            PlayJson = x.PlayJson,
             GoalMode = x.GoalMode,
             MinHits = x.MinHits,
             TargetHits = x.TargetHits,

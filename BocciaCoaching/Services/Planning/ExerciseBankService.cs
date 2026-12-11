@@ -38,6 +38,8 @@ namespace BocciaCoaching.Services.Planning
         public string Visibility { get; set; } = BankExercise.Public;
         public Guid? TeamId { get; set; }
         public string? TeamName { get; set; }
+        /// <summary>ES: Jugada para animar (JSON). Null = animación genérica.</summary>
+        public string? PlayJson { get; set; }
         /// <summary>ES: "Modelo COA" o el nombre de quien lo creó.</summary>
         public string Author { get; set; } = string.Empty;
         /// <summary>ES: Base del Modelo COA (no se edita).</summary>
@@ -71,6 +73,8 @@ namespace BocciaCoaching.Services.Planning
         public string? Visibility { get; set; }
         /// <summary>ES: Equipo con el que se comparte (visibilidad "equipo").</summary>
         public Guid? TeamId { get; set; }
+        /// <summary>ES: Jugada para animar (JSON de PlayScript).</summary>
+        public string? PlayJson { get; set; }
     }
 
     public interface IExerciseBankService
@@ -218,6 +222,7 @@ namespace BocciaCoaching.Services.Planning
             Visibility = r.Visibility,
             TeamId = r.TeamId,
             TeamName = teamName,
+            PlayJson = r.PlayJson,
             Author = r.OwnerId == userId ? "Yo" : author,
             IsMine = r.OwnerId == userId,
             UpdatedAt = r.UpdatedAt,
@@ -303,6 +308,9 @@ namespace BocciaCoaching.Services.Planning
             e.Meters = setup.Meters;
             e.JackX = setup.JackX;
             e.JackY = setup.JackY;
+            var (playJson, playError) = PlayScript.Clean(dto.PlayJson);
+            if (playError != null) return playError;
+            e.PlayJson = playJson;
             e.Visibility = visibility;
             e.TeamId = teamId;
             e.UpdatedAt = DateTime.Now;

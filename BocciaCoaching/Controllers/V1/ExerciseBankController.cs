@@ -14,13 +14,18 @@ namespace BocciaCoaching.Controllers.V1
     [Route("api/v1/exercise-bank")]
     [Tags("Planificación")]
     [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]
-    public sealed class ExerciseBankController(IExerciseBankService service) : ApiControllerBase
+    public sealed class ExerciseBankController(IExerciseBankService service, IPlayDraftService drafts) : ApiControllerBase
     {
         private bool IsAdmin => User.IsInRole(AuthRoles.Admin);
 
         [HttpGet]
         public async Task<ActionResult<ResponseContract<List<BankExerciseDto>>>> List(CancellationToken ct)
             => FromResult(await service.ListAsync(User.GetUserId(), ct));
+
+        /// <summary>Borrador de la jugada a partir de la descripción (IA). El entrenador lo corrige en la cancha.</summary>
+        [HttpPost("play-draft")]
+        public async Task<ActionResult<ResponseContract<PlayDraftDto>>> PlayDraft(PlayDraftRequestDto dto, CancellationToken ct)
+            => FromResult(await drafts.DraftAsync(dto, ct));
 
         [HttpPost]
         public async Task<ActionResult<ResponseContract<BankExerciseDto>>> Create(SaveBankExerciseDto dto, CancellationToken ct)

@@ -82,6 +82,9 @@ namespace BocciaCoaching.Models.Entities
         public int? JackX { get; set; }
         public int? JackY { get; set; }
 
+        /// <summary>ES: Jugada del ejercicio (copiada del banco) para la animación del atleta.</summary>
+        public string? PlayJson { get; set; }
+
         // ── Meta del ejercicio ─────────────────────────────────────────
         /// <summary>ES: "volumen" (lanzamientos fijos, con aciertos mínimos opcionales) o "aciertos"
         /// (volumen abierto: lanza hasta lograr <see cref="TargetHits"/>). Null = volumen sin meta.</summary>

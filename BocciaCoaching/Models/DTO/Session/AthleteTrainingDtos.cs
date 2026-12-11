@@ -209,6 +209,9 @@ public sealed class TrainingPlayerSectionDto
     public int? JackX { get; set; }
     public int? JackY { get; set; }
 
+    /// <summary>ES: Jugada del entrenador para la animación (JSON); null = la genérica.</summary>
+    public string? PlayJson { get; set; }
+
     /// <summary>ES: Meta: "volumen" o "aciertos"; aciertos mínimos, aciertos pedidos y tope.</summary>
     public string? GoalMode { get; set; }
     public int? MinHits { get; set; }
