@@ -479,6 +479,8 @@ namespace BocciaCoaching.Services.Planning
                         Distance = first.Distance,
                         RightHandPercent = first.RightHandPercent,
                         Meters = first.Meters,
+                        JackX = first.JackX,
+                        JackY = first.JackY,
                         // Sesiones de antes de las tandas: el ejercicio quedó en una sola.
                         ThrowsPerSet = first.SetSize ?? 0,
                         GoalMode = first.GoalMode,
@@ -591,6 +593,8 @@ namespace BocciaCoaching.Services.Planning
                             Distance = setups[s].Distance,
                             RightHandPercent = setups[s].RightHandPercent,
                             Meters = setups[s].Meters,
+                            JackX = setups[s].JackX,
+                            JackY = setups[s].JackY,
                             SetGroupId = group,
                             SetIndex = i + 1,
                             SetCount = sets.Count,
@@ -977,7 +981,7 @@ namespace BocciaCoaching.Services.Planning
                 var setups = new Dictionary<MicroPlanSectionDto, SectionSetup.Values>();
                 foreach (var s in dto.Days.SelectMany(d => d.Components).SelectMany(c => c.Sections))
                 {
-                    var (values, error) = SectionSetup.Validate(s.Modality, s.Box, s.BallColor, s.Distance, s.RightHandPercent, s.Meters);
+                    var (values, error) = SectionSetup.Validate(s.Modality, s.Box, s.BallColor, s.Distance, s.RightHandPercent, s.Meters, s.JackX, s.JackY);
                     if (error != null)
                         return ResponseContract<MicroPlanSaveResultDto>.Invalid($"{s.Code} {s.Name}: {error}");
                     if (IsOpenGoal(s) && s.TargetHits > s.Throws)

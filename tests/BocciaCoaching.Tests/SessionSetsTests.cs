@@ -25,3 +25,28 @@ public class SessionSetsTests
     [Fact]
     public void Split_SinLanzamientos_NoTieneTandas() => SessionSets.Split(0, 10).Should().BeEmpty();
 }
+
+/// <summary>ES: Distancias lineal y diagonal a la bola blanca.</summary>
+public class JackDistanceTests
+{
+    [Theory]
+    [InlineData(420, 650, 3, 6.5, 6.7)]
+    [InlineData(250, 400, 3, 4.0, 4.0)]
+    [InlineData(300, 600, null, 6.0, 6.0)]
+    public void Distancias(int x, int y, int? box, double linear, double diagonal)
+    {
+        var (l, d) = BocciaCoaching.Services.Planning.SectionSetup.JackDistances(x, y, box);
+        l.Should().Be(linear);
+        d.Should().Be(diagonal);
+    }
+
+    [Fact]
+    public void Validate_RechazaBlancaFueraDeLaCancha()
+    {
+        var (_, error) = BocciaCoaching.Services.Planning.SectionSetup.Validate("individual", 3, "roja", null, null, null, 700, 300);
+        error.Should().NotBeNull();
+        var (values, ok) = BocciaCoaching.Services.Planning.SectionSetup.Validate("individual", 3, "roja", null, null, null, 420, 650);
+        ok.Should().BeNull();
+        values.Meters.Should().Be(6.7);
+    }
+}

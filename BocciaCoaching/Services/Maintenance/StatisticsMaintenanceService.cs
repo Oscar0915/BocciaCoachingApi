@@ -543,6 +543,9 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("SessionSection", "MinHits", "int NULL", ct);
             await EnsureColumnAsync("SessionSection", "TargetHits", "int NULL", ct);
             await EnsureColumnAsync("SessionSection", "PlannedThrows", "int NULL", ct);
+            // Ubicación de la blanca en la cancha (cm), para las distancias lineal y diagonal.
+            await EnsureColumnAsync("SessionSection", "JackX", "int NULL", ct);
+            await EnsureColumnAsync("SessionSection", "JackY", "int NULL", ct);
             // Hora programada (varias sesiones el mismo día).
             await EnsureColumnAsync("TrainingSession", "ScheduledTime", "varchar(5) NULL", ct);
 

@@ -271,6 +271,10 @@ public sealed class MicroPlanSectionDto
     /// <summary>ES: Lanzamientos por tanda de este ejercicio. Null = el del equipo; 0 = sin dividir.</summary>
     public int? ThrowsPerSet { get; set; }
 
+    /// <summary>ES: Bola blanca en cm (X a lo ancho 0–600, Y desde la línea de lanzamiento 0–1000).</summary>
+    public int? JackX { get; set; }
+    public int? JackY { get; set; }
+
     /// <summary>ES: Meta: "volumen" (por defecto) o "aciertos" (volumen abierto; Throws es el tope).</summary>
     public string? GoalMode { get; set; }
     /// <summary>ES: Aciertos mínimos por tanda (modo volumen).</summary>
