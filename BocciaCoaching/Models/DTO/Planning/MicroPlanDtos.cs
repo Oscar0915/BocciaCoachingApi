@@ -297,6 +297,9 @@ public sealed class MicroPlanSectionDto
     public int? MinHitsPerSet { get; set; }
     /// <summary>ES: Aciertos pedidos (modo solo aciertos).</summary>
     public int? TargetHits { get; set; }
+
+    /// <summary>ES: Jugada animada (JSON), copiada del banco de ejercicios.</summary>
+    public string? PlayJson { get; set; }
 }
 
 public sealed class MicroPlanExistingDto

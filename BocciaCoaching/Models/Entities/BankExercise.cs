@@ -80,6 +80,9 @@ namespace BocciaCoaching.Models.Entities
         [MaxLength(10)]
         public string Visibility { get; set; } = Private;
 
+        /// <summary>ES: Jugada para animar (JSON de PlayScript). Null = animación genérica del componente.</summary>
+        public string? PlayJson { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.Now;
         public DateTime UpdatedAt { get; set; } = DateTime.Now;
         public DateTime? DeletedAt { get; set; }

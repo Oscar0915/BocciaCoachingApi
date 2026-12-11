@@ -293,6 +293,9 @@ builder.Services.AddScoped<BocciaCoaching.Services.Planning.IPlanningAlertsServi
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.IMicroPlanService, BocciaCoaching.Services.Planning.MicroPlanService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.IDoubleLoadService, BocciaCoaching.Services.Planning.DoubleLoadService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.IExerciseBankService, BocciaCoaching.Services.Planning.ExerciseBankService>();
+// Borrador de jugada con IA (clave en la variable de entorno ANTHROPIC_API_KEY).
+builder.Services.AddHttpClient<BocciaCoaching.Services.Planning.IPlayDraftService, BocciaCoaching.Services.Planning.PlayDraftService>(
+    c => c.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddScoped<BocciaCoaching.Services.Training.IAthleteTrainingService, BocciaCoaching.Services.Training.AthleteTrainingService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Training.ILiveTrainingService, BocciaCoaching.Services.Training.LiveTrainingService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Training.IBocciaBallService, BocciaCoaching.Services.Training.BocciaBallService>();

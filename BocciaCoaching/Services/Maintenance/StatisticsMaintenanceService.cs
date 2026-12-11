@@ -625,6 +625,9 @@ namespace BocciaCoaching.Services.Maintenance
                     KEY `IX_BankExercise_Visibility` (`Visibility`, `DeletedAt`)
                 ) CHARACTER SET utf8mb4;
                 """, ct);
+            // Jugada animada del ejercicio (banco y sesiones).
+            await EnsureColumnAsync("BankExercise", "PlayJson", "text NULL", ct);
+            await EnsureColumnAsync("SessionSection", "PlayJson", "text NULL", ct);
             // Hora programada (varias sesiones el mismo día).
             await EnsureColumnAsync("TrainingSession", "ScheduledTime", "varchar(5) NULL", ct);
 

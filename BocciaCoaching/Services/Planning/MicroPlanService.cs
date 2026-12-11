@@ -647,6 +647,7 @@ namespace BocciaCoaching.Services.Planning
                         GoalMode = first.GoalMode,
                         MinHitsPerSet = first.MinHits,
                         TargetHits = first.TargetHits,
+                        PlayJson = first.PlayJson,
                     });
                 }
                 comp.Throws = comp.Sections.Sum(x => x.Throws);
@@ -764,6 +765,7 @@ namespace BocciaCoaching.Services.Planning
                             MinHits = open || s.MinHitsPerSet is not > 0 ? null : Math.Min(s.MinHitsPerSet.Value, sets[i]),
                             TargetHits = open ? s.TargetHits : null,
                             PlannedThrows = open ? sets[i] : null,
+                            PlayJson = PlayScript.Clean(s.PlayJson).Json,
                             CreatedAt = stamp = stamp.AddMilliseconds(10),
                         });
                     }
