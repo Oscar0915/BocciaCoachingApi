@@ -184,6 +184,12 @@ namespace BocciaCoaching.Models.Entities
         /// </summary>
         public DateTime? DeletedAt { get; set; }
 
+        /// <summary>ES: Intentos de inicio de sesión fallidos seguidos (se reinicia al entrar).</summary>
+        public int FailedLoginCount { get; set; }
+
+        /// <summary>ES: Hasta cuándo (UTC) la cuenta no acepta contraseña por demasiados intentos fallidos.</summary>
+        public DateTime? LockoutUntil { get; set; }
+
         /// <summary>ES: Cuándo aceptó los términos y la política de tratamiento de datos (Ley 1581) al registrarse (UTC).</summary>
         public DateTime? TermsAcceptedAt { get; set; }
 

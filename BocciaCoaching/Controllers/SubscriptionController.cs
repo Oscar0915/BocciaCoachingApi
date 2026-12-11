@@ -18,11 +18,24 @@ namespace BocciaCoaching.Controllers
     {
         private readonly ISubscriptionService _subscriptionService;
         private readonly IStripePaymentService _stripePaymentService;
+        private readonly IAccessGuard _access;
+        private readonly BocciaCoaching.Data.ApplicationDbContext _context;
 
-        public SubscriptionController(ISubscriptionService subscriptionService, IStripePaymentService stripePaymentService)
+        /// <summary>ES: La suscripción es del usuario autenticado (o es Admin).</summary>
+        private async Task<bool> OwnsSubscriptionAsync(Guid subscriptionId)
+        {
+            if (User.IsAdmin()) return true;
+            var me = User.GetUserId();
+            return await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(
+                _context.Subscriptions, x => x.SubscriptionId == subscriptionId && x.UserId == me, HttpContext.RequestAborted);
+        }
+
+        public SubscriptionController(ISubscriptionService subscriptionService, IStripePaymentService stripePaymentService, IAccessGuard access, BocciaCoaching.Data.ApplicationDbContext context)
         {
             _subscriptionService = subscriptionService;
             _stripePaymentService = stripePaymentService;
+            _access = access;
+            _context = context;
         }
 
         #region Subscription Types
@@ -98,6 +111,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("user/{userId}")]
         public async Task<ActionResult<ResponseContract<UserSubscriptionDto>>> GetUserSubscription(Guid userId)
         {
+            if (!(_access.IsSelfOrAdmin(User, userId))) return this.Denied<UserSubscriptionDto>();
             var response = await _subscriptionService.GetUserSubscriptionAsync(userId);
             return Ok(response);
         }
@@ -109,6 +123,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("user/{userId}/history")]
         public async Task<ActionResult<ResponseContract<IEnumerable<UserSubscriptionDto>>>> GetUserSubscriptionHistory(Guid userId)
         {
+            if (!(_access.IsSelfOrAdmin(User, userId))) return this.Denied<IEnumerable<UserSubscriptionDto>>();
             var response = await _subscriptionService.GetUserSubscriptionHistoryAsync(userId);
             return Ok(response);
         }
@@ -120,6 +135,12 @@ namespace BocciaCoaching.Controllers
         [HttpPost("create")]
         public async Task<ActionResult<ResponseContract<SubscriptionCreateResponseDto>>> CreateSubscription(CreateSubscriptionDto createDto)
         {
+            if (!User.IsAdmin())
+            {
+                // Cada uno crea su propia suscripción; la prueba gratis dura lo que define el plan (7 días).
+                createDto.UserId = User.GetUserId();
+                if (createDto.IsTrial) createDto.TrialDays = 7;
+            }
             var response = await _subscriptionService.CreateSubscriptionAsync(createDto);
             return Ok(response);
         }
@@ -131,6 +152,7 @@ namespace BocciaCoaching.Controllers
         [HttpPost("cancel")]
         public async Task<ActionResult<ResponseContract<bool>>> CancelSubscription(CancelSubscriptionDto cancelDto)
         {
+            if (!(await OwnsSubscriptionAsync(cancelDto.SubscriptionId))) return this.Denied<bool>();
             var response = await _subscriptionService.CancelSubscriptionAsync(cancelDto);
             return Ok(response);
         }
@@ -142,6 +164,7 @@ namespace BocciaCoaching.Controllers
         [HttpPut("update")]
         public async Task<ActionResult<ResponseContract<UserSubscriptionDto>>> UpdateSubscription(UpdateSubscriptionDto updateDto)
         {
+            if (!(await OwnsSubscriptionAsync(updateDto.SubscriptionId))) return this.Denied<UserSubscriptionDto>();
             var response = await _subscriptionService.UpdateSubscriptionAsync(updateDto);
             return Ok(response);
         }
@@ -153,6 +176,7 @@ namespace BocciaCoaching.Controllers
         [HttpPost("reactivate/{subscriptionId}")]
         public async Task<ActionResult<ResponseContract<UserSubscriptionDto>>> ReactivateSubscription(Guid subscriptionId)
         {
+            if (!(await OwnsSubscriptionAsync(subscriptionId))) return this.Denied<UserSubscriptionDto>();
             var response = await _subscriptionService.ReactivateSubscriptionAsync(subscriptionId);
             return Ok(response);
         }
@@ -168,6 +192,8 @@ namespace BocciaCoaching.Controllers
         [HttpPost("trial/start")]
         public async Task<ActionResult<ResponseContract<UserSubscriptionDto>>> StartTrial(Guid userId, Guid subscriptionTypeId, int trialDays = 7)
         {
+            if (!User.IsAdmin()) trialDays = 7; // no se acepta la duración que envía el cliente
+            if (!(_access.IsSelfOrAdmin(User, userId))) return this.Denied<UserSubscriptionDto>();
             var response = await _subscriptionService.StartTrialAsync(userId, subscriptionTypeId, trialDays);
             return Ok(response);
         }
@@ -179,6 +205,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("trial/available/{userId}/{subscriptionTypeId}")]
         public async Task<ActionResult<ResponseContract<bool>>> IsTrialAvailable(Guid userId, Guid subscriptionTypeId)
         {
+            if (!(_access.IsSelfOrAdmin(User, userId))) return this.Denied<bool>();
             var response = await _subscriptionService.IsTrialAvailableAsync(userId, subscriptionTypeId);
             return Ok(response);
         }
@@ -194,6 +221,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("validate/{userId}")]
         public async Task<ActionResult<ResponseContract<bool>>> ValidateUserSubscription(Guid userId, [FromQuery] string? feature = null)
         {
+            if (!(_access.IsSelfOrAdmin(User, userId))) return this.Denied<bool>();
             ResponseContract<bool> response;
             
             if (!string.IsNullOrEmpty(feature))
@@ -215,6 +243,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("access/{userId}/{featureName}")]
         public async Task<ActionResult<ResponseContract<bool>>> CanAccessFeature(Guid userId, string featureName)
         {
+            if (!(_access.IsSelfOrAdmin(User, userId))) return this.Denied<bool>();
             var response = await _subscriptionService.CanAccessFeatureAsync(userId, featureName);
             return Ok(response);
         }
@@ -230,6 +259,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("limits/{userId}/can-create-team")]
         public async Task<ActionResult<ResponseContract<bool>>> CanCreateTeam(Guid userId)
         {
+            if (!(_access.IsSelfOrAdmin(User, userId))) return this.Denied<bool>();
             var response = await _subscriptionService.CanCreateTeamAsync(userId);
             return Ok(response);
         }
@@ -241,6 +271,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("limits/{userId}/can-add-athlete/{teamId}")]
         public async Task<ActionResult<ResponseContract<bool>>> CanAddAthlete(Guid userId, Guid teamId)
         {
+            if (!(_access.IsSelfOrAdmin(User, userId))) return this.Denied<bool>();
             var response = await _subscriptionService.CanAddAthleteAsync(userId, teamId);
             return Ok(response);
         }
@@ -252,6 +283,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("limits/{userId}/can-evaluate")]
         public async Task<ActionResult<ResponseContract<bool>>> CanPerformEvaluation(Guid userId)
         {
+            if (!(_access.IsSelfOrAdmin(User, userId))) return this.Denied<bool>();
             var response = await _subscriptionService.CanPerformEvaluationAsync(userId);
             return Ok(response);
         }
@@ -263,6 +295,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("limits/{userId}/remaining-teams")]
         public async Task<ActionResult<ResponseContract<int>>> GetRemainingTeams(Guid userId)
         {
+            if (!(_access.IsSelfOrAdmin(User, userId))) return this.Denied<int>();
             var response = await _subscriptionService.GetRemainingTeamsAsync(userId);
             return Ok(response);
         }
@@ -274,6 +307,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("limits/{userId}/remaining-athletes/{teamId}")]
         public async Task<ActionResult<ResponseContract<int>>> GetRemainingAthletes(Guid userId, Guid teamId)
         {
+            if (!(_access.IsSelfOrAdmin(User, userId))) return this.Denied<int>();
             var response = await _subscriptionService.GetRemainingAthletesAsync(userId, teamId);
             return Ok(response);
         }
@@ -285,6 +319,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("limits/{userId}/remaining-evaluations")]
         public async Task<ActionResult<ResponseContract<int>>> GetRemainingEvaluations(Guid userId)
         {
+            if (!(_access.IsSelfOrAdmin(User, userId))) return this.Denied<int>();
             var response = await _subscriptionService.GetRemainingEvaluationsAsync(userId);
             return Ok(response);
         }
@@ -293,49 +328,7 @@ namespace BocciaCoaching.Controllers
 
         #region Payment Integration
 
-        /// <summary>
-        /// ES: Crea una intención de pago
-        /// EN: Creates a payment intent
-        /// </summary>
-        [HttpPost("payment/create-intent")]
-        public async Task<ActionResult<ResponseContract<PaymentIntentResponseDto>>> CreatePaymentIntent(CreatePaymentIntentDto createDto)
-        {
-            var response = await _stripePaymentService.CreatePaymentIntentAsync(createDto);
-            return Ok(response);
-        }
-
-        /// <summary>
-        /// ES: Confirma un pago
-        /// EN: Confirms a payment
-        /// </summary>
-        [HttpPost("payment/confirm")]
-        public async Task<ActionResult<ResponseContract<PaymentIntentResponseDto>>> ConfirmPayment(ConfirmPaymentDto confirmDto)
-        {
-            var response = await _stripePaymentService.ConfirmPaymentIntentAsync(confirmDto);
-            return Ok(response);
-        }
-
-        /// <summary>
-        /// ES: Obtiene información de un pago
-        /// EN: Gets payment information
-        /// </summary>
-        [HttpGet("payment/{paymentIntentId}")]
-        public async Task<ActionResult<ResponseContract<PaymentIntentResponseDto>>> GetPaymentIntent(string paymentIntentId)
-        {
-            var response = await _stripePaymentService.GetPaymentIntentAsync(paymentIntentId);
-            return Ok(response);
-        }
-
-        /// <summary>
-        /// ES: Cancela un pago pendiente
-        /// EN: Cancels a pending payment
-        /// </summary>
-        [HttpPost("payment/cancel/{paymentIntentId}")]
-        public async Task<ActionResult<ResponseContract<bool>>> CancelPaymentIntent(string paymentIntentId)
-        {
-            var response = await _stripePaymentService.CancelPaymentIntentAsync(paymentIntentId);
-            return Ok(response);
-        }
+        // ES: Los endpoints payment/* se retiraron: los pagos van por Stripe Checkout (/api/v1/payments).
 
         #endregion
 
@@ -371,7 +364,7 @@ namespace BocciaCoaching.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { error = ex.Message });
+                return BadRequest(new { error = "No se pudo procesar el evento." });
             }
         }
 

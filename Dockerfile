@@ -19,6 +19,11 @@ FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 COPY --from=build /app/publish .
 
+# Sin root: la app corre con el usuario sin privilegios de la imagen ($APP_UID). Solo puede
+# escribir en wwwroot (imágenes subidas).
+RUN mkdir -p /app/wwwroot/images && chown -R $APP_UID:$APP_UID /app/wwwroot
+USER $APP_UID
+
 # Exponer el puerto que usará Render
 ENV ASPNETCORE_URLS=http://+:8080
 

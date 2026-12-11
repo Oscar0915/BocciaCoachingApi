@@ -51,8 +51,8 @@ namespace BocciaCoaching.Repositories.AssesstStrength
             {
                 return new ResponseNewRecordDto()
                 {
-                    Success = true,
-                    Message = ex.Message
+                    Success = false,
+                    Message = "No se pudo guardar. Intenta nuevamente."
 
                 };
             }
@@ -102,7 +102,7 @@ namespace BocciaCoaching.Repositories.AssesstStrength
                 Console.WriteLine($"Error en CrearEvaluacion: {ex.Message}");
 
                 return ResponseContract<ResponseAddAssessStrengthDto>.Fail(
-                    $"Error al crear la evaluación: {ex.Message}"
+                    "Error al crear la evaluación. Intenta nuevamente."
                 );
              }
          }
@@ -160,7 +160,7 @@ namespace BocciaCoaching.Repositories.AssesstStrength
                     Console.WriteLine($"Error al hacer rollback en CreateAssessmentIfNoneActiveAsync: {rollbackEx.Message}");
                 }
 
-                return ResponseContract<ResponseAddAssessStrengthDto>.Fail($"Error al crear la evaluación: {ex.Message}");
+                return ResponseContract<ResponseAddAssessStrengthDto>.Fail("Error al crear la evaluación. Intenta nuevamente.");
             }
         }
 
@@ -333,7 +333,7 @@ namespace BocciaCoaching.Repositories.AssesstStrength
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en UpdateState: {ex.Message}");
-                return ResponseContract<bool>.Fail($"Error al actualizar el estado: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al actualizar el estado. Intenta nuevamente.");
             }
         }
 
@@ -930,7 +930,7 @@ namespace BocciaCoaching.Repositories.AssesstStrength
             {
                 Console.WriteLine($"Error en CancelAssessmentAsync: {ex.Message}");
                 try { await _context.Database.RollbackTransactionAsync(); } catch { /* ignore */ }
-                return ResponseContract<bool>.Fail($"Error al cancelar la evaluación: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al cancelar la evaluación. Intenta nuevamente.");
             }
         }
 

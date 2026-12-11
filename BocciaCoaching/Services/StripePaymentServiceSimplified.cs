@@ -43,7 +43,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<PaymentIntentResponseDto>.Fail($"Error creating payment intent: {ex.Message}");
+                return ResponseContract<PaymentIntentResponseDto>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 

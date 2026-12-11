@@ -148,7 +148,7 @@ namespace BocciaCoaching.Services
             {
                 Console.WriteLine(e);
                 return ResponseContract<ResponseAddAssessDirectionDto>.Fail(
-                    $"Error al crear la evaluación de dirección: {e.Message}"
+                    "Error al crear la evaluación de dirección. Intenta nuevamente."
                 );
             }
         }
@@ -177,7 +177,7 @@ namespace BocciaCoaching.Services
             {
                 Console.WriteLine(e);
                 return ResponseContract<ActiveDirectionEvaluationDto>.Fail(
-                    $"Error al obtener la evaluación activa: {e.Message}");
+                    "Error al obtener la evaluación activa. Intenta nuevamente.");
             }
         }
 
@@ -209,7 +209,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<bool>.Fail($"Error al actualizar el estado: {e.Message}");
+                return ResponseContract<bool>.Fail("Error al actualizar el estado. Intenta nuevamente.");
             }
         }
 
@@ -243,7 +243,7 @@ namespace BocciaCoaching.Services
             {
                 Console.WriteLine(e);
                 return ResponseContract<List<DirectionEvaluationSummaryDto>>.Fail(
-                    $"Error al obtener las evaluaciones: {e.Message}");
+                    "Error al obtener las evaluaciones. Intenta nuevamente.");
             }
         }
 
@@ -270,7 +270,7 @@ namespace BocciaCoaching.Services
             {
                 Console.WriteLine(e);
                 return ResponseContract<List<DirectionAthleteStatisticsDto>>.Fail(
-                    $"Error al obtener las estadísticas: {e.Message}");
+                    "Error al obtener las estadísticas. Intenta nuevamente.");
             }
         }
 
@@ -294,7 +294,7 @@ namespace BocciaCoaching.Services
             {
                 Console.WriteLine(e);
                 return ResponseContract<DirectionEvaluationDetailsDto>.Fail(
-                    $"Error al obtener los detalles: {e.Message}");
+                    "Error al obtener los detalles. Intenta nuevamente.");
             }
         }
 
@@ -351,7 +351,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine($"Error en CancelEvaluation: {e.Message}");
-                return ResponseContract<bool>.Fail($"Error al cancelar la evaluacin: {e.Message}");
+                return ResponseContract<bool>.Fail("Error al cancelar la evaluacin. Intenta nuevamente.");
             }
         }
 
@@ -368,7 +368,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine($"Error en CoachHasEvaluations (Direction): {e.Message}");
-                return ResponseContract<CoachHasDirectionEvaluationsDto>.Fail($"Error al consultar las evaluaciones: {e.Message}");
+                return ResponseContract<CoachHasDirectionEvaluationsDto>.Fail("Error al consultar las evaluaciones. Intenta nuevamente.");
             }
         }
     }

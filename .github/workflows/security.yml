@@ -1,0 +1,36 @@
+name: Seguridad y pruebas
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  schedule:
+    - cron: "17 11 * * 1" # lunes, para enterarse de vulnerabilidades nuevas
+
+jobs:
+  secrets:
+    name: Secretos en el código (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Revisa los archivos actuales. Cuando se limpie el historial (git filter-repo), quitar
+      # --no-git para revisar también todos los commits.
+      - name: gitleaks
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest detect --source /repo --no-git --redact --verbose
+
+  dotnet:
+    name: Pruebas y paquetes vulnerables
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet restore BocciaCoaching.sln
+      - run: dotnet build BocciaCoaching.sln --no-restore -c Release
+      # Incluye AccessGuardTests: otro usuario debe recibir 403 aunque conozca los ids.
+      - run: dotnet test BocciaCoaching.sln --no-build -c Release
+      - name: Paquetes con vulnerabilidades conocidas
+        run: |
+          dotnet list BocciaCoaching.sln package --vulnerable --include-transitive | tee vuln.txt
+          if grep -q "has the following vulnerable packages" vuln.txt; then exit 1; fi

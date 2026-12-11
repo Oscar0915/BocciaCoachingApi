@@ -94,7 +94,6 @@ namespace BocciaCoaching.Controllers
                 {
                     success = false,
                     message = "Error al probar conectividad SMTP",
-                    error = ex.Message,
                     timestamp = DateTime.UtcNow
                 });
             }

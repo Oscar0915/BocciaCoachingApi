@@ -53,6 +53,7 @@ namespace BocciaCoaching.Services.Maintenance
             await RecalculateStrengthAsync(result, ct);
             await RecalculateDirectionAsync(result, ct);
             await BackfillGeoAsync(ct);
+            await ForceChangeOfLegacyDefaultPasswordAsync(ct);
 
             logger.LogInformation(
                 "Mantenimiento de estadísticas: tabla AthletesToEvaluated creada={Created}, atletas registrados={Athletes}, " +
@@ -63,6 +64,55 @@ namespace BocciaCoaching.Services.Maintenance
         }
 
         public async Task EnsureSchemaAsync(CancellationToken ct = default) => await EnsureTablesAsync(ct);
+
+        // ── Seguridad: contraseña por defecto antigua ─────────────────────
+
+        /// <summary>
+        /// ES: Antes, los atletas creados por su entrenador quedaban con la contraseña fija
+        /// "boccia123". Una sola vez (marca en SecurityMigration) se obliga a esas cuentas a
+        /// cambiarla en su próximo ingreso.
+        /// </summary>
+        private async Task ForceChangeOfLegacyDefaultPasswordAsync(CancellationToken ct)
+        {
+            const string marker = "force-change-boccia123";
+            try
+            {
+                await context.Database.ExecuteSqlRawAsync("""
+                    CREATE TABLE IF NOT EXISTS `SecurityMigration` (
+                      `Name` varchar(80) NOT NULL,
+                      `AppliedAt` datetime(6) NOT NULL,
+                      PRIMARY KEY (`Name`)
+                    ) CHARACTER SET=utf8mb4;
+                    """, ct);
+                var done = await context.Database
+                    .SqlQueryRaw<int>("SELECT COUNT(*) AS `Value` FROM `SecurityMigration` WHERE `Name` = {0}", marker)
+                    .SingleAsync(ct);
+                if (done > 0) return;
+
+                var athletes = await context.Users
+                    .Where(u => !u.MustChangePassword && u.Password != null &&
+                                u.UserRoles!.Any(r => r.RolId == RoleIds.Athlete))
+                    .ToListAsync(ct);
+                var flagged = 0;
+                foreach (var u in athletes)
+                {
+                    bool matches;
+                    try { matches = BCrypt.Net.BCrypt.Verify("boccia123", u.Password); }
+                    catch (BCrypt.Net.SaltParseException) { matches = false; }
+                    if (!matches) continue;
+                    u.MustChangePassword = true;
+                    flagged++;
+                }
+                await context.SaveChangesAsync(ct);
+                await context.Database.ExecuteSqlRawAsync(
+                    "INSERT INTO `SecurityMigration` (`Name`, `AppliedAt`) VALUES ({0}, UTC_TIMESTAMP(6))", [marker], ct);
+                logger.LogWarning("Seguridad: {Count} cuentas con la contraseña por defecto deberán cambiarla", flagged);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger.LogError(e, "No se pudo revisar las contraseñas por defecto");
+            }
+        }
 
         // ── Tablas ────────────────────────────────────────────────────────
 
@@ -108,6 +158,9 @@ namespace BocciaCoaching.Services.Maintenance
             // Columnas que usan consultas frecuentes (resumen, usuarios del back office): primero, para que
             // un fallo más abajo no las deje sin crear.
             await EnsureColumnAsync("User", "DeletedAt", "datetime(6) NULL", ct);
+            // Bloqueo temporal por intentos fallidos de inicio de sesión.
+            await EnsureColumnAsync("User", "FailedLoginCount", "int NOT NULL DEFAULT 0", ct);
+            await EnsureColumnAsync("User", "LockoutUntil", "datetime(6) NULL", ct);
             // Verificación de perfil: el resultado vive en el usuario (lo leen listas de equipo y notificaciones).
             await EnsureColumnAsync("User", "VerifiedAt", "datetime(6) NULL", ct);
             await EnsureColumnAsync("User", "VerifiedRole", "varchar(12) NULL", ct);

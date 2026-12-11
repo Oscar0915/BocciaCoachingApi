@@ -20,8 +20,12 @@ public sealed class JwtOptions
     /// <summary>Audiencia exclusiva de los tokens de restablecimiento de contraseña.</summary>
     public string PasswordResetAudience { get; set; } = "BocciaCoaching.PasswordReset";
 
-    /// <summary>Vida del access token: un día (1440 minutos).</summary>
-    public int AccessTokenMinutes { get; set; } = 1440;
+    /// <summary>
+    /// Vida del access token: 15 minutos. Las apps lo renuevan solas con el refresh token, y al
+    /// renovar se comprueba que la cuenta siga activa y con los mismos roles: desactivar a un
+    /// usuario o quitarle un rol surte efecto en minutos, no en un día.
+    /// </summary>
+    public int AccessTokenMinutes { get; set; } = 15;
 
     /// <summary>
     /// Vida del refresh token. Es deslizante: cada renovación lo rota y reinicia el plazo, así que

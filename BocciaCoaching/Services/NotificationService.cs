@@ -516,7 +516,7 @@ namespace BocciaCoaching.Services
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en SendTeamInvitation: {ex.Message}\nStackTrace: {ex.StackTrace}");
-                return ResponseContract<bool>.Fail($"Error al enviar invitación: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al enviar invitación. Intenta nuevamente.");
             }
         }
 
@@ -569,7 +569,7 @@ namespace BocciaCoaching.Services
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en AcceptTeamInvitation: {ex.Message}\nStackTrace: {ex.StackTrace}");
-                return ResponseContract<bool>.Fail($"Error al aceptar invitación: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al aceptar invitación. Intenta nuevamente.");
             }
         }
     }

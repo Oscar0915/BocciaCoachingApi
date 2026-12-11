@@ -59,7 +59,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<IEnumerable<SubscriptionTypeDto>>.Fail($"Error retrieving subscription types: {ex.Message}");
+                return ResponseContract<IEnumerable<SubscriptionTypeDto>>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -94,7 +94,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<SubscriptionTypeDto>.Fail($"Error retrieving subscription type: {ex.Message}");
+                return ResponseContract<SubscriptionTypeDto>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -147,7 +147,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<SubscriptionTypeDto>.Fail($"Error creating subscription type: {ex.Message}");
+                return ResponseContract<SubscriptionTypeDto>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -202,7 +202,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<SubscriptionTypeDto>.Fail($"Error updating subscription type: {ex.Message}");
+                return ResponseContract<SubscriptionTypeDto>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -215,7 +215,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error deleting subscription type: {ex.Message}");
+                return ResponseContract<bool>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -299,7 +299,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<UserSubscriptionDto>.Fail($"Error retrieving user subscription: {ex.Message}");
+                return ResponseContract<UserSubscriptionDto>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -343,7 +343,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<IEnumerable<UserSubscriptionDto>>.Fail($"Error retrieving user subscription history: {ex.Message}");
+                return ResponseContract<IEnumerable<UserSubscriptionDto>>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -466,7 +466,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<SubscriptionCreateResponseDto>.Fail($"Error creating subscription: {ex.Message}");
+                return ResponseContract<SubscriptionCreateResponseDto>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -514,7 +514,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error canceling subscription: {ex.Message}");
+                return ResponseContract<bool>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -564,7 +564,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<UserSubscriptionDto>.Fail($"Error updating subscription: {ex.Message}");
+                return ResponseContract<UserSubscriptionDto>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -598,7 +598,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<UserSubscriptionDto>.Fail($"Error reactivating subscription: {ex.Message}");
+                return ResponseContract<UserSubscriptionDto>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -626,7 +626,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<UserSubscriptionDto>.Fail($"Error starting trial: {ex.Message}");
+                return ResponseContract<UserSubscriptionDto>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -641,7 +641,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error checking trial availability: {ex.Message}");
+                return ResponseContract<bool>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -685,7 +685,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error validating subscription: {ex.Message}");
+                return ResponseContract<bool>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -699,7 +699,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error checking active subscription: {ex.Message}");
+                return ResponseContract<bool>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -734,7 +734,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error checking feature access: {ex.Message}");
+                return ResponseContract<bool>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -769,7 +769,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error checking team creation limit: {ex.Message}");
+                return ResponseContract<bool>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -804,7 +804,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error checking athlete limit: {ex.Message}");
+                return ResponseContract<bool>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -839,7 +839,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error checking athlete limit: {ex.Message}");
+                return ResponseContract<bool>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -878,7 +878,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error checking evaluation limit: {ex.Message}");
+                return ResponseContract<bool>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -908,7 +908,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<int>.Fail($"Error getting remaining teams: {ex.Message}");
+                return ResponseContract<int>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -938,7 +938,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<int>.Fail($"Error getting remaining athletes: {ex.Message}");
+                return ResponseContract<int>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -968,7 +968,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<int>.Fail($"Error getting remaining evaluations: {ex.Message}");
+                return ResponseContract<int>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -990,7 +990,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error handling webhook: {ex.Message}");
+                return ResponseContract<bool>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -1025,7 +1025,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error processing subscription update: {ex.Message}");
+                return ResponseContract<bool>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -1050,7 +1050,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error processing payment success: {ex.Message}");
+                return ResponseContract<bool>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -1074,7 +1074,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<bool>.Fail($"Error processing payment failure: {ex.Message}");
+                return ResponseContract<bool>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 

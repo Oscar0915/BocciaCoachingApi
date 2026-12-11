@@ -67,7 +67,9 @@ builder.Services.AddCors(options =>
                       origin.Equals("https://bocciacoaching.com", StringComparison.OrdinalIgnoreCase) ||
                       origin.Equals("https://back-office-ipe8.onrender.com", StringComparison.OrdinalIgnoreCase) ||
                       origin.Equals("https://app-bocciacoaching.onrender.com", StringComparison.OrdinalIgnoreCase) ||
-                      (Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
+                      // localhost solo en desarrollo: en producción no se aceptan orígenes locales.
+                      (builder.Environment.IsDevelopment() &&
+                       Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
                        uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)))
                   .AllowAnyHeader()
                   .AllowAnyMethod()
@@ -75,22 +77,19 @@ builder.Services.AddCors(options =>
                   .WithExposedHeaders("X-Password-Change-Required", "X-Feature-Locked")
                   .AllowCredentials(); // Necesario para SignalR
         });
-    
-    options.AddPolicy("AllowAll",
-        policy =>
-        {
-            policy.AllowAnyOrigin()
-                  .AllowAnyHeader()
-                  .AllowAnyMethod();
-        });
+
 });
 
 // La versión del servidor MySQL se detecta UNA sola vez al arrancar. Antes, ServerVersion.AutoDetect
 // estaba dentro del lambda de AddDbContext, que se ejecuta por cada DbContext (es decir, por cada
 // request): abría una conexión extra a la BD en cada petición solo para consultar la versión.
 // Opcional: fijar "Database:ServerVersion" (p. ej. "8.0.36-mysql") para no conectar ni al arrancar.
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("Falta la cadena de conexión 'DefaultConnection'.");
+// Los secretos NO van en appsettings.json: se leen de variables de entorno (en Render:
+// ConnectionStrings__DefaultConnection, EmailSettings__Password, StripeSettings__SecretKey, ...).
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException(
+        "Falta la cadena de conexión. Defínela con la variable de entorno ConnectionStrings__DefaultConnection.");
 var configuredServerVersion = builder.Configuration["Database:ServerVersion"];
 var mySqlServerVersion = string.IsNullOrWhiteSpace(configuredServerVersion)
     ? ServerVersion.AutoDetect(connectionString)
@@ -258,6 +257,8 @@ builder.Services.AddScoped<IRolRepository, RolRepository>();
 // Todas las APIs exigen token salvo las marcadas con [AllowAnonymous].
 builder.Services.AddJwtAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddScoped<IAuthRepository, AuthRepository>();
+// Reglas de acceso a datos de otros usuarios (equipos, atletas, datos por usuario).
+builder.Services.AddScoped<BocciaCoaching.Infrastructure.Auth.IAccessGuard, BocciaCoaching.Infrastructure.Auth.AccessGuard>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 
 // Cuestionario de bienestar: "hoy" se calcula en la zona horaria del atleta (el servidor corre en UTC).
@@ -388,9 +389,9 @@ app.UseRouting();
 // Use CORS - permitir credenciales para SignalR
 app.UseCors("AllowSpecificOrigins");
 
-app.UseRateLimiter();
-
 app.UseAuthentication();
+// Después de autenticar: algunos cupos (IA) son por usuario.
+app.UseRateLimiter();
 app.UseMiddleware<PasswordChangeRequiredMiddleware>(); // contraseña temporal → solo puede cambiarla
 app.UseAuthorization();
 

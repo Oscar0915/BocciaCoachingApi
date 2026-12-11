@@ -192,7 +192,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<MacrocycleResponseDto>.Fail($"Error al crear el macrociclo: {e.Message}");
+                return ResponseContract<MacrocycleResponseDto>.Fail("Error al crear el macrociclo. Intenta nuevamente.");
             }
         }
 
@@ -206,7 +206,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<List<MacrocycleSummaryDto>>.Fail($"Error: {e.Message}");
+                return ResponseContract<List<MacrocycleSummaryDto>>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -220,7 +220,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<List<MacrocycleSummaryDto>>.Fail($"Error: {e.Message}");
+                return ResponseContract<List<MacrocycleSummaryDto>>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -237,7 +237,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<MacrocycleResponseDto>.Fail($"Error: {e.Message}");
+                return ResponseContract<MacrocycleResponseDto>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -289,7 +289,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<MacrocycleResponseDto>.Fail($"Error al actualizar: {e.Message}");
+                return ResponseContract<MacrocycleResponseDto>.Fail("Error al actualizar. Intenta nuevamente.");
             }
         }
 
@@ -306,7 +306,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<bool>.Fail($"Error al eliminar: {e.Message}");
+                return ResponseContract<bool>.Fail("Error al eliminar. Intenta nuevamente.");
             }
         }
 
@@ -347,7 +347,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<MacrocycleResponseDto>.Fail($"Error al agregar evento: {e.Message}");
+                return ResponseContract<MacrocycleResponseDto>.Fail("Error al agregar evento. Intenta nuevamente.");
             }
         }
 
@@ -387,7 +387,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<MacrocycleResponseDto>.Fail($"Error al actualizar evento: {e.Message}");
+                return ResponseContract<MacrocycleResponseDto>.Fail("Error al actualizar evento. Intenta nuevamente.");
             }
         }
 
@@ -412,7 +412,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<MacrocycleResponseDto>.Fail($"Error al eliminar evento: {e.Message}");
+                return ResponseContract<MacrocycleResponseDto>.Fail("Error al eliminar evento. Intenta nuevamente.");
             }
         }
 
@@ -467,7 +467,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<bool>.Fail($"Error al actualizar microciclo: {e.Message}");
+                return ResponseContract<bool>.Fail("Error al actualizar microciclo. Intenta nuevamente.");
             }
         }
 
@@ -495,7 +495,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<bool>.Fail($"Error al actualizar días del microciclo: {e.Message}");
+                return ResponseContract<bool>.Fail("Error al actualizar días del microciclo. Intenta nuevamente.");
             }
         }
 
@@ -509,7 +509,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<List<MacrocycleSummaryDto>>.Fail($"Error: {e.Message}");
+                return ResponseContract<List<MacrocycleSummaryDto>>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -566,7 +566,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<MacrocycleResponseDto>.Fail($"Error al duplicar: {e.Message}");
+                return ResponseContract<MacrocycleResponseDto>.Fail("Error al duplicar. Intenta nuevamente.");
             }
         }
 
@@ -774,7 +774,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<(int, int, int, List<string>)>.Fail($"Error al sincronizar los eventos: {e.Message}");
+                return ResponseContract<(int, int, int, List<string>)>.Fail("Error al sincronizar los eventos. Intenta nuevamente.");
             }
         }
 
@@ -1079,7 +1079,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<MacrocycleResponseDto>.Fail($"Error al cambiar el modelo: {e.Message}");
+                return ResponseContract<MacrocycleResponseDto>.Fail("Error al cambiar el modelo. Intenta nuevamente.");
             }
         }
 
@@ -1092,7 +1092,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<List<MacrocycleOverviewDto>>.Fail($"Error: {e.Message}");
+                return ResponseContract<List<MacrocycleOverviewDto>>.Fail("Ocurrió un error. Intenta nuevamente.");
             }
         }
 
@@ -1462,7 +1462,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<MacrocycleResponseDto>.Fail($"Error al actualizar la etapa: {e.Message}");
+                return ResponseContract<MacrocycleResponseDto>.Fail("Error al actualizar la etapa. Intenta nuevamente.");
             }
         }
 
@@ -1499,7 +1499,7 @@ namespace BocciaCoaching.Services
             catch (Exception e)
             {
                 Console.WriteLine(e);
-                return ResponseContract<MacrocycleResponseDto>.Fail($"Error al actualizar el mesociclo: {e.Message}");
+                return ResponseContract<MacrocycleResponseDto>.Fail("Error al actualizar el mesociclo. Intenta nuevamente.");
             }
         }
 

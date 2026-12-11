@@ -340,7 +340,7 @@ namespace BocciaCoaching.Services
             }
             catch (Exception ex)
             {
-                return ResponseContract<string>.Fail($"Test de conectividad con la API de Hostinger Mail falló: {ex.Message}");
+                return ResponseContract<string>.Fail("Test de conectividad con la API de Hostinger Mail falló. Intenta nuevamente.");
             }
         }
 

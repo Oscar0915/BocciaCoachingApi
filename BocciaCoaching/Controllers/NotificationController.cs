@@ -12,10 +12,22 @@ namespace BocciaCoaching.Controllers
     public class NotificationController : ControllerBase
     {
         private readonly INotificationService _notificationService;
+        private readonly IAccessGuard _access;
 
-        public NotificationController(INotificationService notificationService)
+        /// <summary>ES: Solo el que envía, el que recibe o un Admin acceden a un mensaje.</summary>
+        private async Task<bool> IsPartyAsync(Guid messageId, bool receiverOnly = false)
+        {
+            if (User.IsAdmin()) return true;
+            var msg = await _notificationService.GetMessageById(messageId);
+            if (msg.Data is null) return false;
+            var me = User.GetUserId();
+            return msg.Data.ReceiverId == me || (!receiverOnly && msg.Data.SenderId == me);
+        }
+
+        public NotificationController(INotificationService notificationService, IAccessGuard access)
         {
             _notificationService = notificationService;
+            _access = access;
         }
 
         [HttpGet("GetTypes")]
@@ -51,6 +63,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetMessage/{id}")]
         public async Task<ActionResult<ResponseContract<NotificationMessageDto>>> GetMessageById(Guid id)
         {
+            if (!(await IsPartyAsync(id))) return this.Denied<NotificationMessageDto>();
             var result = await _notificationService.GetMessageById(id);
             return Ok(result);
         }
@@ -58,6 +71,7 @@ namespace BocciaCoaching.Controllers
         [HttpPost("CreateMessage")]
         public async Task<ActionResult<ResponseContract<bool>>> CreateMessage([FromBody] RequestCreateNotificationMessageDto message)
         {
+            if (!(_access.IsSelfOrAdmin(User, message.SenderId))) return this.Denied<bool>();
             var result = await _notificationService.CreateMessage(message);
             return Ok(result);
         }
@@ -65,6 +79,7 @@ namespace BocciaCoaching.Controllers
         [HttpPut("UpdateMessage")]
         public async Task<ActionResult<ResponseContract<bool>>> UpdateMessage([FromBody] RequestUpdateNotificationMessageDto message)
         {
+            if (!(_access.IsSelfOrAdmin(User, message.SenderId) && await IsPartyAsync(message.NotificationMessageId))) return this.Denied<bool>();
             var result = await _notificationService.UpdateMessage(message);
             return Ok(result);
         }
@@ -72,6 +87,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetMessagesByCoach/{coachId}")]
         public async Task<ActionResult<ResponseContract<IEnumerable<NotificationMessageDto>>>> GetMessagesByCoach(Guid coachId, [FromQuery] int? page = null, [FromQuery] int? pageSize = null)
         {
+            if (!(_access.IsSelfOrAdmin(User, coachId))) return this.Denied<IEnumerable<NotificationMessageDto>>();
             var result = await _notificationService.GetMessagesByCoach(coachId, page, pageSize);
             return Ok(result);
         }
@@ -79,6 +95,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetMessagesByAthlete/{athleteId}")]
         public async Task<ActionResult<ResponseContract<IEnumerable<NotificationMessageDto>>>> GetMessagesByAthlete(Guid athleteId, [FromQuery] int? page = null, [FromQuery] int? pageSize = null)
         {
+            if (!(_access.IsSelfOrAdmin(User, athleteId))) return this.Denied<IEnumerable<NotificationMessageDto>>();
             var result = await _notificationService.GetMessagesByAthlete(athleteId, page, pageSize);
             return Ok(result);
         }
@@ -89,6 +106,7 @@ namespace BocciaCoaching.Controllers
         [HttpPost("SendTeamInvitation")]
         public async Task<ActionResult<ResponseContract<bool>>> SendTeamInvitation([FromBody] SendTeamInvitationDto dto)
         {
+            if (!(_access.IsSelfOrAdmin(User, dto.CoachId) && await _access.CanManageTeamAsync(User, dto.TeamId, HttpContext.RequestAborted))) return this.Denied<bool>();
             var result = await _notificationService.SendTeamInvitation(dto.CoachId, dto.Email, dto.TeamId, dto.Message);
             return Ok(result);
         }
@@ -99,6 +117,7 @@ namespace BocciaCoaching.Controllers
         [HttpPut("AcceptTeamInvitation/{notificationMessageId}")]
         public async Task<ActionResult<ResponseContract<bool>>> AcceptTeamInvitation(Guid notificationMessageId)
         {
+            if (!(await IsPartyAsync(notificationMessageId, receiverOnly: true))) return this.Denied<bool>();
             var result = await _notificationService.AcceptTeamInvitation(notificationMessageId);
             return Ok(result);
         }

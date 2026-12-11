@@ -185,7 +185,7 @@ public class StatisticAssessStrength(ApplicationDbContext context) : IStatisticA
         catch (Exception e)
         {
             Console.WriteLine(e);
-            return ResponseContract<TeamStrengthStatisticsDto>.Fail($"Error al obtener las estadísticas: {e.Message}");
+            return ResponseContract<TeamStrengthStatisticsDto>.Fail("Error al obtener las estadísticas. Intenta nuevamente.");
         }
     }
 
@@ -238,7 +238,7 @@ public class StatisticAssessStrength(ApplicationDbContext context) : IStatisticA
         catch (Exception e)
         {
             Console.WriteLine(e);
-            return ResponseContract<object>.Fail($"Error al obtener información de depuración: {e.Message}");
+            return ResponseContract<object>.Fail("Error al obtener información de depuración. Intenta nuevamente.");
         }
     }
 
@@ -310,7 +310,7 @@ public class StatisticAssessStrength(ApplicationDbContext context) : IStatisticA
         catch (Exception e)
         {
             Console.WriteLine(e);
-            return ResponseContract<TeamStrengthStatisticsDto>.Fail($"Error al obtener las estadísticas individualizadas: {e.Message}");
+            return ResponseContract<TeamStrengthStatisticsDto>.Fail("Error al obtener las estadísticas individualizadas. Intenta nuevamente.");
         }
     }
 
@@ -543,7 +543,7 @@ public class StatisticAssessStrength(ApplicationDbContext context) : IStatisticA
         catch (Exception e)
         {
             Console.WriteLine(e);
-            return ResponseContract<NextSessionInfo>.Fail($"Error al obtener próxima sesión: {e.Message}");
+            return ResponseContract<NextSessionInfo>.Fail("Error al obtener próxima sesión. Intenta nuevamente.");
         }
     }
 

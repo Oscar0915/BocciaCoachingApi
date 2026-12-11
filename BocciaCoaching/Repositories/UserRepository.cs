@@ -62,7 +62,7 @@ namespace BocciaCoaching.Repositories
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en AddUser: {ex.Message}");
-                return ResponseContract<bool>.Fail($"Error al crear usuario: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al crear usuario. Intenta nuevamente.");
             }
         }
 
@@ -81,7 +81,7 @@ namespace BocciaCoaching.Repositories
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en GetAllAsync: {ex.Message}");
-                return ResponseContract<IEnumerable<InfoBasicUserDto>>.Fail($"Error al obtener usuarios: {ex.Message}");
+                return ResponseContract<IEnumerable<InfoBasicUserDto>>.Fail("Error al obtener usuarios. Intenta nuevamente.");
             }
         }
 
@@ -104,7 +104,7 @@ namespace BocciaCoaching.Repositories
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en GetByIdAsync: {ex.Message}");
-                return ResponseContract<InfoBasicUserDto>.Fail($"Error al obtener usuario: {ex.Message}");
+                return ResponseContract<InfoBasicUserDto>.Fail("Error al obtener usuario. Intenta nuevamente.");
             }
         }
 
@@ -155,6 +155,15 @@ namespace BocciaCoaching.Repositories
         /// Método para iniciar sesión 
         /// </summary>
         /// <returns></returns>
+        /// <summary>ES: Intentos fallidos seguidos antes de bloquear la cuenta.</summary>
+        public const int MaxFailedLogins = 5;
+
+        /// <summary>ES: Minutos de bloqueo tras <see cref="MaxFailedLogins"/> fallos.</summary>
+        public const int LockoutMinutes = 15;
+
+        public const string AccountLockedMessage =
+            "Demasiados intentos fallidos. Por seguridad espera 15 minutos o restablece tu contraseña.";
+
         public async Task<ResponseContract<LoginResponseDto>> Login(LoginRequestDto loginDto)
         {
             try
@@ -166,17 +175,39 @@ namespace BocciaCoaching.Repositories
                 if (user == null) 
                     return ResponseContract<LoginResponseDto>.Fail("Usuario no encontrado");
 
+                // Bloqueo temporal por intentos fallidos (además del límite por IP).
+                var now = DateTime.UtcNow;
+                if (user.LockoutUntil is { } until && until > now)
+                    return ResponseContract<LoginResponseDto>.Fail(AccountLockedMessage);
+
                 // Verificar contraseña
-                bool validPassword = BCrypt.Net.BCrypt.Verify(loginDto.Password, user.Password);
-                if (!validPassword) 
-                    return ResponseContract<LoginResponseDto>.Fail("Contraseña incorrecta");
+                bool validPassword = !string.IsNullOrEmpty(user.Password) && BCrypt.Net.BCrypt.Verify(loginDto.Password, user.Password);
+                if (!validPassword)
+                {
+                    user.FailedLoginCount++;
+                    if (user.FailedLoginCount >= MaxFailedLogins)
+                    {
+                        user.LockoutUntil = now.AddMinutes(LockoutMinutes);
+                        user.FailedLoginCount = 0;
+                    }
+                    await context.SaveChangesAsync();
+                    return ResponseContract<LoginResponseDto>.Fail(
+                        user.LockoutUntil > now ? AccountLockedMessage : "Contraseña incorrecta");
+                }
+
+                if (user.FailedLoginCount != 0 || user.LockoutUntil != null)
+                {
+                    user.FailedLoginCount = 0;
+                    user.LockoutUntil = null;
+                    await context.SaveChangesAsync();
+                }
 
                 return await CreateLoginResponseAsync(user);
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en Login: {ex.Message}");
-                return ResponseContract<LoginResponseDto>.Fail($"Error al iniciar sesión: {ex.Message}");
+                return ResponseContract<LoginResponseDto>.Fail("Error al iniciar sesión. Intenta nuevamente.");
             }
         }
 
@@ -195,7 +226,7 @@ namespace BocciaCoaching.Repositories
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en LoginWithEmailAsync: {ex.Message}");
-                return ResponseContract<LoginResponseDto>.Fail($"Error al iniciar sesión: {ex.Message}");
+                return ResponseContract<LoginResponseDto>.Fail("Error al iniciar sesión. Intenta nuevamente.");
             }
         }
 
@@ -263,9 +294,16 @@ namespace BocciaCoaching.Repositories
         {
             try
             {
-                // Contraseña por defecto
-                string defaultPassword = "boccia123";
-                string passwordHash = BCrypt.Net.BCrypt.HashPassword(defaultPassword);
+                // La contraseña la define el entrenador (o se genera una aleatoria si no la envía).
+                // Como el entrenador la conoce, el atleta debe cambiarla en su primer ingreso.
+                var initialPassword = string.IsNullOrWhiteSpace(atlheteInfoSave.Password)
+                    ? BocciaCoaching.Infrastructure.Auth.PasswordPolicy.GenerateTemporary()
+                    : atlheteInfoSave.Password;
+                if (BocciaCoaching.Infrastructure.Auth.PasswordPolicy.Validate(initialPassword) is { } policyError)
+                    return ResponseContract<Guid>.Fail(policyError);
+                if (await GetUserByEmailAsync(atlheteInfoSave.Email ?? string.Empty) != null)
+                    return ResponseContract<Guid>.Fail("Ya existe un usuario con ese email");
+                string passwordHash = BCrypt.Net.BCrypt.HashPassword(initialPassword);
 
                 var user = new User
                 {
@@ -278,6 +316,7 @@ namespace BocciaCoaching.Repositories
                     Status = atlheteInfoSave.Status,
                     CreatedAt = DateTime.Now,
                     Password = passwordHash,
+                    MustChangePassword = true,
                 };
 
                 await context.Users.AddAsync(user);
@@ -299,7 +338,7 @@ namespace BocciaCoaching.Repositories
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en RegistrarAtleta: {ex.Message}");
-                return ResponseContract<Guid>.Fail($"Error al registrar atleta: {ex.Message}");
+                return ResponseContract<Guid>.Fail("Error al registrar atleta. Intenta nuevamente.");
             }
         }
 
@@ -322,7 +361,7 @@ namespace BocciaCoaching.Repositories
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en ValidateEmail: {ex.Message}");
-                return ResponseContract<ValidateEmailDto>.Fail($"Error al validar email: {ex.Message}");
+                return ResponseContract<ValidateEmailDto>.Fail("Error al validar email. Intenta nuevamente.");
             }
         }
 
@@ -346,7 +385,7 @@ namespace BocciaCoaching.Repositories
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en GetUserByEmail: {ex.Message}");
-                return ResponseContract<User>.Fail($"Error al buscar usuario: {ex.Message}");
+                return ResponseContract<User>.Fail("Error al buscar usuario. Intenta nuevamente.");
             }
         }
 
@@ -421,7 +460,7 @@ namespace BocciaCoaching.Repositories
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en UpdatePassword: {ex.Message}");
-                return ResponseContract<bool>.Fail($"Error al actualizar la contraseña: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al actualizar la contraseña. Intenta nuevamente.");
             }
         }
 
@@ -440,6 +479,9 @@ namespace BocciaCoaching.Repositories
                     return ResponseContract<bool>.Fail("Usuario no encontrado");
 
                 user.Password = BCrypt.Net.BCrypt.HashPassword(resetPasswordDto.NewPassword);
+                // Restablecer la contraseña quita el bloqueo por intentos fallidos.
+                user.FailedLoginCount = 0;
+                user.LockoutUntil = null;
                 user.UpdatedAt = DateTime.Now;
 
                 context.Users.Update(user);
@@ -450,7 +492,7 @@ namespace BocciaCoaching.Repositories
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en ResetPassword: {ex.Message}");
-                return ResponseContract<bool>.Fail($"Error al restablecer la contraseña: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al restablecer la contraseña. Intenta nuevamente.");
             }
         }
 
@@ -659,7 +701,7 @@ namespace BocciaCoaching.Repositories
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en UpdateUserInfo: {ex.Message}");
-                return ResponseContract<bool>.Fail($"Error al actualizar la información del usuario: {ex.Message}");
+                return ResponseContract<bool>.Fail("Error al actualizar la información del usuario. Intenta nuevamente.");
             }
         }
 
@@ -687,7 +729,7 @@ namespace BocciaCoaching.Repositories
             catch (Exception ex)
             {
                 Console.WriteLine($"Error en UpdateUserImageAsync: {ex.Message}");
-                return ResponseContract<string?>.Fail($"Error al actualizar la imagen del usuario: {ex.Message}");
+                return ResponseContract<string?>.Fail("Error al actualizar la imagen del usuario. Intenta nuevamente.");
             }
         }
 

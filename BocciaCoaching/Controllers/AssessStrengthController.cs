@@ -16,9 +16,11 @@ namespace BocciaCoaching.Controllers
     {
 
         private readonly IAssessStrengthService _assessStrengthService;
+        private readonly IAccessGuard _access;
 
-        public AssessStrengthController(IAssessStrengthService assessStrengthService) { 
+        public AssessStrengthController(IAssessStrengthService assessStrengthService, IAccessGuard access) { 
         _assessStrengthService = assessStrengthService;
+        _access = access;
         }
 
 
@@ -27,6 +29,7 @@ namespace BocciaCoaching.Controllers
         [HttpPost("AddEvaluation")]
         public async Task<ActionResult<ResponseContract<ResponseAddAssessStrengthDto>>> NewEvaluation(AddAssessStrengthDto user)
         {
+            if (!(await _access.CanManageTeamAsync(User, user.TeamId, HttpContext.RequestAborted) && _access.IsSelfOrAdmin(User, user.CoachId))) return this.Denied<ResponseAddAssessStrengthDto>();
             var result = await _assessStrengthService.CreateEvaluation(user);
             return Ok(result);
         }
@@ -35,6 +38,7 @@ namespace BocciaCoaching.Controllers
         [HttpPost("AthletesToEvaluated")]
         public async Task<ActionResult<IEnumerable<ResponseContract<AthletesToEvaluated>>>> AthletesToEvaluated(RequestAddAthleteToEvaluationDto user)
         {
+            if (!(await _access.CanManageEvaluationAsync(User, EvaluationKind.Strength, user.AssessStrengthId, HttpContext.RequestAborted))) return this.Denied<AthletesToEvaluated>();
             var users = await _assessStrengthService.AgregarAtletaAEvaluacion(user);
             return Ok(users);
         }
@@ -48,6 +52,7 @@ namespace BocciaCoaching.Controllers
         [HttpPost("AddDeatilsToEvaluation")]
         public async Task<ActionResult<IEnumerable<bool>>> AddDeatilsToEvaluation(RequestAddDetailToEvaluationForAthlete user)
         {
+            if (!(await _access.CanManageEvaluationAsync(User, EvaluationKind.Strength, user.AssessStrengthId, HttpContext.RequestAborted))) return this.Denied<bool>();
             var users = await _assessStrengthService.AgregarDetalleDeEvaluacion(user);
             return Ok(users);
         }
@@ -61,6 +66,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetActiveEvaluation/{teamId}/{coachId}")]
         public async Task<ActionResult<ResponseContract<ActiveEvaluationDto>>> GetActiveEvaluation(Guid teamId, Guid coachId)
         {
+            if (!(await _access.CanViewTeamAsync(User, teamId, HttpContext.RequestAborted))) return this.Denied<ActiveEvaluationDto>();
             var result = await _assessStrengthService.GetActiveEvaluationWithDetails(teamId, coachId);
             return Ok(result);
         }
@@ -86,6 +92,7 @@ namespace BocciaCoaching.Controllers
         [HttpPut("UpdateState")]
         public async Task<ActionResult<ResponseContract<bool>>> UpdateEvaluationState(UpdateAssessStregthDto updateDto)
         {
+            if (!(await _access.CanManageEvaluationAsync(User, EvaluationKind.Strength, updateDto.Id, HttpContext.RequestAborted))) return this.Denied<bool>();
             var result = await _assessStrengthService.UpdateEvaluationState(updateDto);
             return Ok(result);
         }
@@ -96,6 +103,7 @@ namespace BocciaCoaching.Controllers
         [HttpPost("Cancel")]
         public async Task<ActionResult<ResponseContract<bool>>> CancelEvaluation(CancelAssessStrengthDto cancelDto)
         {
+            if (!(await _access.CanManageEvaluationAsync(User, EvaluationKind.Strength, cancelDto.AssessStrengthId, HttpContext.RequestAborted))) return this.Denied<bool>();
             var result = await _assessStrengthService.CancelEvaluation(cancelDto);
             return Ok(result);
         }
@@ -108,6 +116,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetTeamEvaluations/{teamId}")]
         public async Task<ActionResult<ResponseContract<List<EvaluationSummaryDto>>>> GetTeamEvaluations(Guid teamId)
         {
+            if (!(await _access.CanViewTeamAsync(User, teamId, HttpContext.RequestAborted))) return this.Denied<List<EvaluationSummaryDto>>();
             var result = await _assessStrengthService.GetTeamEvaluations(teamId);
             return Ok(result);
         }
@@ -120,6 +129,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetEvaluationStatistics/{assessStrengthId}")]
         public async Task<ActionResult<ResponseContract<List<AthleteStatisticsDto>>>> GetEvaluationStatistics(Guid assessStrengthId)
         {
+            if (!(await _access.CanViewEvaluationAsync(User, EvaluationKind.Strength, assessStrengthId, HttpContext.RequestAborted))) return this.Denied<List<AthleteStatisticsDto>>();
             var result = await _assessStrengthService.GetEvaluationStatistics(assessStrengthId);
             return Ok(result);
         }
@@ -132,6 +142,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetEvaluationDetails/{assessStrengthId}")]
         public async Task<ActionResult<ResponseContract<EvaluationDetailsDto>>> GetEvaluationDetails(Guid assessStrengthId)
         {
+            if (!(await _access.CanViewEvaluationAsync(User, EvaluationKind.Strength, assessStrengthId, HttpContext.RequestAborted))) return this.Denied<EvaluationDetailsDto>();
             var result = await _assessStrengthService.GetEvaluationDetails(assessStrengthId);
             return Ok(result);
         }
@@ -144,6 +155,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("CoachHasEvaluations/{coachId}")]
         public async Task<ActionResult<ResponseContract<CoachHasEvaluationsDto>>> CoachHasEvaluations(Guid coachId)
         {
+            if (!(_access.IsSelfOrAdmin(User, coachId))) return this.Denied<CoachHasEvaluationsDto>();
             var result = await _assessStrengthService.CoachHasEvaluations(coachId);
             return Ok(result);
         }

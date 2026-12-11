@@ -19,12 +19,14 @@ namespace BocciaCoaching.Controllers
         private readonly IMacrocycleService _service;
         private readonly IMacrocycleCollabService _collab;
         private readonly ApplicationDbContext _context;
+        private readonly IAccessGuard _access;
 
-        public MacrocycleController(IMacrocycleService service, IMacrocycleCollabService collab, ApplicationDbContext context)
+        public MacrocycleController(IMacrocycleService service, IMacrocycleCollabService collab, ApplicationDbContext context, IAccessGuard access)
         {
             _service = service;
             _collab = collab;
             _context = context;
+            _access = access;
         }
 
         // ── Un macro por atleta: solo quien lo edita lo cambia ─────────
@@ -47,6 +49,10 @@ namespace BocciaCoaching.Controllers
 
         private bool IsAdmin => User.IsInRole(AuthRoles.Admin);
 
+        /// <summary>ES: Ve el macro su entrenador, quien colabora en él, el atleta o un Admin.</summary>
+        private async Task<bool> CanViewMacroAsync(Guid macroId) =>
+            IsAdmin || await _collab.CanViewAsync(User.GetUserId(), macroId, HttpContext.RequestAborted);
+
         /// <summary>
         /// Crear un macrociclo completo (con eventos, y opcionalmente mesociclos y microciclos).
         /// Si no se proporcionan mesociclos/microciclos, el backend los calcula automáticamente.
@@ -56,6 +62,12 @@ namespace BocciaCoaching.Controllers
         {
             // Quien lo crea es quien lo edita.
             if (!IsAdmin) dto.CoachId = User.GetUserId();
+            // Solo para un atleta y un equipo que el entrenador tiene a cargo.
+            var ct = HttpContext.RequestAborted;
+            if (!IsAdmin &&
+                ((dto.TeamId != Guid.Empty && !await _access.CanManageTeamAsync(User, dto.TeamId, ct)) ||
+                 (dto.AthleteId != Guid.Empty && !await _access.CanViewAthleteAsync(User, dto.AthleteId, ct))))
+                return this.Denied<MacrocycleResponseDto>();
             var result = await _service.CreateMacrocycle(dto);
             return Ok(result);
         }
@@ -66,6 +78,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetByAthlete/{athleteId}")]
         public async Task<ActionResult<ResponseContract<List<MacrocycleSummaryDto>>>> GetByAthlete(Guid athleteId)
         {
+            if (!(await _access.CanViewAthleteAsync(User, athleteId, HttpContext.RequestAborted))) return this.Denied<List<MacrocycleSummaryDto>>();
             var result = await _service.GetByAthlete(athleteId);
             return Ok(result);
         }
@@ -76,6 +89,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetByTeam/{teamId}")]
         public async Task<ActionResult<ResponseContract<List<MacrocycleSummaryDto>>>> GetByTeam(Guid teamId)
         {
+            if (!(await _access.CanViewTeamAsync(User, teamId, HttpContext.RequestAborted))) return this.Denied<List<MacrocycleSummaryDto>>();
             var result = await _service.GetByTeam(teamId);
             return Ok(result);
         }
@@ -86,6 +100,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetById/{macrocycleId}")]
         public async Task<ActionResult<ResponseContract<MacrocycleResponseDto>>> GetById(Guid macrocycleId)
         {
+            if (!(await CanViewMacroAsync(macrocycleId))) return this.Denied<MacrocycleResponseDto>();
             var result = await _service.GetById(macrocycleId);
             return Ok(result);
         }
@@ -166,6 +181,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetCoachMacrocycles/{coachId}")]
         public async Task<ActionResult<ResponseContract<List<MacrocycleSummaryDto>>>> GetCoachMacrocycles(Guid coachId)
         {
+            if (!(_access.IsSelfOrAdmin(User, coachId))) return this.Denied<List<MacrocycleSummaryDto>>();
             var result = await _service.GetCoachMacrocycles(coachId);
             return Ok(result);
         }
@@ -176,6 +192,9 @@ namespace BocciaCoaching.Controllers
         [HttpPost("Duplicate/{macrocycleId}")]
         public async Task<ActionResult<ResponseContract<MacrocycleResponseDto>>> Duplicate(Guid macrocycleId, DuplicateMacrocycleDto dto)
         {
+            if (!(await CanViewMacroAsync(macrocycleId))) return this.Denied<MacrocycleResponseDto>();
+            if (dto.NewAthleteId != Guid.Empty && !await _access.CanViewAthleteAsync(User, dto.NewAthleteId, HttpContext.RequestAborted))
+                return this.Denied<MacrocycleResponseDto>();
             var result = await _service.DuplicateMacrocycle(macrocycleId, dto);
             return Ok(result);
         }
@@ -191,7 +210,11 @@ namespace BocciaCoaching.Controllers
         /// </summary>
         [HttpGet("GetTeamOverview/{teamId}")]
         public async Task<ActionResult<ResponseContract<List<MacrocycleOverviewDto>>>> GetTeamOverview(Guid teamId)
-            => Ok(await _service.GetTeamOverview(teamId));
+            
+        {
+            if (!(await _access.CanViewTeamAsync(User, teamId, HttpContext.RequestAborted))) return this.Denied<List<MacrocycleOverviewDto>>();
+            return Ok(await _service.GetTeamOverview(teamId));
+        }
 
         /// <summary>Replanifica con el modelo "bloques" (ATR) o "clasico". Conserva sesiones y ajustes manuales.</summary>
         [HttpPut("ChangePlanningModel")]
