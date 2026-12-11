@@ -50,6 +50,10 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Fatiga percibida al iniciar la sesión (RPE de fatiga, 0-10).</summary>
         public int? StartFatigueRpe { get; set; }
 
+        /// <summary>ES: Número de la sesión en la semana (Día 1, Día 2…). Si se pierde un día, la
+        /// sesión pasa a otro día pero conserva su número (y su carga).</summary>
+        public int? Sequence { get; set; }
+
         /// <summary>ES: Bienestar al iniciar (1-5: sueño, ánimo) y fatiga y bienestar al terminar.</summary>
         public int? StartWellbeing { get; set; }
         public int? EndFatigueRpe { get; set; }

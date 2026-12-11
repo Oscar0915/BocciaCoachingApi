@@ -37,6 +37,22 @@ namespace BocciaCoaching.Controllers.V1
             Guid microcycleId, MicroPlanSaveDto dto, CancellationToken ct)
             => FromResult(await service.SaveAsync(User.GetUserId(), IsAdmin, microcycleId, dto, ct));
 
+        /// <summary>
+        /// Marca un día de la semana: festivo (la secuencia de sesiones corre al siguiente día de
+        /// entrenamiento), partido simulado o evaluación. Sin cuerpo (DELETE) quita la marca.
+        /// </summary>
+        [HttpPut("microcycles/{microcycleId:guid}/marks/{day}")]
+        [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]
+        public async Task<ActionResult<ResponseContract<MicroDayMarkResultDto>>> SetMark(
+            Guid microcycleId, string day, MicroDayMarkDto dto, CancellationToken ct)
+            => FromResult(await service.SetDayMarkAsync(User.GetUserId(), IsAdmin, microcycleId, day, dto, ct));
+
+        [HttpDelete("microcycles/{microcycleId:guid}/marks/{day}")]
+        [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]
+        public async Task<ActionResult<ResponseContract<MicroDayMarkResultDto>>> DeleteMark(
+            Guid microcycleId, string day, CancellationToken ct)
+            => FromResult(await service.SetDayMarkAsync(User.GetUserId(), IsAdmin, microcycleId, day, null, ct));
+
         /// <summary>Alertas al planificar: bienestar del atleta e histórico de sus evaluaciones.</summary>
         [HttpGet("athletes/{athleteId:guid}/planning-alerts")]
         [Authorize(Roles = AuthRoles.Coach + "," + AuthRoles.Admin)]

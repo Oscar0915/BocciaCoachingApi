@@ -125,6 +125,13 @@ public sealed class MicroPlanDto
     /// <summary>ES: Sesión que se está editando (el día de esa sesión viene con su contenido actual).</summary>
     public Guid? EditingSessionId { get; set; }
 
+    /// <summary>ES: Saldo de la semana: lanzamientos del 100 % (lo que el macro le da a la semana).
+    /// Lo planificado no debería pasarse de este valor.</summary>
+    public int WeekTarget { get; set; }
+
+    /// <summary>ES: Avisos de la secuencia (p. ej. una sesión que no cabe por un festivo).</summary>
+    public List<string> SequenceNotes { get; set; } = new();
+
     /// <summary>ES: Efectividad del atleta por código de ejercicio (últimos 120 días), para avisar
     /// si una meta queda por debajo de su promedio.</summary>
     public List<ExerciseAverageDto> ExerciseAverages { get; set; } = new();
@@ -229,6 +236,12 @@ public sealed class MicroPlanDayDto
     /// <summary>ES: Día sin entrenamiento por un evento (competencia, descanso).</summary>
     public bool Blocked { get; set; }
     public string? Note { get; set; }
+    /// <summary>ES: Número en la secuencia de la semana (Día 1, Día 2…); null si no hay sesión.</summary>
+    public int? Sequence { get; set; }
+    /// <summary>ES: Marca del día: festivo | partido_simulado | evaluacion.</summary>
+    public string? Mark { get; set; }
+    public string? MarkNote { get; set; }
+
     /// <summary>ES: Solo al editar una sesión: la intensidad y la hora que ya tiene.</summary>
     public int? PlannedRpe { get; set; }
     public string? ScheduledTime { get; set; }
@@ -289,6 +302,8 @@ public sealed class MicroPlanExistingDto
     public string Day { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public int Throws { get; set; }
+    /// <summary>ES: Número de la sesión en la semana (Día N).</summary>
+    public int? Sequence { get; set; }
 }
 
 /// <summary>ES: Plan (posiblemente editado) que se guarda como sesiones de entrenamiento.</summary>
@@ -317,7 +332,23 @@ public sealed class MicroPlanSaveDayDto
     public int? PlannedRpe { get; set; }
     /// <summary>ES: Hora programada "HH:mm" (opcional; útil con varias sesiones el mismo día).</summary>
     public string? ScheduledTime { get; set; }
+    /// <summary>ES: Número en la secuencia de la semana (Día 1, Día 2…).</summary>
+    public int? Sequence { get; set; }
     public List<MicroPlanComponentDto> Components { get; set; } = new();
+}
+
+/// <summary>ES: Marcar un día: festivo (la secuencia corre), partido simulado o evaluación.</summary>
+public sealed class MicroDayMarkDto
+{
+    public string Kind { get; set; } = string.Empty;
+    public string? Note { get; set; }
+}
+
+public sealed class MicroDayMarkResultDto
+{
+    /// <summary>ES: Sesiones programadas que cambiaron de día (festivo).</summary>
+    public int Moved { get; set; }
+    public List<string> Notes { get; set; } = new();
 }
 
 public sealed class MicroPlanSaveResultDto
