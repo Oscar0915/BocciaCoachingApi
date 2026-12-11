@@ -61,9 +61,14 @@ namespace BocciaCoaching.Services.Planning
 
             Jugada:
             - balls: bolas que ya están en la cancha al empezar (blanca, rojas, azules) con id corto (j, a1, r1…).
+            - elements: conos (type "cono", x, y), obstáculos (type "obstaculo", barra de x,y a x2,y2) y zonas
+              objetivo (type "zona", centro x,y y radio r en metros), con id corto (e1, e2…).
             - throws: lanzamientos en orden. color, box (1-6), kind: rodando | aerea (pasa por encima) |
-              banda (rebota en la banda) | golpea (choca y desplaza otra bola), toX/toY (dónde queda la lanzada)
-              y hits: bolas que golpea (ballId de balls o "t1", "t2"… de lanzamientos anteriores) y dónde terminan.
+              banda (rebota en la banda) | desplaza (choca y mueve otras bolas) | montar (queda encima de
+              onBallId) | empuja (empuja la blanca), toX/toY (dónde queda la lanzada), viaX/viaY opcional
+              (punto de paso para rodear un obstáculo), hits: bolas que golpea (ballId de balls o "t1", "t2"…
+              de lanzamientos anteriores) y dónde terminan, y successZoneId si el ejercicio vale cuando la bola
+              lanzada queda en esa zona.
             - caption: una frase corta en español que explica la jugada (máx. 120 caracteres).
             Si la descripción no menciona la blanca pero el ejercicio la necesita, ponla en un lugar razonable.
             """;
@@ -73,6 +78,22 @@ namespace BocciaCoaching.Services.Planning
               "type": "object",
               "properties": {
                 "caption": { "type": "string" },
+                "elements": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": { "type": "string" },
+                      "type": { "type": "string", "enum": ["cono", "obstaculo", "zona"] },
+                      "x": { "type": "number" },
+                      "y": { "type": "number" },
+                      "x2": { "type": "number" },
+                      "y2": { "type": "number" },
+                      "r": { "type": "number" }
+                    },
+                    "required": ["id", "type", "x", "y"]
+                  }
+                },
                 "balls": {
                   "type": "array",
                   "items": {
@@ -93,7 +114,11 @@ namespace BocciaCoaching.Services.Planning
                     "properties": {
                       "color": { "type": "string", "enum": ["blanca", "roja", "azul"] },
                       "box": { "type": "integer" },
-                      "kind": { "type": "string", "enum": ["rodando", "aerea", "banda", "golpea"] },
+                      "kind": { "type": "string", "enum": ["rodando", "aerea", "banda", "desplaza", "montar", "empuja"] },
+                      "viaX": { "type": "number" },
+                      "viaY": { "type": "number" },
+                      "onBallId": { "type": "string" },
+                      "successZoneId": { "type": "string" },
                       "toX": { "type": "number" },
                       "toY": { "type": "number" },
                       "hits": {
@@ -172,7 +197,7 @@ namespace BocciaCoaching.Services.Planning
                 var input = JsonNode.Parse(text)?["content"]?.AsArray()
                     .FirstOrDefault(c => c?["type"]?.GetValue<string>() == "tool_use")?["input"];
                 var play = input is null ? null : PlayScript.Parse(input.ToJsonString());
-                if (play is null || (play.Balls.Count == 0 && play.Throws.Count == 0))
+                if (play is null || (play.Balls.Count == 0 && play.Throws.Count == 0 && play.Elements.Count == 0))
                     return ResponseContract<PlayDraftDto>.Fail("La IA no entendió la jugada. Agrega más detalle o ármala en la cancha.");
                 play.Description = description;
                 return ResponseContract<PlayDraftDto>.Ok(new PlayDraftDto { PlayJson = play.ToJson() }, "Borrador de la jugada");
