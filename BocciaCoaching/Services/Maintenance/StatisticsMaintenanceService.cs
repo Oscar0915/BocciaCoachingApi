@@ -538,6 +538,11 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("SessionSection", "SetCount", "int NULL", ct);
             await EnsureColumnAsync("SessionSection", "SetSize", "int NULL", ct);
             await EnsureColumnAsync("TeamTrainingSettings", "ThrowsPerSet", "int NULL", ct);
+            // Meta del ejercicio: aciertos mínimos por tanda o "solo aciertos" con volumen abierto.
+            await EnsureColumnAsync("SessionSection", "GoalMode", "varchar(12) NULL", ct);
+            await EnsureColumnAsync("SessionSection", "MinHits", "int NULL", ct);
+            await EnsureColumnAsync("SessionSection", "TargetHits", "int NULL", ct);
+            await EnsureColumnAsync("SessionSection", "PlannedThrows", "int NULL", ct);
             // Hora programada (varias sesiones el mismo día).
             await EnsureColumnAsync("TrainingSession", "ScheduledTime", "varchar(5) NULL", ct);
 

@@ -124,6 +124,18 @@ public sealed class MicroPlanDto
 
     /// <summary>ES: Sesión que se está editando (el día de esa sesión viene con su contenido actual).</summary>
     public Guid? EditingSessionId { get; set; }
+
+    /// <summary>ES: Efectividad del atleta por código de ejercicio (últimos 120 días), para avisar
+    /// si una meta queda por debajo de su promedio.</summary>
+    public List<ExerciseAverageDto> ExerciseAverages { get; set; } = new();
+}
+
+public sealed class ExerciseAverageDto
+{
+    public string Code { get; set; } = string.Empty;
+    /// <summary>ES: Aciertos / lanzamientos, de 0 a 1.</summary>
+    public double Effectiveness { get; set; }
+    public int Throws { get; set; }
 }
 
 /// <summary>
@@ -258,6 +270,13 @@ public sealed class MicroPlanSectionDto
 
     /// <summary>ES: Lanzamientos por tanda de este ejercicio. Null = el del equipo; 0 = sin dividir.</summary>
     public int? ThrowsPerSet { get; set; }
+
+    /// <summary>ES: Meta: "volumen" (por defecto) o "aciertos" (volumen abierto; Throws es el tope).</summary>
+    public string? GoalMode { get; set; }
+    /// <summary>ES: Aciertos mínimos por tanda (modo volumen).</summary>
+    public int? MinHitsPerSet { get; set; }
+    /// <summary>ES: Aciertos pedidos (modo solo aciertos).</summary>
+    public int? TargetHits { get; set; }
 }
 
 public sealed class MicroPlanExistingDto

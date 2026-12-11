@@ -171,6 +171,12 @@ public sealed class TrainingPlayerSectionDto
     public Guid? SetGroupId { get; set; }
     public int? SetIndex { get; set; }
     public int? SetCount { get; set; }
+
+    /// <summary>ES: Meta: "volumen" o "aciertos"; aciertos mínimos, aciertos pedidos y tope.</summary>
+    public string? GoalMode { get; set; }
+    public int? MinHits { get; set; }
+    public int? TargetHits { get; set; }
+    public int? PlannedThrows { get; set; }
 }
 
 public sealed class TrainingSectionResultDto
@@ -180,6 +186,9 @@ public sealed class TrainingSectionResultDto
 
     /// <summary>ES: Aciertos de la tanda (solo si la hizo).</summary>
     public int? Hits { get; set; }
+
+    /// <summary>ES: Modo solo aciertos: lanzamientos que usó para lograrlos (hasta el tope).</summary>
+    public int? ThrowsUsed { get; set; }
 }
 
 public sealed class TrainingFinishResultDto

@@ -95,6 +95,12 @@ namespace BocciaCoaching.Models.DTO.Session
         public int? SetCount { get; set; }
         /// <summary>ES: Lanzamientos por tanda elegidos (0 = sin dividir).</summary>
         public int? SetSize { get; set; }
+
+        /// <summary>ES: Meta: "volumen" o "aciertos", aciertos mínimos por tanda, aciertos pedidos y tope.</summary>
+        public string? GoalMode { get; set; }
+        public int? MinHits { get; set; }
+        public int? TargetHits { get; set; }
+        public int? PlannedThrows { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
     }

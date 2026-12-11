@@ -76,6 +76,18 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Lanzamientos por tanda que eligió el entrenador (0 = sin dividir).</summary>
         public int? SetSize { get; set; }
 
+        // ── Meta del ejercicio ─────────────────────────────────────────
+        /// <summary>ES: "volumen" (lanzamientos fijos, con aciertos mínimos opcionales) o "aciertos"
+        /// (volumen abierto: lanza hasta lograr <see cref="TargetHits"/>). Null = volumen sin meta.</summary>
+        public string? GoalMode { get; set; }
+        /// <summary>ES: Aciertos mínimos de la tanda (modo volumen).</summary>
+        public int? MinHits { get; set; }
+        /// <summary>ES: Aciertos pedidos (modo solo aciertos).</summary>
+        public int? TargetHits { get; set; }
+        /// <summary>ES: Tope de lanzamientos reservado del saldo (modo solo aciertos). Al terminar,
+        /// NumberOfThrows pasa a ser los lanzamientos que de verdad usó.</summary>
+        public int? PlannedThrows { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.Now;
         public DateTime? UpdatedAt { get; set; }
     }
