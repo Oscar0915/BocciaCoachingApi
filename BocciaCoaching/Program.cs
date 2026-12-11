@@ -291,6 +291,7 @@ builder.Services.AddScoped<BocciaCoaching.Services.Planning.ITeamMacrocycleServi
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.IPlanningNamesService, BocciaCoaching.Services.Planning.PlanningNamesService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.IPlanningAlertsService, BocciaCoaching.Services.Planning.PlanningAlertsService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.IMicroPlanService, BocciaCoaching.Services.Planning.MicroPlanService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Planning.IDoubleLoadService, BocciaCoaching.Services.Planning.DoubleLoadService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Training.IAthleteTrainingService, BocciaCoaching.Services.Training.AthleteTrainingService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Training.ILiveTrainingService, BocciaCoaching.Services.Training.LiveTrainingService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Training.IBocciaBallService, BocciaCoaching.Services.Training.BocciaBallService>();

@@ -53,6 +53,8 @@ namespace BocciaCoaching.Services.Planning
             new("ordinario", "Ordinario", "Carga estándar con distribución equilibrada."),
             new("choque", "Choque", "Volumen alto: días fuertes alternados con días suaves."),
             new("activacion", "Activación", "Semana previa a la competencia: volumen moderado."),
+            new("estabilizacion", "Estabilización", "Consolida lo trabajado: volumen medio y técnica estable."),
+            new("intensidad", "Intensidad", "Menos volumen y más intensidad: precisión y presión de juego."),
             new("competitivo", "Competitivo", "Semana de competencia."),
             new("recuperacion", "Recuperación", "Regeneración después de cargas altas o competencias."),
             new("descarga", "Descarga", "Baja el volumen para asimilar la carga."),

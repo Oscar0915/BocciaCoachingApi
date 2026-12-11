@@ -1276,6 +1276,8 @@ namespace BocciaCoaching.Services
                 "ordinario" => new TrainingDistributionDto { FisicaGeneral = 0.15, FisicaEspecial = 0.15, Tecnica = 0.20, Tactica = 0.20, Teorica = 0.20, Psicologica = 0.10 },
                 "choque" => new TrainingDistributionDto { FisicaGeneral = 0.25, FisicaEspecial = 0.20, Tecnica = 0.25, Tactica = 0.10, Teorica = 0.10, Psicologica = 0.10 },
                 "activacion" => new TrainingDistributionDto { FisicaGeneral = 0.10, FisicaEspecial = 0.10, Tecnica = 0.15, Tactica = 0.25, Teorica = 0.25, Psicologica = 0.15 },
+                "estabilizacion" => new TrainingDistributionDto { FisicaGeneral = 0.15, FisicaEspecial = 0.15, Tecnica = 0.25, Tactica = 0.20, Teorica = 0.15, Psicologica = 0.10 },
+                "intensidad" => new TrainingDistributionDto { FisicaGeneral = 0.10, FisicaEspecial = 0.20, Tecnica = 0.20, Tactica = 0.25, Teorica = 0.10, Psicologica = 0.15 },
                 "competitivo" => new TrainingDistributionDto { FisicaGeneral = 0.05, FisicaEspecial = 0.05, Tecnica = 0.10, Tactica = 0.30, Teorica = 0.25, Psicologica = 0.25 },
                 "recuperacion" => new TrainingDistributionDto { FisicaGeneral = 0.05, FisicaEspecial = 0.05, Tecnica = 0.10, Tactica = 0.15, Teorica = 0.60, Psicologica = 0.05 },
                 "transitorio" => new TrainingDistributionDto { FisicaGeneral = 0.25, FisicaEspecial = 0.15, Tecnica = 0.30, Tactica = 0.15, Teorica = 0.10, Psicologica = 0.05 },
@@ -1290,7 +1292,7 @@ namespace BocciaCoaching.Services
 
         /// <summary>
         /// Calcula la carga semanal por defecto (0.0 a 1.0) según el tipo de microciclo:
-        /// ordinario=50%, choque=80%, activacion=65%, competitivo=100%, recuperacion=30%
+        /// ordinario=50%, choque=80%, estabilizacion=55%, intensidad=75%, activacion=65%, competitivo=100%, recuperacion=30%
         /// </summary>
         private static double GetDefaultLoadPercentage(string microcycleType)
         {
@@ -1299,6 +1301,8 @@ namespace BocciaCoaching.Services
                 "ordinario"    => 0.50,
                 "choque"       => 0.80,
                 "activacion"   => 0.65,
+                "estabilizacion" => 0.55,
+                "intensidad"   => 0.75,
                 "competitivo"  => 1.0,
                 "recuperacion" => 0.30,
                 "descarga"     => 0.40,

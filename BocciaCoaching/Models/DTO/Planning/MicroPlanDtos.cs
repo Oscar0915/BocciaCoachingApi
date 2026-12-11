@@ -7,7 +7,7 @@ namespace BocciaCoaching.Models.DTO.Planning;
 /// <summary>ES: Plantilla de un tipo de microciclo (lunes a sábado). Porcentajes de 0.0 a 1.0.</summary>
 public sealed class MicroTemplateDto
 {
-    /// <summary>ES: ordinario | choque | activacion | competitivo | recuperacion | descarga | evaluacion</summary>
+    /// <summary>ES: ordinario | choque | estabilizacion | intensidad | activacion | competitivo | recuperacion | descarga | evaluacion</summary>
     public string TypeKey { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
@@ -131,6 +131,9 @@ public sealed class MicroPlanDto
 
     /// <summary>ES: Avisos de la secuencia (p. ej. una sesión que no cabe por un festivo).</summary>
     public List<string> SequenceNotes { get; set; } = new();
+
+    /// <summary>ES: Días con compromiso de la Selección (doble carga) y el estado de su autorización.</summary>
+    public List<BocciaCoaching.Services.Planning.DoubleLoadDayDto> DoubleLoad { get; set; } = new();
 
     /// <summary>ES: Efectividad del atleta por código de ejercicio (últimos 120 días), para avisar
     /// si una meta queda por debajo de su promedio.</summary>

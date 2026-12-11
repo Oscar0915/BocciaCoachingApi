@@ -40,6 +40,7 @@ namespace BocciaCoaching.Services.Planning
         ITechnicalCatalogService catalog,
         Notifications.INotifier notifier,
         IPlanningAlertsService alerts,
+        IDoubleLoadService doubleLoad,
         ILogger<MicroPlanService> logger) : IMicroPlanService
     {
         private const int MaxVpm = 5000;
@@ -1032,6 +1033,7 @@ namespace BocciaCoaching.Services.Planning
                     DefaultThrowsPerSet = teamSetSize,
                     WeekTarget = weekTarget,
                     SequenceNotes = sequenceNotes,
+                    DoubleLoad = await doubleLoad.WeekAsync(micro.AthleteId, micro.TeamId, start, ct),
                     ExerciseAverages = averages,
                     EditingSessionId = sessionId,
                     WeekThrows = days.Sum(d => d.Throws),
@@ -1167,6 +1169,31 @@ namespace BocciaCoaching.Services.Planning
                     return ResponseContract<MicroPlanSaveResultDto>.NotFound("El microciclo no existe.");
                 if (!isAdmin && !await CanManageMacroAsync(userId, micro, ct))
                     return ResponseContract<MicroPlanSaveResultDto>.Forbidden("Solo el entrenador del macrociclo puede planificar esta semana.");
+
+                // Doble carga: los días con la Selección necesitan su autorización.
+                var selection = await doubleLoad.WeekAsync(micro.AthleteId, micro.TeamId, micro.StartDate, ct);
+                var blockedDays = dto.Days
+                    .Where(d => d.Components.SelectMany(c => c.Sections).Sum(s => Math.Max(0, s.Throws)) > 0)
+                    .Select(d => selection.FirstOrDefault(x => x.Day == Normalize(d.Day) && x.Blocked))
+                    .Where(x => x != null)
+                    .Select(x => x!)
+                    .ToList();
+                if (dto.SessionId != null)
+                {
+                    // Al editar una sesión solo cuenta su día.
+                    var editDay = await context.TrainingSessions.AsNoTracking()
+                        .Where(s => s.TrainingSessionId == dto.SessionId).Select(s => s.DayOfWeek).FirstOrDefaultAsync(ct);
+                    blockedDays = blockedDays.Where(x => x.Day == Normalize(editDay)).ToList();
+                }
+                if (blockedDays.Count > 0)
+                {
+                    var list = string.Join("; ", blockedDays.Select(x =>
+                        $"{DoubleLoadService.DateLabel(x.Date)} ({x.Detail.ToLowerInvariant()} con {x.NationalTeamName}" +
+                        (x.Status == DoubleLoadRequest.Pending ? ", autorización pendiente" :
+                         x.Status == DoubleLoadRequest.Rejected ? ", autorización rechazada" : "") + ")"));
+                    return ResponseContract<MicroPlanSaveResultDto>.Invalid(
+                        $"Doble carga: el atleta tiene compromiso con la Selección el {list}. Pide autorización o deja ese día sin lanzamientos.");
+                }
 
                 var existing = await context.TrainingSessions
                     .Include(s => s.Parts).ThenInclude(p => p.Sections)

@@ -76,6 +76,7 @@ namespace BocciaCoaching.Data
         // Microcycle Day (días/porcentajes por instancia de microciclo)
         public DbSet<MicrocycleDay> MicrocycleDays { get; set; }
         public DbSet<MicrocycleDayMark> MicrocycleDayMarks { get; set; }
+        public DbSet<DoubleLoadRequest> DoubleLoadRequests { get; set; }
 
         // Autenticación: refresh tokens (solo se guarda el hash)
         public DbSet<RefreshToken> RefreshTokens { get; set; }
