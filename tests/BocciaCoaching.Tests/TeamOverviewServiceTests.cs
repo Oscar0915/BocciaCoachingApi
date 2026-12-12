@@ -116,6 +116,26 @@ public class TeamOverviewServiceTests
     }
 
     [Fact]
+    public async Task Rango_de_fechas_personalizado()
+    {
+        var service = new TeamOverviewService(Db(), NullLogger<TeamOverviewService>.Instance);
+
+        // Solo la semana pasada (30/11 a 06/12): 1 realizada y 1 no realizada; sin fuerza en el rango.
+        var r = await service.GetRangeAsync(TeamId, new DateTime(2026, 11, 30), new DateTime(2026, 12, 6));
+        r.Data!.Days.Should().Be(7);
+        r.Data.Kpis.SessionsDone.Should().Be(1);
+        r.Data.Kpis.SessionsMissed.Should().Be(1);
+        r.Data.Kpis.Strength.Should().BeNull();
+        // La fuerza del 07/12 es posterior al rango: el último resultado es el 40 % del 02/11.
+        r.Data.Athletes.Single(a => a.Name == "Ana").Strength.Should().Be(40);
+
+        (await service.GetRangeAsync(TeamId, new DateTime(2026, 12, 6), new DateTime(2026, 11, 30)))
+            .Success.Should().BeFalse();
+        (await service.GetRangeAsync(TeamId, new DateTime(2023, 1, 1), Today))
+            .Message.Should().Contain("2 años");
+    }
+
+    [Fact]
     public void Agrupa_por_semana_desde_el_lunes_o_por_mes()
     {
         TeamOverviewService.BucketStarts(new DateTime(2026, 12, 3), Today, "semana")

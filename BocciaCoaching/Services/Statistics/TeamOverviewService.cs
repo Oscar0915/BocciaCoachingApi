@@ -11,6 +11,12 @@ namespace BocciaCoaching.Services.Statistics
     {
         /// <summary>ES: Resumen transversal del equipo en los últimos <paramref name="days"/> días hasta <paramref name="today"/>.</summary>
         Task<ResponseContract<TeamOverviewDto>> GetAsync(Guid teamId, int days, DateTime today, CancellationToken ct = default);
+
+        /// <summary>
+        /// ES: Resumen del rango [<paramref name="from"/>, <paramref name="to"/>]. Los datos "de los
+        /// últimos 7 días" del semáforo y las alertas se miden hasta <paramref name="to"/>.
+        /// </summary>
+        Task<ResponseContract<TeamOverviewDto>> GetRangeAsync(Guid teamId, DateTime from, DateTime to, CancellationToken ct = default);
     }
 
     /// <summary>
@@ -20,6 +26,8 @@ namespace BocciaCoaching.Services.Statistics
     public sealed class TeamOverviewService(ApplicationDbContext context, ILogger<TeamOverviewService> logger) : ITeamOverviewService
     {
         public static readonly int[] AllowedDays = { 30, 90, 180, 365 };
+        /// <summary>ES: Rango máximo de un filtro de fechas: 2 años.</summary>
+        public const int MaxRangeDays = 731;
         private const int SaremasMaxPerThrow = 5;
         private const int StaleEvaluationDays = 60;
         private static readonly CultureInfo Es = new("es-CO");
@@ -38,13 +46,27 @@ namespace BocciaCoaching.Services.Statistics
         private sealed record Well(Guid AthleteId, DateTime Date, double Score, string? Level);
         private sealed record Point(Guid AthleteId, DateTime Date, double Value);
 
-        public async Task<ResponseContract<TeamOverviewDto>> GetAsync(Guid teamId, int days, DateTime today, CancellationToken ct = default)
+        public Task<ResponseContract<TeamOverviewDto>> GetAsync(Guid teamId, int days, DateTime today, CancellationToken ct = default)
+        {
+            if (!AllowedDays.Contains(days)) days = 90;
+            return BuildAsync(teamId, today.Date.AddDays(-(days - 1)), today.Date, ct);
+        }
+
+        public Task<ResponseContract<TeamOverviewDto>> GetRangeAsync(Guid teamId, DateTime from, DateTime to, CancellationToken ct = default)
+        {
+            if (from.Date > to.Date)
+                return Task.FromResult(ResponseContract<TeamOverviewDto>.Invalid("La fecha inicial debe ser anterior a la final."));
+            if ((to.Date - from.Date).TotalDays + 1 > MaxRangeDays)
+                return Task.FromResult(ResponseContract<TeamOverviewDto>.Invalid("El rango puede ser de hasta 2 años."));
+            return BuildAsync(teamId, from.Date, to.Date, ct);
+        }
+
+        /// <summary>ES: Arma el resumen del rango; <paramref name="today"/> es el último día del rango.</summary>
+        private async Task<ResponseContract<TeamOverviewDto>> BuildAsync(Guid teamId, DateTime from, DateTime today, CancellationToken ct)
         {
             try
             {
-                if (!AllowedDays.Contains(days)) days = 90;
-                today = today.Date;
-                var from = today.AddDays(-(days - 1));
+                var days = (today - from).Days + 1;
                 var prevFrom = from.AddDays(-days);
                 var loadFrom = Min(prevFrom, today.AddDays(-27));
 
@@ -109,10 +131,11 @@ namespace BocciaCoaching.Services.Statistics
                 var saremas = saremasRaw.Where(r => r.Count > 0)
                     .Select(r => new Point(r.AthleteId, r.EvaluationDate, r.Sum * 100.0 / (r.Count * SaremasMaxPerThrow)))
                     .ToList();
-                // Solo atletas actuales del equipo.
-                strength = strength.Where(p => names.ContainsKey(p.AthleteId)).ToList();
-                direction = direction.Where(p => names.ContainsKey(p.AthleteId)).ToList();
-                saremas = saremas.Where(p => names.ContainsKey(p.AthleteId)).ToList();
+                // Solo atletas actuales del equipo y hasta el final del rango.
+                var endOfRange = today.AddDays(1);
+                strength = strength.Where(p => names.ContainsKey(p.AthleteId) && p.Date < endOfRange).ToList();
+                direction = direction.Where(p => names.ContainsKey(p.AthleteId) && p.Date < endOfRange).ToList();
+                saremas = saremas.Where(p => names.ContainsKey(p.AthleteId) && p.Date < endOfRange).ToList();
 
                 var dto = new TeamOverviewDto
                 {
