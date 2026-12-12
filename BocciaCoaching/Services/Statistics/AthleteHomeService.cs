@@ -99,19 +99,24 @@ namespace BocciaCoaching.Services.Statistics
                 dto.MonthDone = month.Count(s => s.Done);
                 dto.MonthCompliance = month.Count == 0 ? null : Math.Round(dto.MonthDone * 100.0 / month.Count, 1);
 
-                // ── Bienestar de los últimos 14 días ──
-                var since = today.AddDays(-13);
+                // ── Bienestar: 180 días (90 del período más largo y 90 anteriores para comparar) ──
+                var since = today.AddDays(-179);
                 dto.Wellness = (await context.DailyWellnessAssessments.AsNoTracking()
                         .Where(w => w.AthleteId == athleteId && w.AssessmentDate >= since && w.AssessmentDate < today.AddDays(1) &&
                                     w.ScaleVersion == DailyWellness.McLeanScaleVersion)
-                        .Select(w => new { w.AssessmentDate, w.AverageScore, w.ReadinessLevel })
+                        .Select(w => new { w.AssessmentDate, w.AverageScore, w.ReadinessLevel, w.Sleep, w.Fatigue, w.MusclePain, w.Stress, w.Mood })
                         .ToListAsync(ct))
                     .GroupBy(w => w.AssessmentDate.Date)
                     .Select(g => g.OrderByDescending(w => w.AssessmentDate).First())
                     .OrderBy(w => w.AssessmentDate)
-                    .Select(w => new AthleteHomeWellnessDto { Date = w.AssessmentDate.Date, Score = Math.Round(w.AverageScore, 2), Level = w.ReadinessLevel })
+                    .Select(w => new AthleteHomeWellnessDto
+                    {
+                        Date = w.AssessmentDate.Date, Score = Math.Round(w.AverageScore, 2), Level = w.ReadinessLevel,
+                        Sleep = w.Sleep, Fatigue = w.Fatigue, MusclePain = w.MusclePain, Stress = w.Stress, Mood = w.Mood,
+                    })
                     .ToList();
-                dto.WellnessAverage = dto.Wellness.Count == 0 ? null : Math.Round(dto.Wellness.Average(w => w.Score), 2);
+                var last14 = dto.Wellness.Where(w => w.Date >= today.AddDays(-13)).ToList();
+                dto.WellnessAverage = last14.Count == 0 ? null : Math.Round(last14.Average(w => w.Score), 2);
 
                 // ── Pruebas (último año) ──
                 var year = today.AddYears(-1);

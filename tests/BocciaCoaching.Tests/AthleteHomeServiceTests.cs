@@ -31,7 +31,9 @@ public class AthleteHomeServiceTests
         S("jueves", "finalizada", 5);
         S("sabado", "programada", null);
         db.MacrocycleEvents.Add(new MacrocycleEvent { MacrocycleId = macro.MacrocycleId, Name = "Campeonato Nacional", Type = "competencia", StartDate = Today.AddDays(23), EndDate = Today.AddDays(26) });
-        db.DailyWellnessAssessments.Add(new DailyWellness { DailyWellnessId = Guid.NewGuid(), AthleteId = Ana, AssessmentDate = Today, AverageScore = 4.2, ReadinessLevel = "Green", CreatedAt = Today });
+        db.DailyWellnessAssessments.Add(new DailyWellness { DailyWellnessId = Guid.NewGuid(), AthleteId = Ana, AssessmentDate = Today, AverageScore = 4.2, ReadinessLevel = "Green", Sleep = 3, Fatigue = 4, MusclePain = 5, Stress = 4, Mood = 5, CreatedAt = Today });
+        // Hace 100 días: entra en el historial (para comparar períodos) pero no en el promedio de 14 días.
+        db.DailyWellnessAssessments.Add(new DailyWellness { DailyWellnessId = Guid.NewGuid(), AthleteId = Ana, AssessmentDate = Today.AddDays(-100), AverageScore = 2.0, ReadinessLevel = "Red", CreatedAt = Today.AddDays(-100) });
         foreach (var (d, eff) in new[] { (Today.AddDays(-60), 21.1), (Today.AddDays(-4), 30.6) })
         {
             var ev = new AssessStrength { AssessStrengthId = Guid.NewGuid(), TeamId = TeamId, EvaluationDate = d, CreatedAt = d, State = "T" };
@@ -56,7 +58,9 @@ public class AthleteHomeServiceTests
         d.WeekRpe.Should().Be(6);
         d.MonthDue.Should().Be(3);   // la de hoy aún no vence
         d.MonthDone.Should().Be(2);
-        d.Wellness.Should().ContainSingle().Which.Level.Should().Be("Green");
+        d.Wellness.Should().HaveCount(2);
+        d.Wellness.Last().Sleep.Should().Be(3);
+        d.WellnessAverage.Should().Be(4.2);
         var fuerza = d.Tests.Single(t => t.Key == "fuerza");
         fuerza.Last.Should().Be(30.6);
         fuerza.Previous.Should().Be(21.1);
