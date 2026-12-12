@@ -77,6 +77,12 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Piso donde se midió: "baldosa", "taraflex" o "madera". La bola corre distinto en cada uno.</summary>
         [MaxLength(12)]
         public string Floor { get; set; } = BallFloors.Baldosa;
+
+        /// <summary>
+        /// ES: La bola se salió de la cancha a esa altura ("Bola fuera"). No entra en la recta de
+        /// calibración (no se sabe hasta dónde habría llegado); marca desde qué altura se sale.
+        /// </summary>
+        public bool IsOut { get; set; }
     }
 
     /// <summary>
