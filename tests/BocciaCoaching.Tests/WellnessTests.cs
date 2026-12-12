@@ -270,6 +270,66 @@ public class WellnessServiceTests
     }
 
     [Fact]
+    public async Task HistorialDeEquipo_UsaElRangoLocalYDejaUnRegistroPorDia()
+    {
+        var coachId = Guid.NewGuid();
+        var teamId = Guid.NewGuid();
+        var a = Guid.NewGuid();
+        _repository.Setup(r => r.TeamExistsAsync(teamId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _repository.Setup(r => r.IsCoachOfTeamAsync(coachId, teamId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _repository.Setup(r => r.GetTeamAthletesAsync(teamId, It.IsAny<CancellationToken>())).ReturnsAsync(new List<WellnessPendingAthleteDto>
+        {
+            new() { AthleteId = Guid.NewGuid(), AthleteName = "Zoe" }, new() { AthleteId = a, AthleteName = "Ana" }
+        });
+        _repository.Setup(r => r.GetTeamWellnessRangeAsync(teamId, new DateTime(2026, 11, 5), new DateTime(2026, 11, 18), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<TeamWellnessDayDto>
+            {
+                new() { AthleteId = a, Date = new DateTime(2026, 11, 17, 8, 0, 0), TotalScore = 20 },
+                new() { AthleteId = a, Date = new DateTime(2026, 11, 17, 9, 0, 0), TotalScore = 22 },
+                new() { AthleteId = a, Date = new DateTime(2026, 11, 18, 7, 0, 0), TotalScore = 15 }
+            });
+
+        // 14 días que terminan hoy en Bogotá (18-nov), no en UTC (19-nov).
+        var result = await CreateService().GetTeamHistoryAsync(Coach(coachId), teamId, 14, null);
+
+        result.Data.From.Should().Be(new DateTime(2026, 11, 5));
+        result.Data.To.Should().Be(new DateTime(2026, 11, 18));
+        result.Data.Athletes.Select(x => x.AthleteName).Should().Equal("Ana", "Zoe");
+        result.Data.Records.Should().HaveCount(2);
+        result.Data.Records[0].TotalScore.Should().Be(22);
+        result.Data.Records[0].Date.Should().Be(new DateTime(2026, 11, 17));
+    }
+
+    [Theory]
+    [InlineData(1, 7)]
+    [InlineData(500, 90)]
+    public async Task HistorialDeEquipo_LimitaLosDias(int days, int expected)
+    {
+        var coachId = Guid.NewGuid();
+        var teamId = Guid.NewGuid();
+        _repository.Setup(r => r.TeamExistsAsync(teamId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _repository.Setup(r => r.IsCoachOfTeamAsync(coachId, teamId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _repository.Setup(r => r.GetTeamAthletesAsync(teamId, It.IsAny<CancellationToken>())).ReturnsAsync(new List<WellnessPendingAthleteDto>());
+        _repository.Setup(r => r.GetTeamWellnessRangeAsync(teamId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<TeamWellnessDayDto>());
+
+        var result = await CreateService().GetTeamHistoryAsync(Coach(coachId), teamId, days, new DateTime(2026, 11, 30));
+
+        (result.Data.To - result.Data.From).TotalDays.Should().Be(expected - 1);
+    }
+
+    [Fact]
+    public async Task HistorialDeEquipo_OtroEntrenador_Prohibido()
+    {
+        var teamId = Guid.NewGuid();
+        _repository.Setup(r => r.TeamExistsAsync(teamId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+        var result = await CreateService().GetTeamHistoryAsync(Coach(Guid.NewGuid()), teamId, 30, null);
+
+        result.Status.Should().Be(ResultStatus.Forbidden);
+    }
+
+    [Fact]
     public void ZonaHoraria_CabeceraInvalida_UsaLaConfigurada()
     {
         WellnessRequester.ResolveTimeZone("Zona/Inventada", "America/Bogota").BaseUtcOffset.Should().Be(TimeSpan.FromHours(-5));

@@ -137,4 +137,29 @@ namespace BocciaCoaching.Models.DTO.Wellness
         /// <summary>Etiquetas de 1 a 5 (índice 0 = valor 1).</summary>
         public List<string> Options { get; set; } = new();
     }
+
+    /// <summary>ES: Un día de bienestar de un atleta (escala McLean), en forma compacta para el historial del equipo.</summary>
+    public class TeamWellnessDayDto
+    {
+        public Guid AthleteId { get; set; }
+        public DateTime Date { get; set; }
+        public int Sleep { get; set; }
+        public int Fatigue { get; set; }
+        public int MusclePain { get; set; }
+        public int Stress { get; set; }
+        public int Mood { get; set; }
+        public int TotalScore { get; set; }
+        public double AverageScore { get; set; }
+        public string? ReadinessLevel { get; set; }
+    }
+
+    /// <summary>ES: Historial de bienestar del equipo (atletas activos y sus registros del periodo).</summary>
+    public class TeamWellnessHistoryDto
+    {
+        public Guid TeamId { get; set; }
+        public DateTime From { get; set; }
+        public DateTime To { get; set; }
+        public List<WellnessPendingAthleteDto> Athletes { get; set; } = new();
+        public List<TeamWellnessDayDto> Records { get; set; } = new();
+    }
 }

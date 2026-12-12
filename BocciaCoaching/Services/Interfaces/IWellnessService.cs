@@ -28,6 +28,7 @@ namespace BocciaCoaching.Services.Interfaces
         Task<ResponseContract<List<ResponseDailyWellnessDto>>> GetTeamWellnessByDateAsync(WellnessRequester requester, Guid teamId, DateTime? date, CancellationToken cancellationToken = default);
 
         /// <summary>ES: Resumen del día para el entrenador: semáforos, rojos primero y atletas pendientes.</summary>
+        Task<ResponseContract<TeamWellnessHistoryDto>> GetTeamHistoryAsync(WellnessRequester requester, Guid teamId, int days, DateTime? to, CancellationToken cancellationToken = default);
         Task<ResponseContract<TeamWellnessSummaryDto>> GetTeamSummaryAsync(WellnessRequester requester, Guid teamId, DateTime? date, CancellationToken cancellationToken = default);
     }
 }
