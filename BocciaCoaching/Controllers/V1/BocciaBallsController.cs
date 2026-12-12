@@ -54,6 +54,12 @@ namespace BocciaCoaching.Controllers.V1
         public async Task<ActionResult<ResponseContract<BallPerformanceDto>>> Performance(CancellationToken ct)
             => FromResult(await service.PerformanceAsync(User.GetUserId(), ct));
 
+        /// <summary>Corrige una medición (altura, distancia, piso o "Bola fuera") sin borrarla.</summary>
+        [HttpPut("points/{pointId:guid}")]
+        public async Task<ActionResult<ResponseContract<BocciaBallDto>>> UpdatePoint(
+            Guid pointId, AddBallPointDto dto, CancellationToken ct)
+            => FromResult(await service.UpdatePointAsync(User.GetUserId(), pointId, dto, ct));
+
         [HttpDelete("points/{pointId:guid}")]
         public async Task<ActionResult<ResponseContract<BocciaBallDto>>> DeletePoint(Guid pointId, CancellationToken ct)
             => FromResult(await service.DeletePointAsync(User.GetUserId(), pointId, ct));

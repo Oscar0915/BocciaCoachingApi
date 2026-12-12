@@ -52,6 +52,10 @@ namespace BocciaCoaching.Services.Training
         public double? MinDistanceCm { get; set; }
         public double? MaxDistanceCm { get; set; }
         public List<BallEstimateDto> Estimates { get; set; } = new();
+        /// <summary>ES: Mediciones con la bola fuera en este piso (no cuentan en la recta).</summary>
+        public int OutCount { get; set; }
+        /// <summary>ES: Altura más baja (cm) desde la que la bola se salió de la cancha en este piso.</summary>
+        public double? OutFromHeightCm { get; set; }
     }
 
     public sealed class BallPointDto
@@ -63,6 +67,8 @@ namespace BocciaCoaching.Services.Training
         public DateTime MeasuredAt { get; set; }
         /// <summary>ES: Piso donde se midió.</summary>
         public string Floor { get; set; } = BallFloors.Baldosa;
+        /// <summary>ES: La bola se salió de la cancha ("Bola fuera"); no cuenta para la recta.</summary>
+        public bool IsOut { get; set; }
     }
 
     public sealed class BallEstimateDto
@@ -170,6 +176,8 @@ namespace BocciaCoaching.Services.Training
         public double DistanceCm { get; set; }
         /// <summary>ES: Piso donde se midió: baldosa, taraflex o madera (por defecto baldosa).</summary>
         public string? Floor { get; set; }
+        /// <summary>ES: La bola se salió de la cancha. La distancia es opcional en ese caso.</summary>
+        public bool IsOut { get; set; }
     }
 
     public sealed class SetBallSelectedDto
@@ -186,6 +194,7 @@ namespace BocciaCoaching.Services.Training
         Task<ResponseContract<bool>> DeleteAsync(Guid athleteId, Guid ballId, CancellationToken ct = default);
         Task<ResponseContract<BocciaBallDto>> SetSelectedAsync(Guid athleteId, Guid ballId, bool selected, CancellationToken ct = default);
         Task<ResponseContract<BocciaBallDto>> AddPointAsync(Guid athleteId, Guid ballId, AddBallPointDto dto, CancellationToken ct = default);
+        Task<ResponseContract<BocciaBallDto>> UpdatePointAsync(Guid athleteId, Guid pointId, AddBallPointDto dto, CancellationToken ct = default);
         Task<ResponseContract<BocciaBallDto>> DeletePointAsync(Guid athleteId, Guid pointId, CancellationToken ct = default);
 
         /// <summary>ES: Calibración de un atleta vista por su entrenador (solo lectura).</summary>
@@ -380,13 +389,7 @@ namespace BocciaCoaching.Services.Training
         public async Task<ResponseContract<BocciaBallDto>> AddPointAsync(
             Guid athleteId, Guid ballId, AddBallPointDto dto, CancellationToken ct = default)
         {
-            if (dto.RampHeightCm is <= 0 or > 300)
-                return ResponseContract<BocciaBallDto>.Invalid("La altura en la rampa debe estar entre 0 y 300 cm.");
-            if (dto.DistanceCm is <= 0 or > 1250)
-                return ResponseContract<BocciaBallDto>.Invalid("La distancia debe estar entre 0 y 1.250 cm (el largo de la cancha).");
-            var floor = BallFloors.Normalize(dto.Floor);
-            if (floor == null)
-                return ResponseContract<BocciaBallDto>.Invalid("El piso debe ser baldosa, taraflex o madera.");
+            if (ValidatePoint(dto, out var floor) is { } error) return ResponseContract<BocciaBallDto>.Invalid(error);
             var owns = await context.BocciaBalls.AsNoTracking()
                 .AnyAsync(b => b.BocciaBallId == ballId && b.AthleteId == athleteId, ct);
             if (!owns) return ResponseContract<BocciaBallDto>.NotFound("La bola no existe.");
@@ -397,12 +400,50 @@ namespace BocciaCoaching.Services.Training
                 BocciaBallCalibrationId = Guid.NewGuid(),
                 BocciaBallId = ballId,
                 RampHeightCm = Math.Round(dto.RampHeightCm, 1),
-                DistanceCm = Math.Round(dto.DistanceCm, 1),
-                Floor = floor,
+                DistanceCm = PointDistance(dto),
+                Floor = floor!,
+                IsOut = dto.IsOut,
             });
             await context.SaveChangesAsync(ct);
             return ResponseContract<BocciaBallDto>.Ok(Map((await FindAsync(athleteId, ballId, ct))!), "Medición guardada");
         }
+
+        /// <summary>ES: Corrige una medición (altura, distancia, piso o "Bola fuera") sin borrarla.</summary>
+        public async Task<ResponseContract<BocciaBallDto>> UpdatePointAsync(
+            Guid athleteId, Guid pointId, AddBallPointDto dto, CancellationToken ct = default)
+        {
+            if (ValidatePoint(dto, out var floor) is { } error) return ResponseContract<BocciaBallDto>.Invalid(error);
+            var point = await context.BocciaBallCalibrations.AsNoTracking()
+                .Where(p => p.BocciaBallCalibrationId == pointId && p.Ball!.AthleteId == athleteId)
+                .Select(p => new { p.BocciaBallId })
+                .FirstOrDefaultAsync(ct);
+            if (point == null) return ResponseContract<BocciaBallDto>.NotFound("La medición no existe.");
+            var height = Math.Round(dto.RampHeightCm, 1);
+            var distance = PointDistance(dto);
+            // ExecuteUpdate: no depende del conteo de filas afectadas (ver nota de la clase).
+            await context.BocciaBallCalibrations
+                .Where(p => p.BocciaBallCalibrationId == pointId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(p => p.RampHeightCm, height)
+                    .SetProperty(p => p.DistanceCm, distance)
+                    .SetProperty(p => p.Floor, floor!)
+                    .SetProperty(p => p.IsOut, dto.IsOut), ct);
+            return ResponseContract<BocciaBallDto>.Ok(Map((await FindAsync(athleteId, point.BocciaBallId, ct))!), "Medición actualizada");
+        }
+
+        /// <summary>ES: Valida una medición; devuelve el error o null y el piso normalizado.</summary>
+        private static string? ValidatePoint(AddBallPointDto dto, out string? floor)
+        {
+            floor = BallFloors.Normalize(dto.Floor);
+            if (dto.RampHeightCm is <= 0 or > 300) return "La altura en la rampa debe estar entre 0 y 300 cm.";
+            // Con la bola fuera la distancia es opcional (0 = no se midió).
+            if (dto.IsOut ? dto.DistanceCm is < 0 or > 1250 : dto.DistanceCm is <= 0 or > 1250)
+                return "La distancia debe estar entre 0 y 1.250 cm (el largo de la cancha).";
+            if (floor == null) return "El piso debe ser baldosa, taraflex o madera.";
+            return null;
+        }
+
+        private static double PointDistance(AddBallPointDto dto) => Math.Round(Math.Max(0, dto.DistanceCm), 1);
 
         public async Task<ResponseContract<BocciaBallDto>> DeletePointAsync(
             Guid athleteId, Guid pointId, CancellationToken ct = default)
@@ -642,6 +683,7 @@ namespace BocciaCoaching.Services.Training
                     DistanceCm = p.DistanceCm,
                     MeasuredAt = p.MeasuredAt,
                     Floor = BallFloors.Normalize(p.Floor) ?? BallFloors.Baldosa,
+                    IsOut = p.IsOut,
                 }).ToList(),
             };
 
@@ -651,8 +693,12 @@ namespace BocciaCoaching.Services.Training
             {
                 var ofFloor = points.Where(p => (BallFloors.Normalize(p.Floor) ?? BallFloors.Baldosa) == floor).ToList();
                 if (ofFloor.Count == 0) continue;
-                var fit = Fit(ofFloor);
+                // Las mediciones con la bola fuera no entran en la recta: solo dicen desde qué altura se sale.
+                var fit = Fit(ofFloor.Where(p => !p.IsOut).ToList());
                 fit.Floor = floor;
+                var outs = ofFloor.Where(p => p.IsOut).ToList();
+                fit.OutCount = outs.Count;
+                fit.OutFromHeightCm = outs.Count == 0 ? null : outs.Min(p => p.RampHeightCm);
                 dto.Floors.Add(fit);
             }
 
