@@ -47,6 +47,12 @@ namespace BocciaCoaching.Models.DTO.Statistic
         public double Score { get; set; }
         /// <summary>ES: Green | Yellow | Red.</summary>
         public string? Level { get; set; }
+        /// <summary>ES: Dimensiones del cuestionario de McLean, 1 a 5 (más alto, mejor).</summary>
+        public int Sleep { get; set; }
+        public int Fatigue { get; set; }
+        public int MusclePain { get; set; }
+        public int Stress { get; set; }
+        public int Mood { get; set; }
     }
 
     public class AthleteHomeTestDto
