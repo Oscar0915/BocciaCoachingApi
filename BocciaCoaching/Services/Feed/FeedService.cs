@@ -1551,14 +1551,14 @@ namespace BocciaCoaching.Services.Feed
             }
             var list = await ModeratorsAsync(ct);
             return ResponseContract<List<FeedModeratorDto>>.Ok(list.Data!,
-                "Moderador agregado. Si tenía la sesión abierta, el acceso se activa al renovarla (máximo 15 minutos).");
+                "Moderador agregado. Si tenía la sesión abierta, el acceso se activa al renovarla (máximo 12 horas).");
         }
 
         public async Task<ResponseContract<List<FeedModeratorDto>>> RemoveModeratorAsync(Guid adminId, Guid userId, CancellationToken ct = default)
         {
             await context.UserRoles.Where(r => r.UserId == userId && r.RolId == RoleIds.Moderator).ExecuteDeleteAsync(ct);
             var list = await ModeratorsAsync(ct);
-            return ResponseContract<List<FeedModeratorDto>>.Ok(list.Data!, "Ya no es moderador. Pierde el acceso al renovar su sesión (máximo 15 minutos).");
+            return ResponseContract<List<FeedModeratorDto>>.Ok(list.Data!, "Ya no es moderador. Pierde el acceso al renovar su sesión (máximo 12 horas).");
         }
     }
 }

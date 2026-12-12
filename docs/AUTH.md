@@ -15,7 +15,7 @@
 | Variable | Valor |
 |---|---|
 | `Jwt__SigningKey` | Secreto aleatorio de 32+ bytes. Generar con `openssl rand -base64 48`. **Sin ella la app no arranca fuera de Development.** |
-| `Jwt__AccessTokenMinutes` | Opcional (por defecto 1440 = 1 día) |
+| `Jwt__AccessTokenMinutes` | Opcional (por defecto 720 = 12 horas) |
 | `Jwt__RefreshTokenDays` | Opcional (por defecto 30; deslizante: cada uso reinicia el plazo) |
 
 En Development, si no hay clave, se genera una aleatoria en cada arranque.
