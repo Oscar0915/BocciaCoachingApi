@@ -45,6 +45,8 @@ namespace BocciaCoaching.Models.DTO.AssessStrength
         public string? Hand { get; set; }
         public decimal? TargetDistance { get; set; }
         public decimal? ScoreObtained { get; set; }
+        /// <summary>ES: Desviación lateral -5..5 (solo evaluaciones importadas).</summary>
+        public int? Deviation { get; set; }
         public string? Observations { get; set; }
         public bool Status { get; set; }
         public Guid AthleteId { get; set; }

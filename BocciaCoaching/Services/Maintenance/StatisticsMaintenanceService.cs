@@ -716,6 +716,9 @@ namespace BocciaCoaching.Services.Maintenance
             // Tipo de piso de cada medición (baldosa, taraflex, madera): las existentes quedan en baldosa.
             await EnsureColumnAsync("BocciaBallCalibration", "Floor", "varchar(12) NOT NULL DEFAULT 'baldosa'", ct);
             await EnsureColumnAsync("BocciaBallCalibration", "IsOut", "tinyint(1) NOT NULL DEFAULT 0", ct);
+            // Evaluaciones de fuerza cargadas desde la planilla de Excel hecha a mano.
+            await EnsureColumnAsync("AssessStrength", "Source", "varchar(20) NULL", ct);
+            await EnsureColumnAsync("EvaluationDetailStrength", "Deviation", "int NULL", ct);
             // Macro compartido: solicitudes de cambio y chat del macro.
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `MacrocycleChangeRequest` (

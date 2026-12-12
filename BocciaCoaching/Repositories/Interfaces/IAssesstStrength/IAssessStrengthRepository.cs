@@ -1,4 +1,4 @@
-﻿﻿using BocciaCoaching.Models.DTO.AssessStrength;
+﻿using BocciaCoaching.Models.DTO.AssessStrength;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.DTO.Statistic;
 using BocciaCoaching.Models.Entities;
@@ -9,6 +9,10 @@ namespace BocciaCoaching.Repositories.Interfaces.IAssesstStrength
     {
         // Nuevo: consulta para saber si existe una evaluación activa
         Task<bool> HasActiveAssessmentAsync();
+        Task<bool> IsAthleteInTeamAsync(Guid teamId, Guid athleteId);
+        Task<List<List<(int Order, decimal? Score)>>> GetScoresOnDateAsync(Guid athleteId, DateTime day);
+        Task<Guid> ImportEvaluationAsync(AssessStrength assessment, Guid athleteId,
+            List<EvaluationDetailStrength> details, StrengthStatistics statistics);
 
         Task<ResponseContract<ResponseAddAssessStrengthDto>> CrearEvaluacion(AddAssessStrengthDto addAssessStrengthDto);
         // Nueva: crear evaluación de forma atómica solo si no hay evaluación activa en el mismo team

@@ -90,6 +90,92 @@ namespace BocciaCoaching.Services
         }
 
         /// <summary>
+        /// ES: Carga al histórico una evaluación de fuerza hecha a mano (planilla de Excel).
+        /// Queda terminada, con sus estadísticas, y no toca la evaluación activa del equipo.
+        /// No notifica al atleta: son pruebas antiguas.
+        /// </summary>
+        public async Task<ResponseContract<ImportStrengthResultDto>> ImportEvaluation(ImportStrengthEvaluationDto dto, Guid coachId)
+        {
+            try
+            {
+                var error = StrengthImport.Validate(dto, DateTime.Now);
+                if (error != null)
+                    return ResponseContract<ImportStrengthResultDto>.Fail(error);
+
+                if (!await _assessStrengthRepository.IsAthleteInTeamAsync(dto.TeamId, dto.AthleteId))
+                    return ResponseContract<ImportStrengthResultDto>.Fail("El atleta no pertenece a este equipo.");
+
+                // Mediodía: la fecha no cambia de día por la zona horaria.
+                var date = dto.EvaluationDate.Date.AddHours(12);
+                var sameDay = await _assessStrengthRepository.GetScoresOnDateAsync(dto.AthleteId, date);
+                if (sameDay.Any(existing => StrengthImport.SameScores(existing, dto.Throws)))
+                    return ResponseContract<ImportStrengthResultDto>.Fail(
+                        $"Esta evaluación ya está cargada para el {date:dd/MM/yyyy}.");
+
+                var now = DateTime.Now;
+                var hand = EvaluationHands.NormalizeHand(dto.Hand);
+                var assessment = new AssessStrength
+                {
+                    AssessStrengthId = Guid.NewGuid(),
+                    EvaluationDate = date,
+                    Description = string.IsNullOrWhiteSpace(dto.Description)
+                        ? StrengthImport.DefaultDescription(dto.FileName)
+                        : dto.Description.Trim(),
+                    State = "T",
+                    TeamId = dto.TeamId,
+                    CoachId = coachId,
+                    HandMode = hand == null ? null : EvaluationHands.Single,
+                    Hand = hand,
+                    Source = StrengthImport.Source,
+                    CreatedAt = now,
+                };
+
+                var details = dto.Throws.OrderBy(t => t.ThrowOrder).Select(t => new EvaluationDetailStrength
+                {
+                    EvaluationDetailStrengthId = Guid.NewGuid(),
+                    AssessStrengthId = assessment.AssessStrengthId,
+                    AthleteId = dto.AthleteId,
+                    ThrowOrder = t.ThrowOrder,
+                    BoxNumber = t.BoxNumber,
+                    TargetDistance = t.TargetDistance,
+                    ScoreObtained = t.ScoreObtained,
+                    Deviation = t.Deviation,
+                    Hand = hand,
+                    Status = true,
+                    IsStrength = true,
+                    // Sin posición de la bola: la planilla no la registra.
+                    CoordinateX = 0,
+                    CoordinateY = 0,
+                    CreatedAt = now,
+                }).ToList();
+
+                var stats = new StrengthStatistics
+                {
+                    StrengthStatisticsId = Guid.NewGuid(),
+                    AthleteId = dto.AthleteId,
+                    AssessStrengthId = assessment.AssessStrengthId,
+                };
+                StrengthStatsCalculator.Fill(stats, details.Select(d => (d.TargetDistance, d.ScoreObtained)).ToList());
+
+                await _assessStrengthRepository.ImportEvaluationAsync(assessment, dto.AthleteId, details, stats);
+
+                return ResponseContract<ImportStrengthResultDto>.Ok(new ImportStrengthResultDto
+                {
+                    AssessStrengthId = assessment.AssessStrengthId,
+                    EvaluationDate = date,
+                    EffectiveThrow = stats.EffectiveThrow,
+                    EffectivenessPercentage = stats.EffectivenessPercentage,
+                    AccuracyPercentage = stats.AccuracyPercentage,
+                }, "Evaluación importada");
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine(e);
+                return ResponseContract<ImportStrengthResultDto>.Fail("No se pudo importar la evaluación. Intenta nuevamente.");
+            }
+        }
+
+        /// <summary>
         /// Crear una nueva evaluación 
         /// </summary>
         /// <param name="addAssessStrengthDto"></param>

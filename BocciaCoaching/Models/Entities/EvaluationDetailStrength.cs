@@ -1,4 +1,4 @@
-﻿using BocciaCoaching.Models.Interfaces;
+using BocciaCoaching.Models.Interfaces;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
@@ -114,6 +114,9 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Mano del lanzamiento: derecha | izquierda (null = sin especificar).</summary>
         [System.ComponentModel.DataAnnotations.MaxLength(10)]
         public string? Hand { get; set; }
+
+        /// <summary>ES: Desviación lateral -5..5 (negativo izquierda, positivo derecha). Solo en evaluaciones importadas.</summary>
+        public int? Deviation { get; set; }
 
     }
 }

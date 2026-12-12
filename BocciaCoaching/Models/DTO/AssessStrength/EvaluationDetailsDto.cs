@@ -16,6 +16,8 @@ namespace BocciaCoaching.Models.DTO.AssessStrength
 
         public DateTime EvaluationDate { get; set; }
         public string? Description { get; set; }
+        /// <summary>ES: null = hecha en la app; "excel" = importada.</summary>
+        public string? Source { get; set; }
         public string? State { get; set; }
         public string? StateName { get; set; }
         public Guid TeamId { get; set; }

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿using BocciaCoaching.Data;
+﻿﻿﻿﻿﻿using BocciaCoaching.Data;
 using BocciaCoaching.Models.DTO.AssessStrength;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.DTO.Statistic;
@@ -402,6 +402,48 @@ namespace BocciaCoaching.Repositories.AssesstStrength
             }
         }
 
+        /// <summary>ES: El atleta pertenece (activo) al equipo.</summary>
+        public Task<bool> IsAthleteInTeamAsync(Guid teamId, Guid athleteId) =>
+            _context.TeamsUsers.AsNoTracking().AnyAsync(m => m.TeamId == teamId && m.UserId == athleteId && m.Status);
+
+        /// <summary>ES: Calificaciones de las evaluaciones del atleta en ese día (para no cargar la misma dos veces).</summary>
+        public async Task<List<List<(int Order, decimal? Score)>>> GetScoresOnDateAsync(Guid athleteId, DateTime day)
+        {
+            var start = day.Date;
+            var end = start.AddDays(1);
+            var rows = await _context.EvaluationDetailStrengths.AsNoTracking()
+                .Where(d => d.AthleteId == athleteId && d.AssessStrength.State != "C"
+                            && d.AssessStrength.EvaluationDate >= start && d.AssessStrength.EvaluationDate < end)
+                .Select(d => new { d.AssessStrengthId, d.ThrowOrder, d.ScoreObtained })
+                .ToListAsync();
+            return rows.GroupBy(r => r.AssessStrengthId)
+                .Select(g => g.Select(r => (r.ThrowOrder, r.ScoreObtained)).ToList())
+                .ToList();
+        }
+
+        /// <summary>
+        /// ES: Guarda de una vez una evaluación importada: la evaluación terminada, el atleta,
+        /// sus 36 lanzamientos y sus estadísticas. No pasa por la evaluación activa del equipo.
+        /// </summary>
+        public async Task<Guid> ImportEvaluationAsync(AssessStrength assessment, Guid athleteId,
+            List<EvaluationDetailStrength> details, StrengthStatistics statistics)
+        {
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            _context.AssessStrengths.Add(assessment);
+            _context.AthletesToEvaluated.Add(new AthletesToEvaluated
+            {
+                AthletesToEvaluatedId = Guid.NewGuid(),
+                CoachId = assessment.CoachId,
+                AthleteId = athleteId,
+                AssessStrengthId = assessment.AssessStrengthId,
+            });
+            _context.EvaluationDetailStrengths.AddRange(details);
+            _context.StrengthStatistics.Add(statistics);
+            await _context.SaveChangesAsync();
+            await tx.CommitAsync();
+            return assessment.AssessStrengthId;
+        }
+
         // Nuevo: implementación para consultar si existe evaluación activa
         public async Task<bool> HasActiveAssessmentAsync()
         {
@@ -529,6 +571,7 @@ namespace BocciaCoaching.Repositories.AssesstStrength
                         Hand = throwDetail.Hand,
                         TargetDistance = throwDetail.TargetDistance,
                         ScoreObtained = throwDetail.ScoreObtained,
+                        Deviation = throwDetail.Deviation,
                         Observations = throwDetail.Observations,
                         Status = throwDetail.Status,
                         AthleteId = throwDetail.AthleteId,
@@ -689,6 +732,7 @@ namespace BocciaCoaching.Repositories.AssesstStrength
                         AssessStrengthId = eval.AssessStrengthId,
                         EvaluationDate = eval.EvaluationDate,
                         Description = eval.Description,
+                        Source = eval.Source,
                         State = eval.State,
                         StateName = eval.State switch
                         {
@@ -825,6 +869,7 @@ namespace BocciaCoaching.Repositories.AssesstStrength
                         Hand = throwDetail.Hand,
                         TargetDistance = throwDetail.TargetDistance,
                         ScoreObtained = throwDetail.ScoreObtained,
+                        Deviation = throwDetail.Deviation,
                         Observations = throwDetail.Observations,
                         Status = throwDetail.Status,
                         AthleteId = throwDetail.AthleteId,
@@ -848,6 +893,7 @@ namespace BocciaCoaching.Repositories.AssesstStrength
                     Hand = assessment.Hand,
                     EvaluationDate = assessment.EvaluationDate,
                     Description = assessment.Description,
+                    Source = assessment.Source,
                     State = assessment.State,
                     StateName = assessment.State switch
                     {
