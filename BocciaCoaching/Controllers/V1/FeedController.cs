@@ -147,6 +147,32 @@ namespace BocciaCoaching.Controllers.V1
         public async Task<ActionResult<ResponseContract<FeedProfileDto>>> Profile(Guid userId, CancellationToken ct)
             => FromResult(await service.ProfileAsync(Me, userId, ct));
 
+        /// <summary>
+        /// Presentación, logros y experiencia del perfil. Solo trae lo que el lector puede ver según la
+        /// visibilidad que eligió el dueño (todos, seguidores, su equipo o solo él).
+        /// </summary>
+        [HttpGet("users/{userId:guid}/about")]
+        public async Task<ActionResult<ResponseContract<CommunityAboutDto>>> About(Guid userId, CancellationToken ct)
+            => FromResult(await service.AboutAsync(Me, userId, ct));
+
+        /// <summary>Guarda la presentación propia (titular, biografía, datos rápidos y su visibilidad).</summary>
+        [HttpPut("me/about")]
+        public async Task<ActionResult<ResponseContract<CommunityAboutDto>>> UpdateIntro(UpdateCommunityIntroDto dto, CancellationToken ct)
+            => FromResult(await service.UpdateIntroAsync(Me, dto, ct));
+
+        /// <summary>Agrega un logro (kind = achievement) o una experiencia (kind = experience).</summary>
+        [HttpPost("me/about/items")]
+        public async Task<ActionResult<ResponseContract<CommunityAboutDto>>> AddItem(SaveCommunityItemDto dto, CancellationToken ct)
+            => FromResult(await service.SaveItemAsync(Me, null, dto, ct));
+
+        [HttpPut("me/about/items/{itemId:guid}")]
+        public async Task<ActionResult<ResponseContract<CommunityAboutDto>>> UpdateItem(Guid itemId, SaveCommunityItemDto dto, CancellationToken ct)
+            => FromResult(await service.SaveItemAsync(Me, itemId, dto, ct));
+
+        [HttpDelete("me/about/items/{itemId:guid}")]
+        public async Task<ActionResult<ResponseContract<CommunityAboutDto>>> DeleteItem(Guid itemId, CancellationToken ct)
+            => FromResult(await service.DeleteItemAsync(Me, itemId, ct));
+
         [HttpPost("users/{userId:guid}/follow")]
         public async Task<ActionResult<ResponseContract<FeedProfileDto>>> Follow(Guid userId, CancellationToken ct)
             => FromResult(await service.FollowAsync(Me, userId, true, ct));
