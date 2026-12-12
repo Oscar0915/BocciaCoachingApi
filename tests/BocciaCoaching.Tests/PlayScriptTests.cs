@@ -123,4 +123,47 @@ public class PlayScriptTests
         p.Throws[1].FailZoneId.Should().BeNull(); // "ok" no es una zona prohibida
         p.ToJson().Should().NotContain("\"out\":false");
     }
+
+    [Fact]
+    public void Keeps_aerial_bounce_force_thrown_ball_out_and_new_elements()
+    {
+        const string json = """
+            {
+              "balls": [ { "id": "j", "color": "blanca", "x": 9, "y": 3 }, { "id": "a1", "color": "azul", "x": 8.6, "y": 3 } ],
+              "elements": [
+                { "id": "m", "type": "medida", "x": 9, "y": 3, "x2": 9.5, "y2": 3 },
+                { "id": "l", "type": "Línea", "x": 7.5, "y": 0, "x2": 7.5, "y2": 6, "label": "límite" }
+              ],
+              "throws": [
+                { "color": "roja", "box": 3, "kind": "aerea", "landX": 8.2, "landY": 2.9, "toX": 9.1, "toY": 3,
+                  "force": "Fuerte", "hits": [ { "ballId": "a1", "toX": 10, "toY": 3.4 } ] },
+                { "color": "roja", "box": 3, "kind": "rodando", "landX": 6, "landY": 3, "toX": 12.5, "toY": 4,
+                  "force": "media", "out": true },
+                { "color": "azul", "box": 4, "kind": "desplaza", "toX": 9, "toY": 3,
+                  "hits": [ { "ballId": "t2", "toX": 10, "toY": 3 } ] }
+              ]
+            }
+            """;
+        var p = PlayScript.Parse(json)!;
+
+        p.Elements.Select(e => e.Type).Should().Equal("medida", "linea");
+        p.Elements[0].X2.Should().Be(9.5);
+        p.Elements[1].Y2.Should().Be(6);
+        p.Elements[1].Label.Should().Be("límite");
+
+        p.Throws[0].LandX.Should().Be(8.2);
+        p.Throws[0].LandY.Should().Be(2.9);
+        p.Throws[0].Force.Should().Be("fuerte");
+        p.Throws[0].Hits.Should().ContainSingle(h => h.BallId == "a1");
+
+        // El pique solo aplica a la aérea; "media" es el valor por defecto y no se guarda.
+        p.Throws[1].LandX.Should().BeNull();
+        p.Throws[1].Force.Should().BeNull();
+        p.Throws[1].Out.Should().BeTrue();
+
+        // La bola que salió de la cancha ya no se puede golpear.
+        p.Throws[2].Hits.Should().BeEmpty();
+
+        PlayScript.Parse(p.ToJson())!.ToJson().Should().Be(p.ToJson());
+    }
 }
