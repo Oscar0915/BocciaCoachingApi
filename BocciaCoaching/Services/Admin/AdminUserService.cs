@@ -186,7 +186,7 @@ namespace BocciaCoaching.Services.Admin
             logger.LogInformation("Admin {ActorId} cambió los roles de {UserId} a {Roles}", actorId, userId, string.Join(",", dto.Roles));
 
             return ResponseContract<AdminUserDetailDto>.Ok((await repository.GetDetailAsync(userId, cancellationToken))!,
-                "Roles actualizados. Se aplican al renovar la sesión del usuario (máximo 15 minutos).");
+                "Roles actualizados. Se aplican al renovar la sesión del usuario (máximo 12 horas).");
         }
 
         public async Task<ResponseContract<bool>> SendPasswordResetCodeAsync(Guid actorId, Guid userId, CancellationToken cancellationToken = default)
@@ -230,7 +230,7 @@ namespace BocciaCoaching.Services.Admin
 
             await authRepository.RevokeAllForUserAsync(userId, "admin-revoked", cancellationToken);
             logger.LogInformation("Admin {ActorId} cerró las sesiones de {UserId}", actorId, userId);
-            return ResponseContract<bool>.Ok(true, "Sesiones cerradas. El usuario deberá iniciar sesión de nuevo (máximo 15 minutos).");
+            return ResponseContract<bool>.Ok(true, "Sesiones cerradas. El usuario deberá iniciar sesión de nuevo (máximo 12 horas).");
         }
 
         // ---------------- helpers ----------------

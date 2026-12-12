@@ -21,11 +21,13 @@ public sealed class JwtOptions
     public string PasswordResetAudience { get; set; } = "BocciaCoaching.PasswordReset";
 
     /// <summary>
-    /// Vida del access token: 15 minutos. Las apps lo renuevan solas con el refresh token, y al
-    /// renovar se comprueba que la cuenta siga activa y con los mismos roles: desactivar a un
-    /// usuario o quitarle un rol surte efecto en minutos, no en un día.
+    /// Vida del access token: 12 horas (720 min), lo que dura una jornada de entrenamiento, para
+    /// que el token no venza a mitad de una sesión aunque el celular quede sin conexión o en
+    /// segundo plano. Al renovar se comprueba que la cuenta siga activa y con los mismos roles;
+    /// desactivar a un usuario corta su refresh token de inmediato, pero el access token que ya
+    /// tiene sigue valiendo hasta que venza (máximo 12 horas).
     /// </summary>
-    public int AccessTokenMinutes { get; set; } = 15;
+    public int AccessTokenMinutes { get; set; } = 720;
 
     /// <summary>
     /// Vida del refresh token. Es deslizante: cada renovación lo rota y reinicia el plazo, así que
