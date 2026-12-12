@@ -285,6 +285,7 @@ builder.Services.AddScoped<BocciaCoaching.Services.Profile.IProfilePhotoService,
 builder.Services.AddScoped<BocciaCoaching.Services.Statistics.IMyEvaluationsService, BocciaCoaching.Services.Statistics.MyEvaluationsService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Statistics.IHandStatsService, BocciaCoaching.Services.Statistics.HandStatsService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Statistics.IStrengthThrowsService, BocciaCoaching.Services.Statistics.StrengthThrowsService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Statistics.ITeamOverviewService, BocciaCoaching.Services.Statistics.TeamOverviewService>();
 builder.Services.AddScoped<BocciaCoaching.Services.TeamHome.ITeamHomeService, BocciaCoaching.Services.TeamHome.TeamHomeService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Planning.ITechnicalCatalogService, BocciaCoaching.Services.Planning.TechnicalCatalogService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Statistics.ITrainingIndicatorsService, BocciaCoaching.Services.Statistics.TrainingIndicatorsService>();
