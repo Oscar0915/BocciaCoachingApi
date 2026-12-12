@@ -29,12 +29,16 @@ namespace BocciaCoaching.Services.Planning
 
         /// <summary>
         /// ES: cono | obstaculo (barra) | zona (objetivo) | prohibida (zona donde no vale) | flecha
-        /// (indicación de X,Y a X2,Y2) | texto (etiqueta en X,Y).
+        /// (indicación de X,Y a X2,Y2) | texto (etiqueta en X,Y) | medida (regla de X,Y a X2,Y2 que
+        /// muestra la distancia) | linea (cinta en el piso de X,Y a X2,Y2, con nombre opcional).
         /// </summary>
-        public static readonly string[] ElementTypes = { "cono", "obstaculo", "zona", "prohibida", "flecha", "texto" };
+        public static readonly string[] ElementTypes = { "cono", "obstaculo", "zona", "prohibida", "flecha", "texto", "medida", "linea" };
+
+        /// <summary>ES: Fuerza del lanzamiento (cambia la velocidad de la animación). Null = media.</summary>
+        public static readonly string[] Forces = { "suave", "media", "fuerte" };
 
         /// <summary>ES: Elementos con dos puntas (X,Y)–(X2,Y2).</summary>
-        private static bool HasEnd(string type) => type is "obstaculo" or "flecha";
+        private static bool HasEnd(string type) => type is "obstaculo" or "flecha" or "medida" or "linea";
 
         /// <summary>ES: Elementos con radio.</summary>
         private static bool IsArea(string type) => type is "zona" or "prohibida";
@@ -177,6 +181,9 @@ namespace BocciaCoaching.Services.Planning
                 var zone = !string.IsNullOrWhiteSpace(t.SuccessZoneId) && zoneRename.TryGetValue(t.SuccessZoneId.Trim(), out var z) && zones.Contains(z)
                     ? z
                     : null;
+                // Aérea con pique: cae en (LandX, LandY) y sigue rodando hasta (ToX, ToY).
+                var land = kind == "aerea" && t.LandX is { } lx && t.LandY is { } ly ? (X: X(lx), Y: Y(ly)) : ((double X, double Y)?)null;
+                var force = Norm(t.Force);
                 var fail = !string.IsNullOrWhiteSpace(t.FailZoneId) && zoneRename.TryGetValue(t.FailZoneId.Trim(), out var f) && forbidden.Contains(f)
                     ? f
                     : null;
@@ -190,13 +197,18 @@ namespace BocciaCoaching.Services.Planning
                     ToY = Y(t.ToY),
                     ViaX = t.ViaX is { } vx && t.ViaY is not null ? X(vx) : null,
                     ViaY = t.ViaY is { } vy && t.ViaX is not null ? Y(vy) : null,
+                    LandX = land?.X,
+                    LandY = land?.Y,
+                    Force = Forces.Contains(force) && force != "media" ? force : null,
+                    Out = t.Out == true ? true : null,
                     OnBallId = onBall,
                     SuccessZoneId = zone,
                     FailZoneId = fail,
                     Hits = hits,
                     Note = Trim(t.Note, 160),
                 });
-                ids.Add(id);
+                // Una bola lanzada que sale de la cancha ya no la puede golpear otro lanzamiento.
+                if (t.Out != true) ids.Add(id);
             }
             Throws = throws;
             return this;
@@ -255,6 +267,16 @@ namespace BocciaCoaching.Services.Planning
         /// <summary>ES: Punto de paso (la bola rodea por ahí).</summary>
         public double? ViaX { get; set; }
         public double? ViaY { get; set; }
+
+        /// <summary>ES: Aérea con pique: dónde cae la bola antes de seguir rodando hasta (ToX, ToY).</summary>
+        public double? LandX { get; set; }
+        public double? LandY { get; set; }
+
+        /// <summary>ES: suave | fuerte (null = media). Solo cambia la velocidad de la animación.</summary>
+        public string? Force { get; set; }
+
+        /// <summary>ES: La bola lanzada sale de la cancha (termina en el borde y se retira).</summary>
+        public bool? Out { get; set; }
 
         /// <summary>ES: Montar: bola sobre la que queda.</summary>
         public string? OnBallId { get; set; }

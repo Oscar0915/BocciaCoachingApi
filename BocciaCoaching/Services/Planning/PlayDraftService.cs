@@ -64,12 +64,17 @@ namespace BocciaCoaching.Services.Planning
             - elements: con id corto (e1, e2…) y label opcional (nombre corto que se muestra):
               conos (type "cono", x, y), obstáculos (type "obstaculo", barra de x,y a x2,y2), zonas objetivo
               (type "zona", centro x,y y radio r en metros), zonas prohibidas donde la bola no debe quedar
-              (type "prohibida", centro y radio), flechas de indicación (type "flecha", de x,y a x2,y2) y
-              textos sobre la cancha (type "texto", x, y y label).
+              (type "prohibida", centro y radio), flechas de indicación (type "flecha", de x,y a x2,y2),
+              textos sobre la cancha (type "texto", x, y y label), medidas que muestran la distancia entre dos
+              puntos (type "medida", de x,y a x2,y2) y líneas marcadas en el piso (type "linea", de x,y a x2,y2,
+              con label opcional, p. ej. "límite").
             - throws: lanzamientos en orden. color, box (1-6), kind: rodando | aerea (pasa por encima) |
               banda (rebota en la banda) | desplaza (choca y mueve otras bolas) | montar (queda encima de
               onBallId) | empuja (empuja la blanca) | bloquea (queda delante tapando el paso), toX/toY (dónde
-              queda la lanzada), viaX/viaY opcional (punto de paso para rodear un obstáculo), hits: bolas que
+              queda la lanzada), viaX/viaY opcional (punto de paso para rodear un obstáculo), landX/landY
+              opcional solo en aerea (dónde pica la bola: cae ahí y sigue rodando hasta toX/toY; si en ese tramo
+              golpea bolas, van en hits), force opcional (suave | media | fuerte), out: true si la bola lanzada
+              sale de la cancha (toX/toY en el borde por donde sale), hits: bolas que
               golpea (ballId de balls o "t1", "t2"… de lanzamientos anteriores) y dónde terminan; en una
               carambola la bola golpeada por otra bola desplazada lleva "by" con el ballId de esa bola; "out":
               true si la bola sale de la cancha (termina en el borde). successZoneId si vale cuando la bola
@@ -89,7 +94,7 @@ namespace BocciaCoaching.Services.Planning
                     "type": "object",
                     "properties": {
                       "id": { "type": "string" },
-                      "type": { "type": "string", "enum": ["cono", "obstaculo", "zona", "prohibida", "flecha", "texto"] },
+                      "type": { "type": "string", "enum": ["cono", "obstaculo", "zona", "prohibida", "flecha", "texto", "medida", "linea"] },
                       "label": { "type": "string" },
                       "x": { "type": "number" },
                       "y": { "type": "number" },
@@ -123,6 +128,10 @@ namespace BocciaCoaching.Services.Planning
                       "kind": { "type": "string", "enum": ["rodando", "aerea", "banda", "desplaza", "montar", "empuja", "bloquea"] },
                       "viaX": { "type": "number" },
                       "viaY": { "type": "number" },
+                      "landX": { "type": "number" },
+                      "landY": { "type": "number" },
+                      "force": { "type": "string", "enum": ["suave", "media", "fuerte"] },
+                      "out": { "type": "boolean" },
                       "onBallId": { "type": "string" },
                       "successZoneId": { "type": "string" },
                       "failZoneId": { "type": "string" },
