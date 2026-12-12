@@ -936,6 +936,40 @@ namespace BocciaCoaching.Services.Maintenance
                     INDEX `IX_UserBlock_Blocked` (`BlockedId`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+            // Perfil de la comunidad: presentación, logros y experiencia, cada parte con su visibilidad.
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `CommunityProfile` (
+                    `UserId`          char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Headline`        varchar(120) NULL,
+                    `Bio`             varchar(1000) NULL,
+                    `YearsExperience` int NULL,
+                    `Education`       varchar(120) NULL,
+                    `Languages`       varchar(120) NULL,
+                    `OtherRoles`      varchar(120) NULL,
+                    `Visibility`      varchar(12) NOT NULL DEFAULT 'public',
+                    `UpdatedAt`       datetime(6) NOT NULL,
+                    PRIMARY KEY (`UserId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `CommunityProfileItem` (
+                    `CommunityProfileItemId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `UserId`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Kind`         varchar(12) NOT NULL,
+                    `Category`     varchar(16) NULL,
+                    `Title`        varchar(150) NOT NULL,
+                    `Organization` varchar(150) NULL,
+                    `Place`        varchar(120) NULL,
+                    `StartYear`    int NULL,
+                    `EndYear`      int NULL,
+                    `Description`  varchar(500) NULL,
+                    `Visibility`   varchar(12) NOT NULL DEFAULT 'public',
+                    `CreatedAt`    datetime(6) NOT NULL,
+                    `UpdatedAt`    datetime(6) NOT NULL,
+                    PRIMARY KEY (`CommunityProfileItemId`),
+                    INDEX `IX_CommunityProfileItem_User` (`UserId`, `Kind`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             await EnsureColumnAsync("FeedComment", "HiddenAt", "datetime(6) NULL", ct);
             await EnsureColumnAsync("FeedComment", "HiddenReason", "varchar(300) NULL", ct);
             await EnsureColumnAsync("FeedComment", "ReportCount", "int NOT NULL DEFAULT 0", ct);
