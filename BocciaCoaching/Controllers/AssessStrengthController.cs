@@ -1,4 +1,4 @@
-﻿﻿﻿using Microsoft.AspNetCore.Authorization;
+﻿﻿using Microsoft.AspNetCore.Authorization;
 using BocciaCoaching.Infrastructure.Auth;
 using BocciaCoaching.Models.DTO.AssessStrength;
 using BocciaCoaching.Models.DTO.General;
@@ -31,6 +31,19 @@ namespace BocciaCoaching.Controllers
         {
             if (!(await _access.CanManageTeamAsync(User, user.TeamId, HttpContext.RequestAborted) && _access.IsSelfOrAdmin(User, user.CoachId))) return this.Denied<ResponseAddAssessStrengthDto>();
             var result = await _assessStrengthService.CreateEvaluation(user);
+            return Ok(result);
+        }
+
+
+        /// <summary>
+        /// ES: Carga una evaluación de fuerza hecha a mano (planilla de Excel) al histórico del atleta.
+        /// </summary>
+        [Microsoft.AspNetCore.Authorization.Authorize(Roles = BocciaCoaching.Infrastructure.Auth.AuthRoles.Coach + "," + BocciaCoaching.Infrastructure.Auth.AuthRoles.Admin)]
+        [HttpPost("Import")]
+        public async Task<ActionResult<ResponseContract<ImportStrengthResultDto>>> ImportEvaluation(ImportStrengthEvaluationDto dto)
+        {
+            if (!await _access.CanManageTeamAsync(User, dto.TeamId, HttpContext.RequestAborted)) return this.Denied<ImportStrengthResultDto>();
+            var result = await _assessStrengthService.ImportEvaluation(dto, User.GetUserId());
             return Ok(result);
         }
 

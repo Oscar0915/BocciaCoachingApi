@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace BocciaCoaching.Models.Entities
@@ -55,6 +55,10 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Mano de la evaluación cuando es con una sola: derecha | izquierda.</summary>
         [System.ComponentModel.DataAnnotations.MaxLength(10)]
         public string? Hand { get; set; }
+
+        /// <summary>ES: Origen: null = hecha en la app; "excel" = cargada desde una planilla hecha a mano.</summary>
+        [System.ComponentModel.DataAnnotations.MaxLength(20)]
+        public string? Source { get; set; }
 
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }

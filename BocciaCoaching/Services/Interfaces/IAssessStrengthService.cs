@@ -1,4 +1,4 @@
-﻿﻿using BocciaCoaching.Models.DTO.AssessStrength;
+﻿using BocciaCoaching.Models.DTO.AssessStrength;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.DTO.Statistic;
 using BocciaCoaching.Models.Entities;
@@ -8,6 +8,7 @@ namespace BocciaCoaching.Services.Interfaces
     public interface IAssessStrengthService
     {
         Task<ResponseContract<ResponseAddAssessStrengthDto>> CreateEvaluation(AddAssessStrengthDto addAssessStrengthDto);
+        Task<ResponseContract<ImportStrengthResultDto>> ImportEvaluation(ImportStrengthEvaluationDto dto, Guid coachId);
 
         Task<ResponseContract<AthletesToEvaluated>> AgregarAtletaAEvaluacion(
             RequestAddAthleteToEvaluationDto athletesToEvaluated);
