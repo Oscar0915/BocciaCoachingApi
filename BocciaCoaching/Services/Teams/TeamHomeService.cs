@@ -413,7 +413,8 @@ namespace BocciaCoaching.Services.TeamHome
                     s.Duration,
                     MicroStart = s.Microcycle!.StartDate,
                     MicroType = s.Microcycle.Type,
-                    AthleteName = s.Microcycle.Macrocycle!.AthleteName,
+                    AthleteId = s.Microcycle.Macrocycle!.AthleteId,
+                    AthleteName = s.Microcycle.Macrocycle.AthleteName,
                     MacroName = s.Microcycle.Macrocycle.Name,
                 })
                 .ToListAsync(ct);
@@ -432,6 +433,7 @@ namespace BocciaCoaching.Services.TeamHome
                     .Select(s => new TeamHomeSessionDto
                     {
                         TrainingSessionId = s.TrainingSessionId,
+                        AthleteId = s.AthleteId,
                         AthleteName = s.AthleteName,
                         MacrocycleName = s.MacroName,
                         Status = s.Status,

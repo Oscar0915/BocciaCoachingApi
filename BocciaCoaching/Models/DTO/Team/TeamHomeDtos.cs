@@ -166,6 +166,7 @@ public sealed class TeamHomeSessionsDto
 public sealed class TeamHomeSessionDto
 {
     public Guid TrainingSessionId { get; set; }
+    public Guid AthleteId { get; set; }
     public string AthleteName { get; set; } = string.Empty;
     public string MacrocycleName { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
