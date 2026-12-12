@@ -21,6 +21,7 @@ namespace BocciaCoaching.Models.DTO.AssessStrength
     public class ImportStrengthThrowDto
     {
         public int ThrowOrder { get; set; }
+        /// <summary>ES: Cajón 1-18; 0 = no registrado (formato anterior de 34 lanzamientos).</summary>
         public int BoxNumber { get; set; }
         public decimal TargetDistance { get; set; }
         /// <summary>ES: Calificación 0-5.</summary>

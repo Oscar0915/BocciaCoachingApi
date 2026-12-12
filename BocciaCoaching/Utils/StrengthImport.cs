@@ -4,14 +4,17 @@ namespace BocciaCoaching.Utils
 {
     /// <summary>
     /// ES: Reglas para cargar evaluaciones de fuerza hechas a mano (planilla "CONTROL FUERZA").
-    /// La planilla trae los 36 lanzamientos de la prueba estándar: cajón, distancia,
-    /// calificación 0-5 y desviación lateral -5..5.
+    /// Formato actual: 36 lanzamientos con cajón, distancia, calificación 0-5 y desviación
+    /// lateral -5..5. Formato anterior: 34 lanzamientos con distancia y calificación, sin
+    /// cajón (se guarda 0 = no registrado) ni desviación.
     /// </summary>
     public static class StrengthImport
     {
         public const string Source = "excel";
         public const int MaxDeviation = 5;
         public const int MaxBox = 18;
+        public const int PreviousFormatThrows = 34;
+        public static readonly int[] AllowedThrowCounts = { PreviousFormatThrows, StrengthStatsCalculator.TotalThrows };
 
         /// <summary>ES: Devuelve el primer error encontrado o null si la carga es válida.</summary>
         public static string? Validate(ImportStrengthEvaluationDto dto, DateTime today)
@@ -24,17 +27,18 @@ namespace BocciaCoaching.Utils
             if (EvaluationHands.NormalizeHand(dto.Hand) == "?") return "La mano debe ser 'derecha' o 'izquierda'.";
 
             var throws = dto.Throws ?? new();
-            if (throws.Count != StrengthStatsCalculator.TotalThrows)
-                return $"La evaluación debe tener {StrengthStatsCalculator.TotalThrows} lanzamientos y trae {throws.Count}.";
+            if (!AllowedThrowCounts.Contains(throws.Count))
+                return $"La evaluación debe tener 36 lanzamientos (formato actual) o 34 (formato anterior) y trae {throws.Count}.";
 
             var orders = throws.Select(t => t.ThrowOrder).OrderBy(o => o).ToList();
-            if (!orders.SequenceEqual(Enumerable.Range(1, StrengthStatsCalculator.TotalThrows)))
-                return "Los lanzamientos deben estar numerados del 1 al 36 sin repetir.";
+            if (!orders.SequenceEqual(Enumerable.Range(1, throws.Count)))
+                return $"Los lanzamientos deben estar numerados del 1 al {throws.Count} sin repetir.";
 
             foreach (var t in throws.OrderBy(t => t.ThrowOrder))
             {
                 var n = t.ThrowOrder;
-                if (t.BoxNumber < 1 || t.BoxNumber > MaxBox) return $"Lanzamiento {n}: el cajón debe estar entre 1 y {MaxBox}.";
+                // 0 = cajón no registrado (formato anterior).
+                if (t.BoxNumber < 0 || t.BoxNumber > MaxBox) return $"Lanzamiento {n}: el cajón debe estar entre 1 y {MaxBox}.";
                 if (!StrengthStatsCalculator.IsShort(t.TargetDistance) && !StrengthStatsCalculator.IsMedium(t.TargetDistance)
                     && !StrengthStatsCalculator.IsLong(t.TargetDistance))
                     return $"Lanzamiento {n}: la distancia debe estar entre 1,5 y 10 m.";

@@ -54,6 +54,9 @@ namespace BocciaCoaching.Tests
             var faltan = Sheet(); faltan.Throws.RemoveAt(35);
             StrengthImport.Validate(faltan, Today).Should().Contain("36 lanzamientos");
 
+            var cajon = Sheet(); cajon.Throws[0].BoxNumber = 19;
+            StrengthImport.Validate(cajon, Today).Should().Contain("cajón");
+
             var nota = Sheet(); nota.Throws[3].ScoreObtained = 6;
             StrengthImport.Validate(nota, Today).Should().Contain("Lanzamiento 4");
 
@@ -65,6 +68,36 @@ namespace BocciaCoaching.Tests
 
             var sinAtleta = Sheet(); sinAtleta.AthleteId = Guid.Empty;
             StrengthImport.Validate(sinAtleta, Today).Should().Contain("atleta");
+        }
+
+        [Fact]
+        public void Acepta_el_formato_anterior_de_34_lanzamientos_sin_cajon()
+        {
+            // Datos reales de Sep_23_BC4_EUCLIDES_GRISALES.xlsx.
+            decimal[] dist = { 7, 3, 5, 1.5m, 9.5m, 4, 8, 2, 6, 7.5m, 3.5m, 6.5m, 9, 4.5m, 2.5m, 7, 1.5m, 5.5m, 8.5m, 3.5m, 5, 8, 2, 5.5m, 9.5m, 3, 4.5m, 7.5m, 2.5m, 6, 9, 4, 8.5m, 6.5m };
+            int[] notas = { 0, 1, 3, 4, 0, 5, 2, 4, 0, 0, 5, 0, 1, 4, 2, 2, 5, 4, 0, 4, 4, 0, 5, 4, 0, 3, 4, 0, 4, 2, 1, 4, 4, 3 };
+            var dto = Sheet();
+            dto.Throws = Enumerable.Range(0, 34).Select(i => new ImportStrengthThrowDto
+            {
+                ThrowOrder = i + 1,
+                BoxNumber = 0,
+                TargetDistance = dist[i],
+                ScoreObtained = notas[i],
+            }).ToList();
+            StrengthImport.Validate(dto, Today).Should().BeNull();
+
+            var s = new StrengthStatistics();
+            StrengthStatsCalculator.Fill(s, dto.Throws.Select(t => ((decimal?)t.TargetDistance, (decimal?)t.ScoreObtained)).ToList());
+            // Igual que el Excel: 18 aciertos de 34 y 84 de 170 puntos; largos 1 de 10.
+            s.EffectiveThrow.Should().Be(18);
+            s.AccuracyPercentage.Should().Be(52.94);
+            s.EffectivenessPercentage.Should().Be(49.41);
+            s.ShortEffectivenessPercentage.Should().Be(83.33);
+            s.MediumEffectivenessPercentage.Should().Be(58.33);
+            s.LongEffectivenessPercentage.Should().Be(10);
+
+            dto.Throws.RemoveAt(33);
+            StrengthImport.Validate(dto, Today).Should().Contain("34 (formato anterior)");
         }
 
         [Fact]
