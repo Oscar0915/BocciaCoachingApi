@@ -26,11 +26,11 @@ namespace BocciaCoaching.Controllers.V1
         /// cabecera <c>X-Time-Zone</c>.
         /// </summary>
         [HttpGet("{teamId:guid}/overview")]
-        public async Task<ActionResult<ResponseContract<TeamOverviewDto>>> Get(
+        public async Task<ActionResult<ResponseContract<TeamStatsOverviewDto>>> Get(
             Guid teamId, [FromQuery] int days = 90, [FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null,
             CancellationToken ct = default)
         {
-            if (!await access.CanViewTeamAsync(User, teamId, ct)) return this.Denied<TeamOverviewDto>();
+            if (!await access.CanViewTeamAsync(User, teamId, ct)) return this.Denied<TeamStatsOverviewDto>();
             var zone = WellnessRequester.From(User, Request, options.Value).TimeZone;
             var today = TimeZoneInfo.ConvertTime(time.GetUtcNow(), zone).Date;
             if (from.HasValue || to.HasValue)

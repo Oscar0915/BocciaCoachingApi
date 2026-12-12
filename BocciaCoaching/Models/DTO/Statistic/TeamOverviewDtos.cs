@@ -5,7 +5,7 @@ namespace BocciaCoaching.Models.DTO.Statistic
     /// bienestar y las tres pruebas (fuerza, dirección y SAREMAS+) en un período.
     /// Porcentajes en escala 0-100; SAREMAS+ como % de la nota máxima (nota / 5).
     /// </summary>
-    public class TeamOverviewDto
+    public class TeamStatsOverviewDto
     {
         public Guid TeamId { get; set; }
         public DateTime From { get; set; }

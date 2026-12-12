@@ -10,13 +10,13 @@ namespace BocciaCoaching.Services.Statistics
     public interface ITeamOverviewService
     {
         /// <summary>ES: Resumen transversal del equipo en los últimos <paramref name="days"/> días hasta <paramref name="today"/>.</summary>
-        Task<ResponseContract<TeamOverviewDto>> GetAsync(Guid teamId, int days, DateTime today, CancellationToken ct = default);
+        Task<ResponseContract<TeamStatsOverviewDto>> GetAsync(Guid teamId, int days, DateTime today, CancellationToken ct = default);
 
         /// <summary>
         /// ES: Resumen del rango [<paramref name="from"/>, <paramref name="to"/>]. Los datos "de los
         /// últimos 7 días" del semáforo y las alertas se miden hasta <paramref name="to"/>.
         /// </summary>
-        Task<ResponseContract<TeamOverviewDto>> GetRangeAsync(Guid teamId, DateTime from, DateTime to, CancellationToken ct = default);
+        Task<ResponseContract<TeamStatsOverviewDto>> GetRangeAsync(Guid teamId, DateTime from, DateTime to, CancellationToken ct = default);
     }
 
     /// <summary>
@@ -46,23 +46,23 @@ namespace BocciaCoaching.Services.Statistics
         private sealed record Well(Guid AthleteId, DateTime Date, double Score, string? Level);
         private sealed record Point(Guid AthleteId, DateTime Date, double Value);
 
-        public Task<ResponseContract<TeamOverviewDto>> GetAsync(Guid teamId, int days, DateTime today, CancellationToken ct = default)
+        public Task<ResponseContract<TeamStatsOverviewDto>> GetAsync(Guid teamId, int days, DateTime today, CancellationToken ct = default)
         {
             if (!AllowedDays.Contains(days)) days = 90;
             return BuildAsync(teamId, today.Date.AddDays(-(days - 1)), today.Date, ct);
         }
 
-        public Task<ResponseContract<TeamOverviewDto>> GetRangeAsync(Guid teamId, DateTime from, DateTime to, CancellationToken ct = default)
+        public Task<ResponseContract<TeamStatsOverviewDto>> GetRangeAsync(Guid teamId, DateTime from, DateTime to, CancellationToken ct = default)
         {
             if (from.Date > to.Date)
-                return Task.FromResult(ResponseContract<TeamOverviewDto>.Invalid("La fecha inicial debe ser anterior a la final."));
+                return Task.FromResult(ResponseContract<TeamStatsOverviewDto>.Invalid("La fecha inicial debe ser anterior a la final."));
             if ((to.Date - from.Date).TotalDays + 1 > MaxRangeDays)
-                return Task.FromResult(ResponseContract<TeamOverviewDto>.Invalid("El rango puede ser de hasta 2 años."));
+                return Task.FromResult(ResponseContract<TeamStatsOverviewDto>.Invalid("El rango puede ser de hasta 2 años."));
             return BuildAsync(teamId, from.Date, to.Date, ct);
         }
 
         /// <summary>ES: Arma el resumen del rango; <paramref name="today"/> es el último día del rango.</summary>
-        private async Task<ResponseContract<TeamOverviewDto>> BuildAsync(Guid teamId, DateTime from, DateTime today, CancellationToken ct)
+        private async Task<ResponseContract<TeamStatsOverviewDto>> BuildAsync(Guid teamId, DateTime from, DateTime today, CancellationToken ct)
         {
             try
             {
@@ -137,7 +137,7 @@ namespace BocciaCoaching.Services.Statistics
                 direction = direction.Where(p => names.ContainsKey(p.AthleteId) && p.Date < endOfRange).ToList();
                 saremas = saremas.Where(p => names.ContainsKey(p.AthleteId) && p.Date < endOfRange).ToList();
 
-                var dto = new TeamOverviewDto
+                var dto = new TeamStatsOverviewDto
                 {
                     TeamId = teamId,
                     From = from,
@@ -336,12 +336,12 @@ namespace BocciaCoaching.Services.Statistics
                     })
                     .ToList();
 
-                return ResponseContract<TeamOverviewDto>.Ok(dto);
+                return ResponseContract<TeamStatsOverviewDto>.Ok(dto);
             }
             catch (Exception e)
             {
                 logger.LogError(e, "Error al armar el resumen del equipo {TeamId}", teamId);
-                return ResponseContract<TeamOverviewDto>.Fail("No se pudo cargar el resumen del equipo.");
+                return ResponseContract<TeamStatsOverviewDto>.Fail("No se pudo cargar el resumen del equipo.");
             }
         }
 
