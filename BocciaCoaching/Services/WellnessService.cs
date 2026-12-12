@@ -183,6 +183,40 @@ namespace BocciaCoaching.Services
             return ResponseContract<TeamWellnessSummaryDto>.Ok(summary);
         }
 
+        /// <summary>Días máximos del historial del equipo.</summary>
+        public const int MaxTeamHistoryDays = 90;
+
+        public async Task<ResponseContract<TeamWellnessHistoryDto>> GetTeamHistoryAsync(WellnessRequester requester, Guid teamId, int days, DateTime? to, CancellationToken cancellationToken = default)
+        {
+            var access = await CheckTeamAccessAsync<TeamWellnessHistoryDto>(requester, teamId, cancellationToken);
+            if (access is not null)
+                return access;
+
+            var span = Math.Clamp(days, 7, MaxTeamHistoryDays);
+            var end = (to ?? Today(requester)).Date;
+            var start = end.AddDays(-(span - 1));
+
+            var athletes = await repository.GetTeamAthletesAsync(teamId, cancellationToken);
+            var records = await repository.GetTeamWellnessRangeAsync(teamId, start, end, cancellationToken);
+
+            // Un registro por atleta y día (el índice único ya lo garantiza; se protege igual).
+            var unique = records
+                .GroupBy(r => (r.AthleteId, r.Date.Date))
+                .Select(g => g.Last())
+                .OrderBy(r => r.Date)
+                .ToList();
+            unique.ForEach(r => r.Date = r.Date.Date);
+
+            return ResponseContract<TeamWellnessHistoryDto>.Ok(new TeamWellnessHistoryDto
+            {
+                TeamId = teamId,
+                From = start,
+                To = end,
+                Athletes = athletes.OrderBy(a => a.AthleteName).ToList(),
+                Records = unique
+            });
+        }
+
         // ---------------- helpers ----------------
 
         private async Task<ResponseContract<ResponseDailyWellnessDto>> CreateAsync(

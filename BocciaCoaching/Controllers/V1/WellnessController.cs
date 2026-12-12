@@ -108,6 +108,17 @@ namespace BocciaCoaching.Controllers.V1
             => FromResult(await wellnessService.GetTeamWellnessByDateAsync(Requester, teamId, date, cancellationToken));
 
         /// <summary>
+        /// Historial de bienestar del equipo: los registros de cada atleta en los últimos
+        /// <paramref name="days"/> días (7 a 90) hasta <paramref name="to"/> (por defecto, hoy). Solo el entrenador del equipo.
+        /// </summary>
+        [HttpGet("~/api/v1/teams/{teamId:guid}/wellness/history")]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<ActionResult<ResponseContract<TeamWellnessHistoryDto>>> GetTeamHistory(
+            Guid teamId, [FromQuery] int days = 30, [FromQuery] DateTime? to = null, CancellationToken cancellationToken = default)
+            => FromResult(await wellnessService.GetTeamHistoryAsync(Requester, teamId, days, to, cancellationToken));
+
+        /// <summary>
         /// Resumen del día para el entrenador: cuántos en verde/amarillo/rojo, los rojos primero y quién falta.
         /// </summary>
         [HttpGet("~/api/v1/teams/{teamId:guid}/wellness/summary")]

@@ -164,5 +164,33 @@ namespace BocciaCoaching.Repositories.Wellness
                 .Select(ToDto)
                 .ToListAsync(cancellationToken);
         }
+    
+        public Task<List<TeamWellnessDayDto>> GetTeamWellnessRangeAsync(Guid teamId, DateTime from, DateTime to, CancellationToken cancellationToken = default)
+        {
+            var athleteIds = TeamAthletes(teamId).Select(tu => tu.UserId);
+            var start = from.Date;
+            var end = to.Date.AddDays(1);
+
+            return context.DailyWellnessAssessments
+                .AsNoTracking()
+                .Where(w => athleteIds.Contains(w.AthleteId))
+                .Where(w => w.ScaleVersion == DailyWellness.McLeanScaleVersion)
+                .Where(w => w.AssessmentDate >= start && w.AssessmentDate < end)
+                .OrderBy(w => w.AssessmentDate)
+                .Select(w => new TeamWellnessDayDto
+                {
+                    AthleteId = w.AthleteId,
+                    Date = w.AssessmentDate,
+                    Sleep = w.Sleep,
+                    Fatigue = w.Fatigue,
+                    MusclePain = w.MusclePain,
+                    Stress = w.Stress,
+                    Mood = w.Mood,
+                    TotalScore = w.TotalScore,
+                    AverageScore = w.AverageScore,
+                    ReadinessLevel = w.ReadinessLevel
+                })
+                .ToListAsync(cancellationToken);
+        }
     }
 }

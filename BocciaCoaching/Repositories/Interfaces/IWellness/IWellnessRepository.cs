@@ -44,5 +44,8 @@ namespace BocciaCoaching.Repositories.Interfaces.IWellness
         /// ES: Cuestionarios del día de los atletas del equipo (aunque los hayan registrado sin indicar equipo).
         /// </summary>
         Task<List<ResponseDailyWellnessDto>> GetTeamWellnessByDateAsync(Guid teamId, DateTime date, CancellationToken cancellationToken = default);
+
+        /// <summary>ES: Registros McLean de los atletas del equipo entre <paramref name="from"/> y <paramref name="to"/> (días incluidos).</summary>
+        Task<List<TeamWellnessDayDto>> GetTeamWellnessRangeAsync(Guid teamId, DateTime from, DateTime to, CancellationToken cancellationToken = default);
     }
 }
