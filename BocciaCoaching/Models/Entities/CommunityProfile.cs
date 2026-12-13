@@ -63,6 +63,10 @@ namespace BocciaCoaching.Models.Entities
         [MaxLength(12)]
         public string Visibility { get; set; } = ProfileVisibility.Public;
 
+        /// <summary>ES: Visibilidad de "Logros de mis deportistas" (logros en los que lo marcaron sus deportistas).</summary>
+        [MaxLength(12)]
+        public string AthletesVisibility { get; set; } = ProfileVisibility.Public;
+
         public DateTime UpdatedAt { get; set; }
     }
 
