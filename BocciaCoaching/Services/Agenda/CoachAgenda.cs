@@ -79,9 +79,22 @@ namespace BocciaCoaching.Models.DTO.Agenda
         /// <summary>ES: Hora programada "HH:mm" (opcional; puede haber varias sesiones el mismo día).</summary>
         public string? ScheduledTime { get; set; }
         public DateTime CreatedAt { get; set; }
+
+        /// <summary>ES: Lanzamientos de las tandas ya hechas.</summary>
+        public int DoneThrows { get; set; }
+
+        /// <summary>ES: Bloques de la sesión en orden, con sus lanzamientos (para la barra de reparto).</summary>
+        public List<AgendaBlockDto> Blocks { get; set; } = new();
     }
 
     /// <summary>ES: Microciclo de un atleta que cae en el rango (para la vista por atleta).</summary>
+    public sealed class AgendaBlockDto
+    {
+        public string Name { get; set; } = string.Empty;
+        public int Throws { get; set; }
+        public bool IsTheory { get; set; }
+    }
+
     public sealed class AgendaMicroDto
     {
         public Guid MicrocycleId { get; set; }
@@ -194,6 +207,24 @@ namespace BocciaCoaching.Services.Agenda
                 })
                 .ToListAsync(ct);
 
+            // Bloques y lanzamientos hechos de cada sesión (tablero de la semana).
+            var sessionIds = sessions.Select(s => s.TrainingSessionId).ToList();
+            var parts = await context.SessionParts.AsNoTracking()
+                .Where(p => sessionIds.Contains(p.TrainingSessionId))
+                .Select(p => new
+                {
+                    p.TrainingSessionId,
+                    p.Name,
+                    p.Order,
+                    IsTheory = p.QuizId != null,
+                    Throws = p.Sections.Sum(x => (int?)x.NumberOfThrows) ?? 0,
+                    Done = p.Sections
+                        .Where(x => x.EndTime != null || x.Status == "terminada" || x.Status == "finalizada" || x.Status == "completada")
+                        .Sum(x => (int?)x.NumberOfThrows) ?? 0,
+                })
+                .ToListAsync(ct);
+            var partsBySession = parts.GroupBy(p => p.TrainingSessionId).ToDictionary(g => g.Key, g => g.OrderBy(p => p.Order).ToList());
+
             var microById = micros.ToDictionary(m => m.MicrocycleId);
             var result = new CoachAgendaDto
             {
@@ -227,6 +258,7 @@ namespace BocciaCoaching.Services.Agenda
                 var m = microById[s.MicrocycleId];
                 var date = m.StartDate.Date.AddDays(DayOffset(s.DayOfWeek));
                 if (date < from || date > to) continue;
+                var ps = partsBySession.GetValueOrDefault(s.TrainingSessionId);
                 result.Sessions.Add(new AgendaSessionDto
                 {
                     TrainingSessionId = s.TrainingSessionId,
@@ -248,6 +280,9 @@ namespace BocciaCoaching.Services.Agenda
                     EndTime = s.EndTime,
                     ScheduledTime = s.ScheduledTime,
                     CreatedAt = s.CreatedAt,
+                    DoneThrows = ps?.Sum(p => p.Done) ?? 0,
+                    Blocks = ps?.Select(p => new AgendaBlockDto { Name = p.Name, Throws = p.Throws, IsTheory = p.IsTheory }).ToList()
+                             ?? new List<AgendaBlockDto>(),
                 });
             }
             result.Sessions = result.Sessions
