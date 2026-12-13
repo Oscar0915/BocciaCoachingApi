@@ -289,6 +289,8 @@ namespace BocciaCoaching.Services.Feed
         Task<ResponseContract<CommunityAboutDto>> UpdateIntroAsync(Guid me, UpdateCommunityIntroDto dto, CancellationToken ct = default);
         Task<ResponseContract<CommunityAboutDto>> SaveItemAsync(Guid me, Guid? itemId, SaveCommunityItemDto dto, CancellationToken ct = default);
         Task<ResponseContract<CommunityAboutDto>> DeleteItemAsync(Guid me, Guid itemId, CancellationToken ct = default);
+        Task<ResponseContract<CommunityAboutDto>> SetAthletesVisibilityAsync(Guid me, string visibility, CancellationToken ct = default);
+        Task<ResponseContract<CommunityAboutDto>> ShowAthleteAchievementAsync(Guid me, Guid achievementId, bool show, CancellationToken ct = default);
         Task<ResponseContract<FeedProfileDto>> FollowAsync(Guid me, Guid userId, bool follow, CancellationToken ct = default);
         Task<ResponseContract<List<FeedPersonDto>>> PeopleAsync(Guid me, string? q, CancellationToken ct = default);
         Task<ResponseContract<List<FeedPersonDto>>> FollowListAsync(Guid me, Guid userId, bool followers, CancellationToken ct = default);

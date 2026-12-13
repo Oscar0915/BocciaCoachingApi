@@ -569,6 +569,30 @@ namespace BocciaCoaching.Services.Maintenance
                 WHERE a.`TeamId` IS NULL AND a.`TeamName` IS NULL AND a.`CoachId` IS NOT NULL
                   AND a.`CreatedAt` < '2026-12-08';
                 """, ct);
+            // Varios entrenadores por logro (selección, región y club). Los logros anteriores pasan su
+            // único entrenador a la tabla nueva una sola vez.
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `AthleteAchievementCoach` (
+                    `AthleteAchievementCoachId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AthleteAchievementId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CoachId`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `CoachName`     varchar(150) NULL,
+                    `TeamName`      varchar(150) NULL,
+                    `ShowOnProfile` tinyint(1) NOT NULL DEFAULT 1,
+                    `CreatedAt`     datetime(6) NOT NULL,
+                    PRIMARY KEY (`AthleteAchievementCoachId`),
+                    INDEX `IX_AthleteAchievementCoach_Achievement` (`AthleteAchievementId`),
+                    INDEX `IX_AthleteAchievementCoach_Coach` (`CoachId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                INSERT INTO `AthleteAchievementCoach`
+                    (`AthleteAchievementCoachId`, `AthleteAchievementId`, `CoachId`, `CoachName`, `TeamName`, `ShowOnProfile`, `CreatedAt`)
+                SELECT UUID(), a.`AthleteAchievementId`, a.`CoachId`, a.`CoachName`, a.`TeamName`, 1, a.`CreatedAt`
+                FROM `AthleteAchievement` a
+                WHERE (a.`CoachId` IS NOT NULL OR a.`CoachName` IS NOT NULL)
+                  AND NOT EXISTS (SELECT 1 FROM `AthleteAchievementCoach` c WHERE c.`AthleteAchievementId` = a.`AthleteAchievementId`);
+                """, ct);
             await EnsureColumnAsync("SaremasEvaluation", "TemplateId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
             await EnsureColumnAsync("SaremasEvaluation", "TemplateName", "varchar(120) NULL", ct);
             await EnsureColumnAsync("SaremasEvaluation", "PlanJson", "text NULL", ct);
@@ -970,6 +994,8 @@ namespace BocciaCoaching.Services.Maintenance
                     INDEX `IX_CommunityProfileItem_User` (`UserId`, `Kind`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+            // Quién ve la sección "Logros de mis deportistas" del perfil del entrenador.
+            await EnsureColumnAsync("CommunityProfile", "AthletesVisibility", "varchar(12) NOT NULL DEFAULT 'public'", ct);
             await EnsureColumnAsync("FeedComment", "HiddenAt", "datetime(6) NULL", ct);
             await EnsureColumnAsync("FeedComment", "HiddenReason", "varchar(300) NULL", ct);
             await EnsureColumnAsync("FeedComment", "ReportCount", "int NOT NULL DEFAULT 0", ct);

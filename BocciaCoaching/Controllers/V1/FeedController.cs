@@ -173,6 +173,16 @@ namespace BocciaCoaching.Controllers.V1
         public async Task<ActionResult<ResponseContract<CommunityAboutDto>>> DeleteItem(Guid itemId, CancellationToken ct)
             => FromResult(await service.DeleteItemAsync(Me, itemId, ct));
 
+        /// <summary>Quién ve "Logros de mis deportistas" (public, followers, team o private).</summary>
+        [HttpPut("me/about/athletes")]
+        public async Task<ActionResult<ResponseContract<CommunityAboutDto>>> AthletesVisibility(CommunityVisibilityDto dto, CancellationToken ct)
+            => FromResult(await service.SetAthletesVisibilityAsync(Me, dto.Visibility, ct));
+
+        /// <summary>Muestra u oculta en el perfil propio un logro en el que un deportista lo marcó como entrenador.</summary>
+        [HttpPut("me/about/athletes/{achievementId:guid}")]
+        public async Task<ActionResult<ResponseContract<CommunityAboutDto>>> ShowAthleteAchievement(Guid achievementId, CommunityShowDto dto, CancellationToken ct)
+            => FromResult(await service.ShowAthleteAchievementAsync(Me, achievementId, dto.Show, ct));
+
         [HttpPost("users/{userId:guid}/follow")]
         public async Task<ActionResult<ResponseContract<FeedProfileDto>>> Follow(Guid userId, CancellationToken ct)
             => FromResult(await service.FollowAsync(Me, userId, true, ct));

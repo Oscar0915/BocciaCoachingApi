@@ -14,6 +14,56 @@ namespace BocciaCoaching.Services.Feed
         public CommunityIntroDto? Intro { get; set; }
         public List<CommunityItemDto> Achievements { get; set; } = new();
         public List<CommunityItemDto> Experience { get; set; } = new();
+
+        /// <summary>ES: Logros de sus deportistas (null si el lector no puede ver la sección o no hay ninguno).</summary>
+        public CommunityAthleteAchievementsDto? Athletes { get; set; }
+    }
+
+    /// <summary>ES: Logros en los que sus deportistas marcaron al usuario como entrenador.</summary>
+    public sealed class CommunityAthleteAchievementsDto
+    {
+        /// <summary>ES: Solo se envía al dueño.</summary>
+        public string? Visibility { get; set; }
+        public int Gold { get; set; }
+        public int Silver { get; set; }
+        public int Bronze { get; set; }
+        public int Tournaments { get; set; }
+        public List<CommunityAthleteAchievementDto> Items { get; set; } = new();
+    }
+
+    public sealed class CommunityAthleteAchievementDto
+    {
+        public Guid AchievementId { get; set; }
+        public Guid AthleteId { get; set; }
+        public string AthleteName { get; set; } = string.Empty;
+        public string? AthleteImage { get; set; }
+        public string Tournament { get; set; } = string.Empty;
+        public DateTime EventDate { get; set; }
+        public string Level { get; set; } = "local";
+        public string Medal { get; set; } = "participacion";
+        public int? Position { get; set; }
+        public string? Category { get; set; }
+        public string? Modality { get; set; }
+        public string? Location { get; set; }
+
+        /// <summary>ES: Equipo con el que compitió el deportista.</summary>
+        public string? TeamName { get; set; }
+
+        /// <summary>ES: Los demás entrenadores marcados en el logro.</summary>
+        public List<string> OtherCoaches { get; set; } = new();
+
+        /// <summary>ES: Solo para el dueño: lo ocultó de su perfil.</summary>
+        public bool Hidden { get; set; }
+    }
+
+    public sealed class CommunityVisibilityDto
+    {
+        public string Visibility { get; set; } = ProfileVisibility.Public;
+    }
+
+    public sealed class CommunityShowDto
+    {
+        public bool Show { get; set; } = true;
     }
 
     public sealed class CommunityIntroDto
@@ -73,6 +123,7 @@ namespace BocciaCoaching.Services.Feed
     public static class CommunityAbout
     {
         public const int MaxItemsPerKind = 30;
+        public const int MaxAthleteAchievements = 100;
 
         public static string? Trim(string? v, int max)
         {
@@ -158,8 +209,12 @@ namespace BocciaCoaching.Services.Feed
             };
             var visible = CommunityAbout.Order(items.Where(i => See(i.Visibility))).ToList();
 
+            var athletes = await AthleteAchievementsAsync(userId, isMe,
+                See(profile?.AthletesVisibility ?? ProfileVisibility.Public), profile?.AthletesVisibility, ct);
+
             return ResponseContract<CommunityAboutDto>.Ok(new CommunityAboutDto
             {
+                Athletes = athletes,
                 UserId = userId,
                 IsMe = isMe,
                 Intro = profile == null || !See(profile.Visibility)
@@ -177,6 +232,107 @@ namespace BocciaCoaching.Services.Feed
                 Achievements = visible.Where(i => i.Kind == CommunityItemKinds.Achievement).Select(Map).ToList(),
                 Experience = visible.Where(i => i.Kind == CommunityItemKinds.Experience).Select(Map).ToList(),
             });
+        }
+
+        /// <summary>
+        /// ES: Logros en los que marcaron al usuario como entrenador. Al dueño le llegan también los ocultos
+        /// (marcados) y la visibilidad de la sección; a los demás, solo los visibles si pueden ver la sección.
+        /// </summary>
+        private async Task<CommunityAthleteAchievementsDto?> AthleteAchievementsAsync(
+            Guid coachId, bool isMe, bool canSee, string? visibility, CancellationToken ct)
+        {
+            if (!canSee) return null;
+            var rows = await (from c in context.AthleteAchievementCoaches.AsNoTracking()
+                              join a in context.AthleteAchievements.AsNoTracking() on c.AthleteAchievementId equals a.AthleteAchievementId
+                              where c.CoachId == coachId && (isMe || c.ShowOnProfile)
+                              orderby a.EventDate descending
+                              select new { a, c.ShowOnProfile })
+                .ToListAsync(ct);
+            // Un mismo logro una sola vez (por si quedó marcado dos veces).
+            rows = rows.GroupBy(r => r.a.AthleteAchievementId).Select(g => g.First()).ToList();
+            if (rows.Count == 0) return isMe ? new CommunityAthleteAchievementsDto { Visibility = visibility ?? ProfileVisibility.Public } : null;
+
+            var shown = rows.Where(r => r.ShowOnProfile).Select(r => r.a).ToList();
+            var page = rows.Take(CommunityAbout.MaxAthleteAchievements).ToList();
+            var ids = page.Select(r => r.a.AthleteAchievementId).ToList();
+            var athleteIds = page.Select(r => r.a.AthleteId).Distinct().ToList();
+            var people = await context.Users.AsNoTracking()
+                .Where(u => athleteIds.Contains(u.UserId))
+                .Select(u => new { u.UserId, u.FirstName, u.LastName, u.Image })
+                .ToDictionaryAsync(u => u.UserId, ct);
+            var others = await context.AthleteAchievementCoaches.AsNoTracking()
+                .Where(c => ids.Contains(c.AthleteAchievementId) && c.CoachId != coachId)
+                .Select(c => new { c.AthleteAchievementId, c.CoachId, c.CoachName })
+                .ToListAsync(ct);
+            var otherIds = others.Where(o => o.CoachId != null).Select(o => o.CoachId!.Value).Distinct().ToList();
+            var otherNames = await context.Users.AsNoTracking()
+                .Where(u => otherIds.Contains(u.UserId))
+                .Select(u => new { u.UserId, u.FirstName, u.LastName })
+                .ToDictionaryAsync(u => u.UserId, u => $"{u.FirstName} {u.LastName}".Trim(), ct);
+
+            return new CommunityAthleteAchievementsDto
+            {
+                Visibility = isMe ? visibility ?? ProfileVisibility.Public : null,
+                Gold = shown.Count(a => a.Medal == "oro"),
+                Silver = shown.Count(a => a.Medal == "plata"),
+                Bronze = shown.Count(a => a.Medal == "bronce"),
+                Tournaments = shown.Count,
+                Items = page.Select(r =>
+                {
+                    var a = r.a;
+                    var p = people.TryGetValue(a.AthleteId, out var u) ? u : null;
+                    return new CommunityAthleteAchievementDto
+                    {
+                        AchievementId = a.AthleteAchievementId,
+                        AthleteId = a.AthleteId,
+                        AthleteName = p == null ? "Deportista" : $"{p.FirstName} {p.LastName}".Trim(),
+                        AthleteImage = p?.Image,
+                        Tournament = a.Tournament,
+                        EventDate = a.EventDate,
+                        Level = a.Level,
+                        Medal = a.Medal,
+                        Position = a.Position,
+                        Category = a.Category,
+                        Modality = a.Modality,
+                        Location = a.Location,
+                        TeamName = a.TeamName,
+                        OtherCoaches = others
+                            .Where(o => o.AthleteAchievementId == a.AthleteAchievementId)
+                            .Select(o => o.CoachId is { } oid && otherNames.TryGetValue(oid, out var n) ? n : o.CoachName)
+                            .Where(n => !string.IsNullOrWhiteSpace(n))
+                            .Select(n => n!)
+                            .Distinct()
+                            .ToList(),
+                        Hidden = isMe && !r.ShowOnProfile,
+                    };
+                }).ToList(),
+            };
+        }
+
+        public async Task<ResponseContract<CommunityAboutDto>> SetAthletesVisibilityAsync(Guid me, string visibility, CancellationToken ct = default)
+        {
+            var v = ProfileVisibility.Normalize(visibility);
+            if (v == null) return ResponseContract<CommunityAboutDto>.Invalid("Elige quién puede ver los logros de tus deportistas.");
+            var p = await context.CommunityProfiles.FirstOrDefaultAsync(x => x.UserId == me, ct);
+            if (p == null)
+            {
+                p = new CommunityProfile { UserId = me };
+                context.CommunityProfiles.Add(p);
+            }
+            p.AthletesVisibility = v;
+            p.UpdatedAt = DateTime.UtcNow;
+            await context.SaveChangesAsync(ct);
+            return await AboutAsync(me, me, ct);
+        }
+
+        public async Task<ResponseContract<CommunityAboutDto>> ShowAthleteAchievementAsync(Guid me, Guid achievementId, bool show, CancellationToken ct = default)
+        {
+            var links = await context.AthleteAchievementCoaches
+                .Where(c => c.AthleteAchievementId == achievementId && c.CoachId == me).ToListAsync(ct);
+            if (links.Count == 0) return ResponseContract<CommunityAboutDto>.NotFound("No te marcaron como entrenador en ese logro.");
+            links.ForEach(l => l.ShowOnProfile = show);
+            await context.SaveChangesAsync(ct);
+            return await AboutAsync(me, me, ct);
         }
 
         public async Task<ResponseContract<CommunityAboutDto>> UpdateIntroAsync(Guid me, UpdateCommunityIntroDto dto, CancellationToken ct = default)
