@@ -200,6 +200,10 @@ namespace BocciaCoaching.Services
                     var dayLower = dto.DayOfWeek.ToLower().Trim();
                     if (!ValidDays.Contains(dayLower))
                         return ResponseContract<TrainingSessionResponseDto>.Fail($"Día inválido. Valores permitidos: {string.Join(", ", ValidDays)}");
+                    // Cambiar de día solo mientras la sesión no se haya iniciado.
+                    if (dayLower != (session.DayOfWeek ?? "").Trim().ToLower() &&
+                        !BocciaCoaching.Services.Training.SessionScheduleService.NotStarted(session))
+                        return ResponseContract<TrainingSessionResponseDto>.Fail("Solo se puede cambiar el día de una sesión que aún no se ha iniciado.");
                     session.DayOfWeek = dayLower;
                 }
 
