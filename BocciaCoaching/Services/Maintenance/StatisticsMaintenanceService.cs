@@ -704,6 +704,20 @@ namespace BocciaCoaching.Services.Maintenance
                 """, ct);
             // Jugada animada del ejercicio (banco y sesiones).
             await EnsureColumnAsync("BankExercise", "PlayJson", "text NULL", ct);
+            // Bloques propios del entrenador en su banco de ejercicios.
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `BankBlock` (
+                    `BankBlockId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `OwnerId`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Key`         varchar(20) NOT NULL,
+                    `Name`        varchar(40) NOT NULL,
+                    `Order`       int NOT NULL DEFAULT 0,
+                    `CreatedAt`   datetime(6) NOT NULL,
+                    PRIMARY KEY (`BankBlockId`),
+                    UNIQUE KEY `UX_BankBlock_Key` (`Key`),
+                    KEY `IX_BankBlock_Owner` (`OwnerId`)
+                ) CHARACTER SET utf8mb4;
+                """, ct);
             await EnsureColumnAsync("SessionSection", "PlayJson", "text NULL", ct);
             // Ejercicios base del Modelo COA editados en el back office.
             await EnsureColumnAsync("BankExercise", "BaseKey", "varchar(40) NULL", ct);

@@ -86,6 +86,13 @@ namespace BocciaCoaching.Services.Planning
         Task<ResponseContract<BankExerciseDto>> UpdateAsync(Guid userId, bool isAdmin, Guid id, SaveBankExerciseDto dto, CancellationToken ct = default);
         Task<ResponseContract<bool>> DeleteAsync(Guid userId, bool isAdmin, Guid id, CancellationToken ct = default);
 
+        // ── Bloques propios del entrenador y mover ejercicios entre bloques ──
+        Task<ResponseContract<List<BankBlockDto>>> BlocksAsync(Guid userId, CancellationToken ct = default);
+        Task<ResponseContract<BankBlockDto>> CreateBlockAsync(Guid userId, SaveBankBlockDto dto, CancellationToken ct = default);
+        Task<ResponseContract<BankBlockDto>> RenameBlockAsync(Guid userId, Guid blockId, SaveBankBlockDto dto, CancellationToken ct = default);
+        Task<ResponseContract<bool>> DeleteBlockAsync(Guid userId, Guid blockId, CancellationToken ct = default);
+        Task<ResponseContract<BankExerciseDto>> MoveAsync(Guid userId, bool isAdmin, Guid id, MoveBankExerciseDto dto, CancellationToken ct = default);
+
         // ── Back office: ejercicios base del Modelo COA ──
         Task<ResponseContract<List<BankExerciseDto>>> ListBaseAsync(CancellationToken ct = default);
         Task<ResponseContract<BankExerciseDto>> SaveBaseAsync(Guid adminId, string componentKey, string code, SaveBankExerciseDto dto, CancellationToken ct = default);
@@ -97,7 +104,7 @@ namespace BocciaCoaching.Services.Planning
     /// catálogo técnico) más los que crean los entrenadores, visibles solo para su autor, para los
     /// entrenadores de un equipo o para todos.
     /// </summary>
-    public sealed class ExerciseBankService(
+    public sealed partial class ExerciseBankService(
         ApplicationDbContext context,
         ITechnicalCatalogService catalog,
         ILogger<ExerciseBankService> logger) : IExerciseBankService
@@ -254,9 +261,15 @@ namespace BocciaCoaching.Services.Planning
             var teamIds = rows.Where(r => r.TeamId != null).Select(r => r.TeamId!.Value).Distinct().ToList();
             var teams = await context.Teams.AsNoTracking().Where(t => teamIds.Contains(t.TeamId))
                 .Select(t => new { t.TeamId, t.NameTeam }).ToDictionaryAsync(t => t.TeamId, t => t.NameTeam, ct);
-            return rows.Select(r => Map(r, userId, names,
-                users.GetValueOrDefault(r.OwnerId, "Entrenador"),
-                r.TeamId is { } t ? teams.GetValueOrDefault(t) : null)).ToList();
+            var blockNames = await BlockNamesAsync(rows.Select(r => r.ComponentKey), ct);
+            return rows.Select(r =>
+            {
+                var dto = Map(r, userId, names,
+                    users.GetValueOrDefault(r.OwnerId, "Entrenador"),
+                    r.TeamId is { } t ? teams.GetValueOrDefault(t) : null);
+                if (blockNames.TryGetValue(r.ComponentKey, out var block)) dto.ComponentName = block;
+                return dto;
+            }).ToList();
         }
 
         private static BankExerciseDto Map(BankExercise r, Guid userId, TechnicalNames names, string author, string? teamName) => new()
@@ -305,11 +318,12 @@ namespace BocciaCoaching.Services.Planning
         }
 
         /// <summary>ES: Valida y copia los datos al ejercicio. Devuelve el error o null.</summary>
-        public static string? Apply(BankExercise e, SaveBankExerciseDto dto, IReadOnlyCollection<Guid> myTeams)
+        public static string? Apply(BankExercise e, SaveBankExerciseDto dto, IReadOnlyCollection<Guid> myTeams,
+            IReadOnlyCollection<string>? myBlocks = null)
         {
             var component = Norm(dto.ComponentKey);
-            if (!MicroTemplateCatalog.ComponentKeys.Contains(component))
-                return "El componente debe ser Propulsión, SAREMAS+, 2x1 o Escenarios.";
+            if (!MicroTemplateCatalog.ComponentKeys.Contains(component) && myBlocks?.Contains(component) != true)
+                return "Elige un bloque: Propulsión, SAREMAS+, 2x1, Escenarios o uno de tus bloques.";
             var name = (dto.Name ?? "").Trim();
             if (name.Length == 0) return "Escribe el nombre del ejercicio.";
             if (name.Length > 80) return "El nombre no puede superar 80 caracteres.";
@@ -386,7 +400,7 @@ namespace BocciaCoaching.Services.Planning
             try
             {
                 var e = new BankExercise { OwnerId = userId, CreatedAt = DateTime.Now };
-                var error = Apply(e, dto, await CoachTeamsAsync(userId, ct));
+                var error = Apply(e, dto, await CoachTeamsAsync(userId, ct), await BlockKeysAsync(userId, ct));
                 if (error != null) return ResponseContract<BankExerciseDto>.Invalid(error);
                 context.BankExercises.Add(e);
                 await context.SaveChangesAsync(ct);
@@ -410,7 +424,7 @@ namespace BocciaCoaching.Services.Planning
                 if (e is null) return ResponseContract<BankExerciseDto>.NotFound("El ejercicio no existe.");
                 if (e.OwnerId != userId && !isAdmin)
                     return ResponseContract<BankExerciseDto>.Forbidden("Solo quien creó el ejercicio puede editarlo.");
-                var error = Apply(e, dto, await CoachTeamsAsync(e.OwnerId, ct));
+                var error = Apply(e, dto, await CoachTeamsAsync(e.OwnerId, ct), await BlockKeysAsync(e.OwnerId, ct));
                 if (error != null) return ResponseContract<BankExerciseDto>.Invalid(error);
                 await context.SaveChangesAsync(ct);
                 return ResponseContract<BankExerciseDto>.Ok(
