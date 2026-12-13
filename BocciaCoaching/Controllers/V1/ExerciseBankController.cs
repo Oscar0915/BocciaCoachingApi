@@ -36,6 +36,29 @@ namespace BocciaCoaching.Controllers.V1
         public async Task<ActionResult<ResponseContract<BankExerciseDto>>> Update(Guid id, SaveBankExerciseDto dto, CancellationToken ct)
             => FromResult(await service.UpdateAsync(User.GetUserId(), IsAdmin, id, dto, ct));
 
+        /// <summary>Bloques del banco: los del Modelo COA y los propios del entrenador (solo él los ve).</summary>
+        [HttpGet("blocks")]
+        public async Task<ActionResult<ResponseContract<List<BankBlockDto>>>> Blocks(CancellationToken ct)
+            => FromResult(await service.BlocksAsync(User.GetUserId(), ct));
+
+        [HttpPost("blocks")]
+        public async Task<ActionResult<ResponseContract<BankBlockDto>>> CreateBlock(SaveBankBlockDto dto, CancellationToken ct)
+            => FromResult(await service.CreateBlockAsync(User.GetUserId(), dto, ct));
+
+        [HttpPut("blocks/{blockId:guid}")]
+        public async Task<ActionResult<ResponseContract<BankBlockDto>>> RenameBlock(Guid blockId, SaveBankBlockDto dto, CancellationToken ct)
+            => FromResult(await service.RenameBlockAsync(User.GetUserId(), blockId, dto, ct));
+
+        /// <summary>Borra un bloque propio sin ejercicios.</summary>
+        [HttpDelete("blocks/{blockId:guid}")]
+        public async Task<ActionResult<ResponseContract<bool>>> DeleteBlock(Guid blockId, CancellationToken ct)
+            => FromResult(await service.DeleteBlockAsync(User.GetUserId(), blockId, ct));
+
+        /// <summary>Cambia un ejercicio propio de bloque (tablero del banco).</summary>
+        [HttpPut("{id:guid}/block")]
+        public async Task<ActionResult<ResponseContract<BankExerciseDto>>> Move(Guid id, MoveBankExerciseDto dto, CancellationToken ct)
+            => FromResult(await service.MoveAsync(User.GetUserId(), IsAdmin, id, dto, ct));
+
         [HttpDelete("{id:guid}")]
         public async Task<ActionResult<ResponseContract<bool>>> Delete(Guid id, CancellationToken ct)
             => FromResult(await service.DeleteAsync(User.GetUserId(), IsAdmin, id, ct));

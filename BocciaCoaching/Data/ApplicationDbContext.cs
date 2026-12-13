@@ -78,6 +78,7 @@ namespace BocciaCoaching.Data
         public DbSet<MicrocycleDayMark> MicrocycleDayMarks { get; set; }
         public DbSet<DoubleLoadRequest> DoubleLoadRequests { get; set; }
         public DbSet<BankExercise> BankExercises { get; set; }
+        public DbSet<BankBlock> BankBlocks { get; set; }
 
         // Autenticación: refresh tokens (solo se guarda el hash)
         public DbSet<RefreshToken> RefreshTokens { get; set; }
