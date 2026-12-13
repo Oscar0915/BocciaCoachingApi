@@ -160,6 +160,23 @@ var emailSettingsSection = builder.Configuration.GetSection("EmailSettings").Get
 // Plantilla de marca de los correos: logo y sitio configurables (EmailSettings:LogoUrl / WebsiteUrl).
 BocciaCoaching.Services.Email.EmailTemplate.LogoUrl = emailSettingsSection.LogoUrl;
 BocciaCoaching.Services.Email.EmailTemplate.WebsiteUrl = emailSettingsSection.WebsiteUrl;
+// Aviso en el log si falta la configuración del correo (solo los nombres, nunca los valores).
+{
+    var missing = new List<string>();
+    if (emailSettingsSection.UseApi)
+    {
+        if (string.IsNullOrWhiteSpace(emailSettingsSection.ApiToken)) missing.Add("EmailSettings__ApiToken");
+        if (string.IsNullOrWhiteSpace(emailSettingsSection.MailboxId)) missing.Add("EmailSettings__MailboxId (se intentará obtener con el token)");
+    }
+    else if (string.IsNullOrWhiteSpace(emailSettingsSection.Password))
+    {
+        missing.Add("EmailSettings__Password");
+    }
+    if (missing.Count > 0)
+        Console.WriteLine($"⚠️ Correo sin configurar ({(emailSettingsSection.UseApi ? "API de Hostinger" : "SMTP")}): faltan {string.Join(", ", missing)}. Los correos no se enviarán.");
+    else
+        Console.WriteLine($"📧 Correo configurado ({(emailSettingsSection.UseApi ? "API de Hostinger" : "SMTP")}).");
+}
 if (emailSettingsSection.UseApi)
 {
     builder.Services.AddHttpClient<IEmailService, BocciaCoaching.Services.HostingerMailService>((sp, client) =>

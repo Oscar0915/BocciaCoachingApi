@@ -152,8 +152,22 @@ namespace BocciaCoaching.Services
         /// </summary>
         private async Task SendViaApiAsync(HostingerSendEmailRequest request, bool allowRetry = true)
         {
+            if (string.IsNullOrWhiteSpace(_emailSettings.ApiToken))
+                throw new InvalidOperationException(
+                    "Falta la variable de entorno EmailSettings__ApiToken (token de la API de Hostinger Mail).");
+
+            // Sin buzón configurado: se toma el del remitente entre los que autoriza el token.
             if (string.IsNullOrWhiteSpace(_emailSettings.MailboxId))
-                throw new InvalidOperationException("EmailSettings.MailboxId no está configurado para la API de Hostinger Mail.");
+            {
+                var auth = await ConsultAuthorizationAsync();
+                var mailbox = auth.IsAuthorized ? ResolveMailbox(auth.Mailboxes) : null;
+                if (mailbox?.ResourceId == null)
+                    throw new InvalidOperationException(
+                        "Falta la variable de entorno EmailSettings__MailboxId y no se pudo obtener el buzón con el token " +
+                        $"({(auth.IsAuthorized ? "el token no tiene buzones" : auth.ErrorMessage)}).");
+                Console.WriteLine($"📮 MailboxId tomado del token: {mailbox.Address}");
+                _emailSettings.MailboxId = mailbox.ResourceId!;
+            }
 
             var relativeUrl = $"/api/v1/mailboxes/{_emailSettings.MailboxId}/send";
 
