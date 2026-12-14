@@ -704,6 +704,31 @@ namespace BocciaCoaching.Services.Maintenance
                 """, ct);
             // Jugada animada del ejercicio (banco y sesiones).
             await EnsureColumnAsync("BankExercise", "PlayJson", "text NULL", ct);
+            // Compartir información de un atleta entre entrenadores (con su aprobación).
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `DataShare` (
+                    `DataShareId`      char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AthleteId`        char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `RecipientCoachId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `OwnerCoachId`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `RequestedById`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Initiator`        varchar(12) NOT NULL,
+                    `Scopes`           varchar(80) NOT NULL,
+                    `Mode`             varchar(10) NOT NULL,
+                    `DurationDays`     int NULL,
+                    `ExpiresAt`        datetime(6) NULL,
+                    `ItemsJson`        text NULL,
+                    `Message`          varchar(300) NULL,
+                    `Status`           varchar(12) NOT NULL,
+                    `CreatedAt`        datetime(6) NOT NULL,
+                    `DecidedAt`        datetime(6) NULL,
+                    `RevokedAt`        datetime(6) NULL,
+                    `RevokedById`      char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    PRIMARY KEY (`DataShareId`),
+                    KEY `IX_DataShare_Athlete` (`AthleteId`),
+                    KEY `IX_DataShare_Recipient` (`RecipientCoachId`, `Status`)
+                ) CHARACTER SET utf8mb4;
+                """, ct);
             // Bloques propios del entrenador en su banco de ejercicios.
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `BankBlock` (

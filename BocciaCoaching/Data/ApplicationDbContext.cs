@@ -79,6 +79,7 @@ namespace BocciaCoaching.Data
         public DbSet<DoubleLoadRequest> DoubleLoadRequests { get; set; }
         public DbSet<BankExercise> BankExercises { get; set; }
         public DbSet<BankBlock> BankBlocks { get; set; }
+        public DbSet<DataShare> DataShares { get; set; }
 
         // Autenticación: refresh tokens (solo se guarda el hash)
         public DbSet<RefreshToken> RefreshTokens { get; set; }
