@@ -51,7 +51,7 @@ namespace BocciaCoaching.Services.Notifications
         /// <summary>ES: Máximo de correos de invitación a cuentas nuevas por entrenador en 24 h (anti-spam).</summary>
         private const int DailyEmailLimit = 60;
         /// <summary>ES: URL de la app web si no hay App:WebUrl configurada.</summary>
-        private const string DefaultWebUrl = "https://app-bocciacoaching.onrender.com/";
+        public const string DefaultWebUrl = "https://bocciacoaching.com/";
 
         // ── Invitar ─────────────────────────────────────────────────────
 

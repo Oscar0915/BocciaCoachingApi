@@ -65,7 +65,9 @@ builder.Services.AddCors(options =>
         {
             policy.SetIsOriginAllowed(origin =>
                       origin.Equals("https://bocciacoaching.com", StringComparison.OrdinalIgnoreCase) ||
+                      origin.Equals("https://www.bocciacoaching.com", StringComparison.OrdinalIgnoreCase) ||
                       origin.Equals("https://back-office-ipe8.onrender.com", StringComparison.OrdinalIgnoreCase) ||
+                      // Dominio anterior de la app web (mientras se termina de migrar a bocciacoaching.com).
                       origin.Equals("https://app-bocciacoaching.onrender.com", StringComparison.OrdinalIgnoreCase) ||
                       // localhost solo en desarrollo: en producción no se aceptan orígenes locales.
                       (builder.Environment.IsDevelopment() &&

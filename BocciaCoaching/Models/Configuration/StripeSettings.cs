@@ -32,7 +32,7 @@ namespace BocciaCoaching.Models.Configuration
 
         /// <summary>
         /// ES: A dónde vuelve el usuario después de pagar en Stripe Checkout (se le agrega
-        /// <c>session_id</c>). Ej.: https://app.bocciacoaching.com/pago-exitoso
+        /// <c>session_id</c>). Ej.: https://bocciacoaching.com/pago-exitoso
         /// </summary>
         public string SuccessUrl { get; set; } = string.Empty;
 

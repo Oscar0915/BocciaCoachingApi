@@ -497,7 +497,7 @@ namespace BocciaCoaching.Services
                             AthleteName = athleteName,
                             TeamName = teamName,
                             CoachName = coachName,
-                            InvitationLink = $"https://app-bocciacoaching.onrender.com/?nk=invitation&nr={teamId}"
+                            InvitationLink = $"{BocciaCoaching.Services.Notifications.TeamInvitationService.DefaultWebUrl}?nk=invitation&nr={teamId}"
                         };
 
                         await _emailService.SendTeamInvitationEmailAsync(invitationEmail);
