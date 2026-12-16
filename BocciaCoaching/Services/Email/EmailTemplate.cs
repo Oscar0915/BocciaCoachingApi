@@ -105,12 +105,16 @@ namespace BocciaCoaching.Services.Email
                 </table>
                 """;
 
-        /// <summary>ES: Código de verificación grande y centrado.</summary>
+        /// <summary>
+        /// ES: Código de verificación grande y centrado. Va en un solo bloque seleccionable
+        /// (un toque lo selecciona completo) y sin espacios, para copiarlo y pegarlo tal cual.
+        /// </summary>
         public static string Code(string code)
             => $"""
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 20px">
-                  <tr><td align="center" bgcolor="{Highlight}" style="background:{Highlight};border-radius:12px;padding:20px;font-family:'Roboto Mono',Menlo,Consolas,monospace;font-size:32px;font-weight:700;letter-spacing:8px;color:{PrimaryDark}">{E(code)}</td></tr>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 8px">
+                  <tr><td align="center" bgcolor="{Highlight}" style="background:{Highlight};border-radius:12px;padding:20px;font-family:'Roboto Mono',Menlo,Consolas,monospace;font-size:34px;font-weight:700;letter-spacing:6px;color:{PrimaryDark}"><span style="-webkit-user-select:all;user-select:all;white-space:nowrap">{E(code)}</span></td></tr>
                 </table>
+                <p style="margin:0 0 18px;text-align:center;font-family:{Font};font-size:12.5px;color:{Muted}">Mantén presionado el código para copiarlo.</p>
                 """;
 
         /// <summary>ES: Texto pequeño y gris (notas de seguridad).</summary>

@@ -16,8 +16,10 @@ namespace BocciaCoaching.Services.Email
         public static EmailContent SecurityCode(EmailParametersDto dto)
         {
             var minutes = dto.MinutesValid > 0 ? dto.MinutesValid : 5;
-            const string subject = "Tu código de verificación";
-            var html = Render(subject,
+            // El código va al inicio del asunto: se ve en la notificación y el teléfono
+            // lo puede sugerir en el teclado sin abrir el correo.
+            var subject = $"{dto.Code} es tu código de Boccia Coaching";
+            var html = Render("Tu código de verificación",
             [
                 Paragraph("Hola,"),
                 Paragraph("Usa este código para continuar en Boccia Coaching:"),
