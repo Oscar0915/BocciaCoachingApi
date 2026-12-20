@@ -1145,6 +1145,8 @@ namespace BocciaCoaching.Services.Maintenance
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
             await EnsureIndexAsync("TeamEmailInvitation", "IX_TeamEmailInvitation_ClaimedUser", "(`ClaimedUserId`)", ct);
+            // Invitar entrenadores al equipo (además de deportistas).
+            await EnsureColumnAsync("TeamEmailInvitation", "Role", "varchar(10) NOT NULL DEFAULT 'athlete'", ct);
             // Invitaciones pendientes de un equipo (lista del entrenador).
             await EnsureIndexAsync("NotificationMessage", "IX_NotificationMessage_Type_Ref", "(`NotificationTypeId`, `ReferenceId`)", ct);
 

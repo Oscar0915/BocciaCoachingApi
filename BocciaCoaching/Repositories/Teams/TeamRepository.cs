@@ -151,6 +151,17 @@ namespace BocciaCoaching.Repositories.Teams
 
         public async Task AddTeamMemberAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default)
         {
+            // Si había salido del equipo (Status = false) se reactiva en vez de duplicar la fila.
+            var previous = await context.TeamsUsers
+                .FirstOrDefaultAsync(tu => tu.TeamId == teamId && tu.UserId == userId, cancellationToken);
+            if (previous is not null)
+            {
+                previous.Status = true;
+                previous.DateCreation = DateTime.Now;
+                await context.SaveChangesAsync(cancellationToken);
+                return;
+            }
+
             context.TeamsUsers.Add(new TeamUser
             {
                 TeamId = teamId,
@@ -205,7 +216,7 @@ namespace BocciaCoaching.Repositories.Teams
             => context.Users.AnyAsync(u => u.UserId == userId, cancellationToken);
 
         public Task<bool> IsUserInTeam(Guid userId, Guid teamId, CancellationToken cancellationToken = default)
-            => context.TeamsUsers.AnyAsync(tu => tu.UserId == userId && tu.TeamId == teamId, cancellationToken);
+            => context.TeamsUsers.AnyAsync(tu => tu.UserId == userId && tu.TeamId == teamId && tu.Status, cancellationToken);
 
         public Task<int> CountTeamsByUserIdAsync(Guid userId)
             => context.Teams.CountAsync(t => t.CoachId == userId && (t.Status == null || t.Status == true));

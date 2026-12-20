@@ -32,7 +32,8 @@ namespace BocciaCoaching.Services.Email
 
         public static EmailContent TeamInvitation(TeamInvitationEmailDto dto)
         {
-            var subject = $"Invitación al equipo {dto.TeamName}";
+            var subject = dto.AsCoach ? $"Invitación a entrenar {dto.TeamName}" : $"Invitación al equipo {dto.TeamName}";
+            var join = dto.AsCoach ? "ser <b>entrenador</b> del equipo" : "unirte al equipo";
             var hello = string.IsNullOrWhiteSpace(dto.AthleteName) ? "Hola," : $"Hola <b>{E(dto.AthleteName)}</b>,";
             var personal = string.IsNullOrWhiteSpace(dto.Message) ? null : Box($"“{E(dto.Message)}”<br>— {E(dto.CoachName)}");
 
@@ -42,11 +43,11 @@ namespace BocciaCoaching.Services.Email
                 var blocks = new List<string>
                 {
                     Paragraph(hello),
-                    Paragraph($"El entrenador <b>{E(dto.CoachName)}</b> te invitó a unirte al equipo <b>{E(dto.TeamName)}</b> en Boccia Coaching, la app para planificar tus entrenamientos, evaluaciones y estadísticas de boccia."),
+                    Paragraph($"El entrenador <b>{E(dto.CoachName)}</b> te invitó a {join} <b>{E(dto.TeamName)}</b> en Boccia Coaching, la app para planificar entrenamientos, evaluaciones y estadísticas de boccia."),
                 };
                 if (personal is not null) blocks.Add(personal);
                 blocks.Add(Paragraph("<b>¿Cómo te unes?</b><br>" +
-                                     "1. Crea tu cuenta gratis como <b>Deportista</b> con este mismo correo: <b>" + E(dto.ToEmail) + "</b>.<br>" +
+                                     $"1. Crea tu cuenta gratis como <b>{(dto.AsCoach ? "Entrenador" : "Deportista")}</b> con este mismo correo: <b>" + E(dto.ToEmail) + "</b>.<br>" +
                                      "2. Al entrar, verás la invitación en tus notificaciones.<br>" +
                                      "3. Acéptala y ya harás parte del equipo."));
                 blocks.Add(Note("Puedes crear la cuenta con el botón (en la web) o desde la app Boccia Coaching en tu celular." +
@@ -60,10 +61,12 @@ namespace BocciaCoaching.Services.Email
             var existing = new List<string>
             {
                 Paragraph(hello),
-                Paragraph($"El entrenador <b>{E(dto.CoachName)}</b> te invitó a unirte al equipo <b>{E(dto.TeamName)}</b> en Boccia Coaching."),
+                Paragraph($"El entrenador <b>{E(dto.CoachName)}</b> te invitó a {join} <b>{E(dto.TeamName)}</b> en Boccia Coaching."),
             };
             if (personal is not null) existing.Add(personal);
-            existing.Add(Paragraph("Acepta la invitación desde tus notificaciones en la app para ver tus sesiones, evaluaciones y estadísticas."));
+            existing.Add(Paragraph(dto.AsCoach
+                ? "Acepta la invitación desde tus notificaciones en la app para ver y gestionar a los deportistas, entrenamientos y evaluaciones del equipo."
+                : "Acepta la invitación desde tus notificaciones en la app para ver tus sesiones, evaluaciones y estadísticas."));
             var html = Render("¡Te invitaron a un equipo!", existing,
                 new Button("Ver invitación", dto.InvitationLink), preheader: subject);
             return new EmailContent(subject, html, ToPlainText(html));
