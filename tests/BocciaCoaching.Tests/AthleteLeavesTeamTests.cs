@@ -155,4 +155,65 @@ public class AthleteLeavesTeamTests
         (await collab.DenyEditAsync(Laura, macro.MacrocycleId)).Should().NotBeNull();
         (await collab.DenyEditAsync(Oscar, macro.MacrocycleId)).Should().NotBeNull();
     }
+
+    private static Macrocycle Macro(Ctx c, DateTime start, DateTime end)
+    {
+        var m = new Macrocycle { AthleteId = Ana, AthleteName = "Ana X", Name = "Temporada", CoachId = Oscar, TeamId = Club,
+            StartDate = start, EndDate = end, CreatedAt = DateTime.UtcNow };
+        c.Db.Macrocycles.Add(m);
+        c.Db.SaveChanges();
+        return m;
+    }
+
+    [Fact]
+    public async Task MacroVigente_PasaAlUnicoEquipoActual_YLoEditaSinPermiso()
+    {
+        var c = Create();
+        var now = DateTime.Now.Date;
+        var active = Macro(c, now.AddDays(-30), now.AddDays(60));
+        var old = Macro(c, now.AddYears(-1), now.AddDays(-40));
+
+        await c.Teams.RemoveAsync(Ana, Club, Ana);
+        // Sin equipo todavía: no se mueve.
+        c.Db.Macrocycles.Find(active.MacrocycleId)!.TeamId.Should().Be(Club);
+
+        await new BocciaCoaching.Repositories.Teams.TeamRepository(c.Db).AddTeamMemberAsync(Nuevo, Ana);
+        var moved = c.Db.Macrocycles.Find(active.MacrocycleId)!;
+        moved.TeamId.Should().Be(Nuevo);
+        moved.CoachId.Should().Be(Laura);
+        c.Db.Macrocycles.Find(old.MacrocycleId)!.TeamId.Should().Be(Club); // el terminado queda como historial
+
+        var collab = new MacrocycleCollabService(c.Db, Mock.Of<IMacrocycleService>(), Mock.Of<INotifier>(), new MacroChatSignal());
+        (await collab.DenyEditAsync(Laura, active.MacrocycleId)).Should().BeNull();
+        (await collab.CanViewAsync(Oscar, active.MacrocycleId)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task MacroVigente_ConDosEquiposActuales_NoSeMueve()
+    {
+        var c = Create();
+        var now = DateTime.Now.Date;
+        var active = Macro(c, now.AddDays(-10), now.AddDays(10));
+        var otro = Guid.NewGuid();
+        c.Db.Teams.Add(new Team { TeamId = otro, CoachId = Laura, NameTeam = "Liga", Status = true });
+        c.Db.TeamsUsers.Add(new TeamUser { IdTeamUser = Guid.NewGuid(), TeamId = otro, UserId = Ana, Status = true });
+        c.Db.TeamsUsers.Add(new TeamUser { IdTeamUser = Guid.NewGuid(), TeamId = Nuevo, UserId = Ana, Status = true });
+        c.Db.SaveChanges();
+
+        await c.Teams.RemoveAsync(Oscar, Club, Ana);
+        c.Db.Macrocycles.Find(active.MacrocycleId)!.TeamId.Should().Be(Club);
+    }
+
+    [Fact]
+    public async Task AlSalir_SiYaTieneOtroEquipo_ElMacroPasaDeUna()
+    {
+        var c = Create();
+        var now = DateTime.Now.Date;
+        var active = Macro(c, now.AddDays(-10), now.AddDays(10));
+        c.Db.TeamsUsers.Add(new TeamUser { IdTeamUser = Guid.NewGuid(), TeamId = Nuevo, UserId = Ana, Status = true });
+        c.Db.SaveChanges();
+
+        await c.Teams.RemoveAsync(Ana, Club, Ana);
+        c.Db.Macrocycles.Find(active.MacrocycleId)!.TeamId.Should().Be(Nuevo);
+    }
 }

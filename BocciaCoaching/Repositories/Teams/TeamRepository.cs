@@ -151,6 +151,13 @@ namespace BocciaCoaching.Repositories.Teams
 
         public async Task AddTeamMemberAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default)
         {
+            await AddOrReactivateAsync(teamId, userId, cancellationToken);
+            // Si venía de otro equipo con un macro vigente y este es su único equipo, el macro pasa aquí.
+            await BocciaCoaching.Services.Planning.ActiveMacroTransfer.TryAsync(context, userId, cancellationToken);
+        }
+
+        private async Task AddOrReactivateAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
+        {
             // Si había salido del equipo (Status = false) se reactiva en vez de duplicar la fila.
             var previous = await context.TeamsUsers.IgnoreQueryFilters()
                 .FirstOrDefaultAsync(tu => tu.TeamId == teamId && tu.UserId == userId, cancellationToken);

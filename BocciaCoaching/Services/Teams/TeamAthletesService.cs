@@ -85,6 +85,8 @@ namespace BocciaCoaching.Services.TeamMembers
 
             foreach (var row in rows) row.Status = false;
             await context.SaveChangesAsync(ct);
+            // Si le queda un solo equipo, su macro vigente pasa a ese equipo.
+            var moved = await BocciaCoaching.Services.Planning.ActiveMacroTransfer.TryAsync(context, athleteId, ct);
 
             var teamName = string.IsNullOrWhiteSpace(team.NameTeam) ? "el equipo" : team.NameTeam!;
             try
@@ -106,6 +108,19 @@ namespace BocciaCoaching.Services.TeamMembers
                 }
             }
             catch { /* la salida ya quedó guardada */ }
+
+            foreach (var mv in moved)
+            {
+                try
+                {
+                    var name = await Notifier.NameAsync(context, athleteId, ct) ?? "Un deportista";
+                    await notifier.NotifyAsync(mv.NewEditorId, athleteId, NotificationKinds.Planning,
+                        "Macro activo en tu equipo",
+                        $"El macro \"{mv.MacroName}\" de {name} pasó a tu equipo: ya puedes editarlo.",
+                        mv.MacrocycleId, ct);
+                }
+                catch { /* el cambio ya quedó guardado */ }
+            }
 
             return ResponseContract<bool>.Ok(true, leaving ? $"Saliste de {teamName}." : "Deportista quitado del equipo.");
         }
