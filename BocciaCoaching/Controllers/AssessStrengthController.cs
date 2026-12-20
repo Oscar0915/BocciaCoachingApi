@@ -144,6 +144,9 @@ namespace BocciaCoaching.Controllers
         {
             if (!(await _access.CanViewEvaluationAsync(User, EvaluationKind.Strength, assessStrengthId, HttpContext.RequestAborted))) return this.Denied<List<AthleteStatisticsDto>>();
             var result = await _assessStrengthService.GetEvaluationStatistics(assessStrengthId);
+            // Quien salió del equipo ya no aparece en sus resultados (la evaluación sigue siendo suya).
+            var hidden = await _access.HiddenAthletesAsync(User, EvaluationKind.Strength, assessStrengthId, HttpContext.RequestAborted);
+            result.Data?.RemoveAll(x => hidden.Contains(x.AthleteId));
             return Ok(result);
         }
 
@@ -157,6 +160,13 @@ namespace BocciaCoaching.Controllers
         {
             if (!(await _access.CanViewEvaluationAsync(User, EvaluationKind.Strength, assessStrengthId, HttpContext.RequestAborted))) return this.Denied<EvaluationDetailsDto>();
             var result = await _assessStrengthService.GetEvaluationDetails(assessStrengthId);
+            var hidden = await _access.HiddenAthletesAsync(User, EvaluationKind.Strength, assessStrengthId, HttpContext.RequestAborted);
+            if (result.Data is { } d && hidden.Count > 0)
+            {
+                d.Athletes?.RemoveAll(x => hidden.Contains(x.AthleteId));
+                d.Throws?.RemoveAll(x => hidden.Contains(x.AthleteId));
+                d.Statistics?.RemoveAll(x => hidden.Contains(x.AthleteId));
+            }
             return Ok(result);
         }
 

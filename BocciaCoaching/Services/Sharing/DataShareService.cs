@@ -229,6 +229,7 @@ namespace BocciaCoaching.Services.Sharing
     {
         public string Kind { get; set; } = string.Empty;
         public Guid Id { get; set; }
+        public Guid TeamId { get; set; }
         public DateTime Date { get; set; }
         public string? TeamName { get; set; }
         public string? Description { get; set; }
@@ -799,80 +800,13 @@ namespace BocciaCoaching.Services.Sharing
             if (summary == null) return ResponseContract<ShareEvaluationDetailDto>.NotFound("La evaluación no existe.");
 
             // Solo los lanzamientos de este atleta.
-            List<ShareThrowDto> throws = kind switch
-            {
-                "strength" => await context.EvaluationDetailStrengths.AsNoTracking()
-                    .Where(d => d.AssessStrengthId == id && d.AthleteId == athleteId && d.Status)
-                    .OrderBy(d => d.ThrowOrder)
-                    .Select(d => new ShareThrowDto
-                    {
-                        Order = d.ThrowOrder, Box = d.BoxNumber, Distance = (double?)d.TargetDistance,
-                        Score = (double?)d.ScoreObtained, Deviation = d.Deviation, Observations = d.Observations,
-                    }).ToListAsync(ct),
-                "direction" => await context.EvaluationDetailDirections.AsNoTracking()
-                    .Where(d => d.AssessDirectionId == id && d.AthleteId == athleteId && d.Status)
-                    .OrderBy(d => d.ThrowOrder)
-                    .Select(d => new ShareThrowDto
-                    {
-                        Order = d.ThrowOrder, Box = d.BoxNumber, Distance = (double?)d.TargetDistance,
-                        Score = (double?)d.ScoreObtained, Observations = d.Observations,
-                    }).ToListAsync(ct),
-                _ => await context.SaremasThrows.AsNoTracking()
-                    .Where(t => t.SaremasEvalId == id && t.AthleteId == athleteId && t.Status)
-                    .OrderBy(t => t.ThrowNumber)
-                    .Select(t => new ShareThrowDto
-                    {
-                        Order = t.ThrowNumber, Score = t.ScoreObtained, Component = t.TechnicalComponent,
-                        Diagonal = t.Diagonal, Observations = t.Observations,
-                    }).ToListAsync(ct),
-            };
+            var throws = await AthleteEvaluations.ThrowsAsync(context, athleteId, kind, id, ct);
             return ResponseContract<ShareEvaluationDetailDto>.Ok(new ShareEvaluationDetailDto { Summary = summary, Throws = throws });
         }
 
-        /// <summary>
-        /// ES: Evaluaciones del atleta (solo sus lanzamientos). <paramref name="teams"/> limita a esos equipos;
-        /// <paramref name="only"/> a evaluaciones concretas.
-        /// </summary>
-        private async Task<List<ShareEvaluationDto>> EvaluationsAsync(Guid athleteId, List<Guid>? teams,
-            HashSet<(string, Guid)>? only, CancellationToken ct)
-        {
-            // Filas planas (solo del atleta) y se agrupan en memoria.
-            var strength = await context.EvaluationDetailStrengths.AsNoTracking()
-                .Where(d => d.AthleteId == athleteId && d.Status && (teams == null || teams.Contains(d.AssessStrength.TeamId)))
-                .Select(d => new EvalRow("strength", d.AssessStrengthId, d.AssessStrength.EvaluationDate, d.AssessStrength.Description,
-                    d.AssessStrength.Team!.NameTeam, (double)(d.ScoreObtained ?? 0)))
-                .ToListAsync(ct);
-            var direction = await context.EvaluationDetailDirections.AsNoTracking()
-                .Where(d => d.AthleteId == athleteId && d.Status && (teams == null || teams.Contains(d.AssessDirection.TeamId)))
-                .Select(d => new EvalRow("direction", d.AssessDirectionId, d.AssessDirection.EvaluationDate, d.AssessDirection.Description,
-                    d.AssessDirection.Team!.NameTeam, (double)(d.ScoreObtained ?? 0)))
-                .ToListAsync(ct);
-            var saremas = await context.SaremasThrows.AsNoTracking()
-                .Where(t => t.AthleteId == athleteId && t.Status && (teams == null || teams.Contains(t.SaremasEvaluation!.TeamId)))
-                .Select(t => new EvalRow("saremas", t.SaremasEvalId, t.SaremasEvaluation!.EvaluationDate, t.SaremasEvaluation.Description,
-                    t.SaremasEvaluation.Team!.NameTeam, t.ScoreObtained))
-                .ToListAsync(ct);
-
-            var list = strength.Concat(direction).Concat(saremas)
-                .Where(r => only == null || only.Contains((r.Kind, r.Id)))
-                .GroupBy(r => (r.Kind, r.Id))
-                .Select(g => new ShareEvaluationDto
-                {
-                    Kind = g.Key.Kind,
-                    Id = g.Key.Id,
-                    Date = g.First().Date,
-                    Description = g.First().Description,
-                    TeamName = g.First().Team,
-                    Throws = g.Count(),
-                    Points = (int)Math.Round(g.Sum(r => r.Score)),
-                })
-                .OrderByDescending(e => e.Date)
-                .ToList();
-            foreach (var e in list) e.Percent = e.Throws == 0 ? null : Math.Round(e.Points * 100.0 / (e.Throws * 5), 1);
-            return list;
-        }
-
-        private sealed record EvalRow(string Kind, Guid Id, DateTime Date, string? Description, string? Team, double Score);
+        private Task<List<ShareEvaluationDto>> EvaluationsAsync(Guid athleteId, List<Guid>? teams,
+            HashSet<(string, Guid)>? only, CancellationToken ct) =>
+            AthleteEvaluations.ListAsync(context, athleteId, teams, only, ct);
 
         private async Task<List<ShareTrainingDto>> TrainingAsync(Guid athleteId, CancellationToken ct)
         {

@@ -162,7 +162,8 @@ namespace BocciaCoaching.Services.Training
         // ══════════════════════════════════════════════════════════════
 
         private async Task<bool> CanManageAsync(Guid userId, Macrocycle? macro, CancellationToken ct) =>
-            macro is not null && (macro.CoachId == userId || await IsCoachOfTeamAsync(userId, macro.TeamId, ct));
+            macro is not null && !(await context.FormerAthletesAsync(macro.TeamId, ct)).Contains(macro.AthleteId) &&
+            (macro.CoachId == userId || await IsCoachOfTeamAsync(userId, macro.TeamId, ct));
 
         private Task<bool> IsCoachOfTeamAsync(Guid userId, Guid teamId, CancellationToken ct) =>
             context.Teams.AnyAsync(t => t.TeamId == teamId &&

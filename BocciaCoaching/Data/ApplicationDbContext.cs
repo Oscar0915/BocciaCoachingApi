@@ -199,6 +199,11 @@ namespace BocciaCoaching.Data
 
             base.OnModelCreating(modelBuilder);
 
+            // Quien salió de un equipo (Status = false) deja de contar como miembro en toda la app:
+            // sus entrenadores anteriores ya no lo ven. Sus evaluaciones no se borran.
+            // Para ver también las filas inactivas: IgnoreQueryFilters().
+            modelBuilder.Entity<TeamUser>().HasQueryFilter(tu => tu.Status);
+
             // Seed de roles con GUIDs fijos (antes eran 1=Admin, 2=Coach, 3=Atleta)
             modelBuilder.Entity<Rol>().HasData(
                 new Rol { RolId = RoleIds.Admin, Description = "Admin" },

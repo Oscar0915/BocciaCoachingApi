@@ -83,6 +83,8 @@ namespace BocciaCoaching.Services.Training
             if (user.IsAdmin()) return true;
             if (!user.IsInRole(AuthRoles.Coach)) return false;
             var userId = user.GetUserId();
+            // Si el atleta salió del equipo del macro, nadie de ese equipo lo vuelve a editar.
+            if ((await context.FormerAthletesAsync(owner.TeamId, ct)).Contains(owner.AthleteId)) return false;
             if (owner.CoachId == userId) return true;
             // Igual que el planificador: cualquier entrenador activo del equipo del macro.
             return await context.Teams.AnyAsync(t => t.TeamId == owner.TeamId &&

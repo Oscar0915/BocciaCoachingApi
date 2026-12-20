@@ -106,6 +106,13 @@ namespace BocciaCoaching.Controllers
         {
             if (!(await _access.CanViewEvaluationAsync(User, EvaluationKind.Saremas, saremasEvalId, HttpContext.RequestAborted))) return this.Denied<SaremasEvaluationDetailsDto>();
             var result = await _service.GetEvaluationDetails(saremasEvalId);
+            // Quien salió del equipo ya no aparece en sus resultados (la evaluación sigue siendo suya).
+            var hidden = await _access.HiddenAthletesAsync(User, EvaluationKind.Saremas, saremasEvalId, HttpContext.RequestAborted);
+            if (result.Data is { } d && hidden.Count > 0)
+            {
+                d.Athletes?.RemoveAll(x => hidden.Contains(x.AthleteId));
+                d.Throws?.RemoveAll(x => hidden.Contains(x.AthleteId));
+            }
             return Ok(result);
         }
 

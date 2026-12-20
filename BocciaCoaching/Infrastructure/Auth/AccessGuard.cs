@@ -26,8 +26,14 @@ public interface IAccessGuard
     /// <summary>ES: Administra la evaluación quien administra su equipo.</summary>
     Task<bool> CanManageEvaluationAsync(ClaimsPrincipal user, EvaluationKind kind, Guid evaluationId, CancellationToken ct = default);
 
-    /// <summary>ES: La ven el entrenador y los miembros de su equipo.</summary>
+    /// <summary>ES: La ven el entrenador y los miembros de su equipo, y el deportista que participó aunque ya no esté.</summary>
     Task<bool> CanViewEvaluationAsync(ClaimsPrincipal user, EvaluationKind kind, Guid evaluationId, CancellationToken ct = default);
+
+    /// <summary>
+    /// ES: Deportistas cuyos resultados no se muestran en una evaluación de equipo. Al equipo se le ocultan
+    /// los que salieron de él; al deportista que salió se le muestran solo los suyos.
+    /// </summary>
+    Task<HashSet<Guid>> HiddenAthletesAsync(ClaimsPrincipal user, EvaluationKind kind, Guid evaluationId, CancellationToken ct = default);
 }
 
 public enum EvaluationKind { Strength, Direction, Saremas }
@@ -75,7 +81,46 @@ public sealed class AccessGuard(ApplicationDbContext context) : IAccessGuard
     {
         if (user.IsAdmin()) return true;
         var team = await EvaluationTeamAsync(kind, evaluationId, ct);
-        return team is { } t && await CanViewTeamAsync(user, t, ct);
+        if (team is not { } t) return false;
+        return await CanViewTeamAsync(user, t, ct) || await ParticipatedAsync(user.GetUserId(), kind, evaluationId, ct);
+    }
+
+    private Task<bool> ParticipatedAsync(Guid userId, EvaluationKind kind, Guid evaluationId, CancellationToken ct) => kind switch
+    {
+        EvaluationKind.Strength => context.AthletesToEvaluated.AsNoTracking()
+            .AnyAsync(a => a.AssessStrengthId == evaluationId && a.AthleteId == userId, ct),
+        EvaluationKind.Direction => context.AthletesToEvaluatedDirection.AsNoTracking()
+            .AnyAsync(a => a.AssessDirectionId == evaluationId && a.AthleteId == userId, ct),
+        _ => context.SaremasAthleteEvaluations.AsNoTracking()
+            .AnyAsync(a => a.SaremasEvalId == evaluationId && a.AthleteId == userId, ct),
+    };
+
+    private Task<List<Guid>> ParticipantsAsync(EvaluationKind kind, Guid evaluationId, CancellationToken ct) => kind switch
+    {
+        EvaluationKind.Strength => context.AthletesToEvaluated.AsNoTracking()
+            .Where(a => a.AssessStrengthId == evaluationId).Select(a => a.AthleteId).Distinct().ToListAsync(ct),
+        EvaluationKind.Direction => context.AthletesToEvaluatedDirection.AsNoTracking()
+            .Where(a => a.AssessDirectionId == evaluationId).Select(a => a.AthleteId).Distinct().ToListAsync(ct),
+        _ => context.SaremasAthleteEvaluations.AsNoTracking()
+            .Where(a => a.SaremasEvalId == evaluationId).Select(a => a.AthleteId).Distinct().ToListAsync(ct),
+    };
+
+    public async Task<HashSet<Guid>> HiddenAthletesAsync(ClaimsPrincipal user, EvaluationKind kind, Guid evaluationId, CancellationToken ct = default)
+    {
+        if (user.IsAdmin()) return new HashSet<Guid>();
+        var team = await EvaluationTeamAsync(kind, evaluationId, ct);
+        if (team is not { } t) return new HashSet<Guid>();
+        var me = user.GetUserId();
+        if (await CanViewTeamAsync(user, t, ct))
+        {
+            var former = await context.FormerAthletesAsync(t, ct);
+            former.Remove(me);
+            return former;
+        }
+        // Deportista que ya no está en el equipo: solo sus propios resultados.
+        var others = (await ParticipantsAsync(kind, evaluationId, ct)).ToHashSet();
+        others.Remove(me);
+        return others;
     }
 
     public async Task<bool> CanViewAthleteAsync(ClaimsPrincipal user, Guid athleteId, CancellationToken ct = default)
