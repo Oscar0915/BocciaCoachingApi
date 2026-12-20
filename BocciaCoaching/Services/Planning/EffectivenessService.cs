@@ -391,7 +391,8 @@ namespace BocciaCoaching.Services.Planning
         /// <summary>ES: Entrenador de algún equipo del atleta o de alguno de sus macrociclos.</summary>
         private async Task<bool> CanManageAthleteAsync(Guid userId, Guid athleteId, CancellationToken ct)
         {
-            if (await context.Macrocycles.AnyAsync(m => m.AthleteId == athleteId && m.CoachId == userId, ct))
+            if (await context.Macrocycles.AnyAsync(m => m.AthleteId == athleteId && m.CoachId == userId &&
+                    context.TeamsUsers.Any(tu => tu.TeamId == m.TeamId && tu.UserId == athleteId), ct))
                 return true;
             var teamIds = await context.TeamsUsers.AsNoTracking()
                 .Where(tu => tu.UserId == athleteId && tu.Status)

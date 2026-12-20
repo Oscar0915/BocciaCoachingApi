@@ -242,19 +242,26 @@ namespace BocciaCoaching.Services.Planning
         public async Task<bool> CanViewAsync(Guid userId, Guid macroId, CancellationToken ct = default)
         {
             var m = await context.Macrocycles.AsNoTracking().Where(x => x.MacrocycleId == macroId)
-                .Select(x => new { x.CoachId, x.AthleteId }).FirstOrDefaultAsync(ct);
+                .Select(x => new { x.CoachId, x.AthleteId, x.TeamId }).FirstOrDefaultAsync(ct);
             if (m == null) return false;
-            if (m.CoachId == userId || m.AthleteId == userId) return true;
+            if (m.AthleteId == userId) return true;
             if (await IsAdminAsync(userId, ct)) return true;
+            // Lo ven sus entrenadores actuales (la planificación acompaña al atleta). Quien hizo el macro
+            // solo mientras el atleta siga en ese equipo.
+            if (m.CoachId == userId && !(await context.FormerAthletesAsync(m.TeamId, ct)).Contains(m.AthleteId))
+                return true;
             return (await CoachesOfAthleteAsync(m.AthleteId, ct)).Any(c => c.UserId == userId);
         }
 
         public async Task<string?> DenyEditAsync(Guid userId, Guid macroId, CancellationToken ct = default)
         {
             var m = await context.Macrocycles.AsNoTracking().Where(x => x.MacrocycleId == macroId)
-                .Select(x => new { x.CoachId, x.ArchivedAt, CoachFirst = x.Coach!.FirstName, CoachLast = x.Coach!.LastName })
+                .Select(x => new { x.CoachId, x.ArchivedAt, x.TeamId, x.AthleteId, CoachFirst = x.Coach!.FirstName, CoachLast = x.Coach!.LastName })
                 .FirstOrDefaultAsync(ct);
             if (m == null) return "El macrociclo no existe.";
+            // Si el atleta salió del equipo, el macro queda como historial: nadie lo edita.
+            if ((await context.FormerAthletesAsync(m.TeamId, ct)).Contains(m.AthleteId) && !await IsAdminAsync(userId, ct))
+                return "El deportista ya no hace parte del equipo de este macro: queda como historial y no se puede editar.";
             if (m.CoachId == userId || await IsAdminAsync(userId, ct)) return null;
             return $"Este macro lo edita {Name(m.CoachFirst, m.CoachLast)}. Envíale una solicitud de cambio o coméntalo en el chat del macro.";
         }
@@ -276,7 +283,7 @@ namespace BocciaCoaching.Services.Planning
                 AthleteName = m.AthleteName,
                 Name = m.Name,
                 Archived = m.ArchivedAt != null,
-                CanEdit = m.CoachId == userId || await IsAdminAsync(userId, ct),
+                CanEdit = await DenyEditAsync(userId, macroId, ct) == null,
                 Editor = editor,
                 Coaches = coaches.OrderByDescending(c => c.IsEditor).ThenBy(c => c.Name).ToList(),
                 PendingEditor = m.PendingEditorId is { } p ? await CoachCardAsync(p, coaches, ct) : null,

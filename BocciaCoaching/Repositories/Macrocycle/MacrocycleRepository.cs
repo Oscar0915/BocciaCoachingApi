@@ -53,7 +53,9 @@ namespace BocciaCoaching.Repositories.Macrocycle
         {
             return await _context.Macrocycles
                 .AsNoTracking()
-                .Where(m => m.TeamId == teamId ||
+                // Del equipo (si el atleta sigue en él: si salió, el equipo ya no lo ve) o el activo de
+                // cada atleta del equipo, aunque sea de otro equipo (su planificación lo acompaña).
+                .Where(m => (m.TeamId == teamId && _context.TeamsUsers.Any(tu => tu.TeamId == teamId && tu.UserId == m.AthleteId)) ||
                             (m.ArchivedAt == null && _context.TeamsUsers.Any(tu => tu.TeamId == teamId && tu.UserId == m.AthleteId && tu.Status)))
                 .OrderByDescending(m => m.StartDate)
                 .Select(m => new MacrocycleSummaryDto
@@ -117,7 +119,9 @@ namespace BocciaCoaching.Repositories.Macrocycle
         {
             return await _context.Macrocycles
                 .AsNoTracking()
-                .Where(m => m.TeamId == teamId ||
+                // Del equipo (si el atleta sigue en él: si salió, el equipo ya no lo ve) o el activo de
+                // cada atleta del equipo, aunque sea de otro equipo (su planificación lo acompaña).
+                .Where(m => (m.TeamId == teamId && _context.TeamsUsers.Any(tu => tu.TeamId == teamId && tu.UserId == m.AthleteId)) ||
                             (m.ArchivedAt == null && _context.TeamsUsers.Any(tu => tu.TeamId == teamId && tu.UserId == m.AthleteId && tu.Status)))
                 .OrderByDescending(m => m.StartDate)
                 .Select(m => new MacrocycleOverviewDto
@@ -287,7 +291,8 @@ namespace BocciaCoaching.Repositories.Macrocycle
                 .Include(m => m.Coach)
                 .Include(m => m.Team)
                 // Los que edita y el macro activo de cada atleta que entrena (en cualquier equipo).
-                .Where(m => m.CoachId == coachId ||
+                // Si el atleta salió del equipo del macro, quien lo hizo ya no lo ve.
+                .Where(m => (m.CoachId == coachId && _context.TeamsUsers.Any(tu => tu.TeamId == m.TeamId && tu.UserId == m.AthleteId)) ||
                             (m.ArchivedAt == null && _context.TeamsUsers.Any(tu => tu.UserId == m.AthleteId && tu.Status &&
                                 (_context.Teams.Any(t => t.TeamId == tu.TeamId && t.CoachId == coachId) ||
                                  _context.TeamsUsers.Any(c => c.TeamId == tu.TeamId && c.UserId == coachId && c.Status)))))

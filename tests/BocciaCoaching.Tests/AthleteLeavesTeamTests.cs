@@ -3,7 +3,9 @@ using BocciaCoaching.Data;
 using BocciaCoaching.Infrastructure.Auth;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.Entities;
+using BocciaCoaching.Services.Interfaces;
 using BocciaCoaching.Services.Notifications;
+using BocciaCoaching.Services.Planning;
 using BocciaCoaching.Services.Statistics;
 using BocciaCoaching.Services.TeamMembers;
 using BocciaCoaching.Utils;
@@ -128,5 +130,29 @@ public class AthleteLeavesTeamTests
         c.Db.TeamsUsers.IgnoreQueryFilters().Count(tu => tu.UserId == Ana && tu.TeamId == Club).Should().Be(1);
         (await c.Guard.CanViewAthleteAsync(As(Oscar), Ana)).Should().BeTrue();
         (await c.Guard.HiddenAthletesAsync(As(Oscar), EvaluationKind.Strength, c.Eval)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task LaPlanificacionLoAcompana_YQuedaComoHistorial()
+    {
+        var c = Create();
+        var macro = new Macrocycle { AthleteId = Ana, AthleteName = "Ana X", Name = "Temporada", CoachId = Oscar, TeamId = Club,
+            StartDate = new DateTime(2026, 1, 1), EndDate = new DateTime(2026, 12, 31), CreatedAt = DateTime.UtcNow };
+        c.Db.Macrocycles.Add(macro);
+        c.Db.SaveChanges();
+        var collab = new MacrocycleCollabService(c.Db, Mock.Of<IMacrocycleService>(), Mock.Of<INotifier>(), new MacroChatSignal());
+        (await collab.CanViewAsync(Oscar, macro.MacrocycleId)).Should().BeTrue();
+        (await collab.DenyEditAsync(Oscar, macro.MacrocycleId)).Should().BeNull();
+
+        await c.Teams.RemoveAsync(Ana, Club, Ana);
+        c.Db.TeamsUsers.Add(new TeamUser { IdTeamUser = Guid.NewGuid(), TeamId = Nuevo, UserId = Ana, Status = true });
+        c.Db.SaveChanges();
+
+        // Nada se borra; el entrenador anterior ya no la ve; la nueva sí, como historial.
+        c.Db.Macrocycles.Count().Should().Be(1);
+        (await collab.CanViewAsync(Oscar, macro.MacrocycleId)).Should().BeFalse();
+        (await collab.CanViewAsync(Laura, macro.MacrocycleId)).Should().BeTrue();
+        (await collab.DenyEditAsync(Laura, macro.MacrocycleId)).Should().NotBeNull();
+        (await collab.DenyEditAsync(Oscar, macro.MacrocycleId)).Should().NotBeNull();
     }
 }

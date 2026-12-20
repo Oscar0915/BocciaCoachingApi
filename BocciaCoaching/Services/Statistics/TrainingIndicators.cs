@@ -236,7 +236,9 @@ namespace BocciaCoaching.Services.Statistics
                 // Sin equipo: solo los propios (atleta) o un atleta que entrene el usuario.
                 var aid = athleteId ?? requesterId;
                 if (!isAdmin && aid != requesterId &&
-                    !await db.Macrocycles.AnyAsync(m => m.AthleteId == aid && m.CoachId == requesterId, ct))
+                    // (si el atleta salió del equipo del macro, quien lo hizo ya no lo ve)
+                    !await db.Macrocycles.AnyAsync(m => m.AthleteId == aid && m.CoachId == requesterId &&
+                                                       db.TeamsUsers.Any(tu => tu.TeamId == m.TeamId && tu.UserId == aid), ct))
                     return ResponseContract<TrainingIndicatorsDto>.Forbidden("No puedes ver los indicadores de este atleta.");
                 athleteIds = new() { aid };
             }

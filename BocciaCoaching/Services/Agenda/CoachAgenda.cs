@@ -170,6 +170,8 @@ namespace BocciaCoaching.Services.Agenda
             var micros = await context.Microcycles.AsNoTracking()
                 .Where(m => m.StartDate < end && m.EndDate >= from &&
                             (m.Macrocycle!.CoachId == coachId || coachTeams.Contains(m.Macrocycle.TeamId)) &&
+                            // Atletas que salieron del equipo del macro ya no aparecen en la agenda.
+                            context.TeamsUsers.Any(tu => tu.TeamId == m.Macrocycle.TeamId && tu.UserId == m.Macrocycle.AthleteId) &&
                             (teamId == null || m.Macrocycle.TeamId == teamId))
                 .Select(m => new
                 {
