@@ -329,6 +329,8 @@ builder.Services.AddScoped<BocciaCoaching.Services.Training.ISessionAccess, Bocc
 builder.Services.AddScoped<BocciaCoaching.Services.Training.ISessionScheduleService, BocciaCoaching.Services.Training.SessionScheduleService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Sharing.IDataShareService, BocciaCoaching.Services.Sharing.DataShareService>();
 builder.Services.AddScoped<BocciaCoaching.Services.TeamCoaches.ITeamCoachesService, BocciaCoaching.Services.TeamCoaches.TeamCoachesService>();
+builder.Services.AddScoped<BocciaCoaching.Services.TeamMembers.ITeamAthletesService, BocciaCoaching.Services.TeamMembers.TeamAthletesService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Statistics.IAthleteEvaluationHistoryService, BocciaCoaching.Services.Statistics.AthleteEvaluationHistoryService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Feed.IFeedService, BocciaCoaching.Services.Feed.FeedService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Training.IAthleteAvailabilityService, BocciaCoaching.Services.Training.AthleteAvailabilityService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Training.ITrainingRulesService, BocciaCoaching.Services.Training.TrainingRulesService>();

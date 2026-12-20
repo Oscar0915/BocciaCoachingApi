@@ -152,7 +152,7 @@ namespace BocciaCoaching.Repositories.Teams
         public async Task AddTeamMemberAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default)
         {
             // Si había salido del equipo (Status = false) se reactiva en vez de duplicar la fila.
-            var previous = await context.TeamsUsers
+            var previous = await context.TeamsUsers.IgnoreQueryFilters()
                 .FirstOrDefaultAsync(tu => tu.TeamId == teamId && tu.UserId == userId, cancellationToken);
             if (previous is not null)
             {

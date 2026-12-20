@@ -1,0 +1,130 @@
+using System.Security.Claims;
+using BocciaCoaching.Data;
+using BocciaCoaching.Infrastructure.Auth;
+using BocciaCoaching.Models.DTO.General;
+using BocciaCoaching.Models.Entities;
+using BocciaCoaching.Services.Notifications;
+using BocciaCoaching.Services.Statistics;
+using BocciaCoaching.Services.TeamMembers;
+using BocciaCoaching.Utils;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Moq;
+using Xunit;
+
+namespace BocciaCoaching.Tests;
+
+/// <summary>
+/// Un deportista sale de un equipo: sus evaluaciones se conservan, las ve su nuevo entrenador
+/// y el equipo que dejó ya no lo ve.
+/// </summary>
+public class AthleteLeavesTeamTests
+{
+    private static readonly Guid Ana = Guid.NewGuid();      // deportista
+    private static readonly Guid Pedro = Guid.NewGuid();    // otro deportista del club
+    private static readonly Guid Oscar = Guid.NewGuid();    // entrenador del club
+    private static readonly Guid Laura = Guid.NewGuid();    // entrenadora del equipo nuevo
+    private static readonly Guid Club = Guid.NewGuid();
+    private static readonly Guid Nuevo = Guid.NewGuid();
+
+    private sealed record Ctx(ApplicationDbContext Db, TeamAthletesService Teams, AthleteEvaluationHistoryService History, AccessGuard Guard, Guid Eval);
+
+    private static Ctx Create()
+    {
+        var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        foreach (var (id, name, role) in new[]
+                 {
+                     (Ana, "Ana", RoleIds.Athlete), (Pedro, "Pedro", RoleIds.Athlete),
+                     (Oscar, "Oscar", RoleIds.Coach), (Laura, "Laura", RoleIds.Coach),
+                 })
+        {
+            db.Users.Add(new User { UserId = id, FirstName = name, LastName = "X", Email = $"{name}@x.com", CreatedAt = DateTime.UtcNow });
+            db.UserRoles.Add(new UserRol { Id = Guid.NewGuid(), UserId = id, RolId = role, DateCreation = DateTime.UtcNow });
+        }
+        db.Teams.Add(new Team { TeamId = Club, CoachId = Oscar, NameTeam = "Club", Status = true });
+        db.Teams.Add(new Team { TeamId = Nuevo, CoachId = Laura, NameTeam = "Selección", Status = true });
+        db.TeamsUsers.Add(new TeamUser { IdTeamUser = Guid.NewGuid(), TeamId = Club, UserId = Ana, Status = true });
+        db.TeamsUsers.Add(new TeamUser { IdTeamUser = Guid.NewGuid(), TeamId = Club, UserId = Pedro, Status = true });
+
+        var eval = new AssessStrength { AssessStrengthId = Guid.NewGuid(), TeamId = Club, CoachId = Oscar, EvaluationDate = new DateTime(2026, 12, 1), CreatedAt = DateTime.UtcNow };
+        db.AssessStrengths.Add(eval);
+        db.AthletesToEvaluated.Add(new AthletesToEvaluated { AthletesToEvaluatedId = Guid.NewGuid(), AssessStrengthId = eval.AssessStrengthId, AthleteId = Ana, CoachId = Oscar });
+        db.AthletesToEvaluated.Add(new AthletesToEvaluated { AthletesToEvaluatedId = Guid.NewGuid(), AssessStrengthId = eval.AssessStrengthId, AthleteId = Pedro, CoachId = Oscar });
+        var order = 1;
+        foreach (var (who, score) in new[] { (Ana, 5m), (Ana, 3m), (Pedro, 2m) })
+            db.EvaluationDetailStrengths.Add(new EvaluationDetailStrength
+            {
+                EvaluationDetailStrengthId = Guid.NewGuid(), AssessStrengthId = eval.AssessStrengthId, AthleteId = who,
+                ThrowOrder = order++, BoxNumber = 3, ScoreObtained = score, Status = true, CreatedAt = DateTime.UtcNow,
+            });
+        db.SaveChanges();
+        return new Ctx(db, new TeamAthletesService(db, Mock.Of<INotifier>()), new AthleteEvaluationHistoryService(db), new AccessGuard(db), eval.AssessStrengthId);
+    }
+
+    private static ClaimsPrincipal As(Guid id) =>
+        new(new ClaimsIdentity(new[] { new Claim("sub", id.ToString()) }, "test"));
+
+    [Fact]
+    public async Task SoloElAtletaOSusEntrenadoresLoSacan()
+    {
+        var c = Create();
+        (await c.Teams.RemoveAsync(Pedro, Club, Ana)).Status.Should().Be(ResultStatus.Forbidden);
+        (await c.Teams.RemoveAsync(Laura, Club, Ana)).Status.Should().Be(ResultStatus.Forbidden);
+        (await c.Teams.RemoveAsync(Oscar, Club, Oscar)).Status.Should().Be(ResultStatus.NotFound);
+        (await c.Teams.RemoveAsync(Ana, Club, Ana)).Status.Should().Be(ResultStatus.Ok);
+        (await c.Teams.RemoveAsync(Ana, Club, Ana)).Status.Should().Be(ResultStatus.NotFound);
+    }
+
+    [Fact]
+    public async Task AlSalir_LasEvaluacionesSeConservan_YElEquipoAnteriorYaNoLaVe()
+    {
+        var c = Create();
+        await c.Teams.RemoveAsync(Oscar, Club, Ana);
+
+        // Nada se borra.
+        c.Db.EvaluationDetailStrengths.Count(d => d.AthleteId == Ana).Should().Be(2);
+        c.Db.TeamsUsers.IgnoreQueryFilters().Count(tu => tu.UserId == Ana).Should().Be(1);
+        // Ya no es miembro: el entrenador anterior no la ve.
+        c.Db.TeamsUsers.Count(tu => tu.TeamId == Club).Should().Be(1);
+        (await c.Guard.CanViewAthleteAsync(As(Oscar), Ana)).Should().BeFalse();
+        (await c.History.ListAsync(Oscar, Ana)).Status.Should().Be(ResultStatus.Forbidden);
+        // En la evaluación del equipo ya no aparecen sus resultados.
+        (await c.Guard.HiddenAthletesAsync(As(Oscar), EvaluationKind.Strength, c.Eval)).Should().BeEquivalentTo(new[] { Ana });
+        // Ella sí puede abrirla, pero solo ve lo suyo.
+        (await c.Guard.CanViewEvaluationAsync(As(Ana), EvaluationKind.Strength, c.Eval)).Should().BeTrue();
+        (await c.Guard.HiddenAthletesAsync(As(Ana), EvaluationKind.Strength, c.Eval)).Should().BeEquivalentTo(new[] { Pedro });
+    }
+
+    [Fact]
+    public async Task ElNuevoEntrenador_VeTodoElHistorial_SoloSusLanzamientos()
+    {
+        var c = Create();
+        await c.Teams.RemoveAsync(Ana, Club, Ana);
+        (await c.History.ListAsync(Laura, Ana)).Status.Should().Be(ResultStatus.Forbidden); // todavía no la entrena
+
+        c.Db.TeamsUsers.Add(new TeamUser { IdTeamUser = Guid.NewGuid(), TeamId = Nuevo, UserId = Ana, Status = true });
+        c.Db.SaveChanges();
+        var h = (await c.History.ListAsync(Laura, Ana)).Data;
+        var e = h.Evaluations.Single();
+        e.FromOtherTeam.Should().BeTrue();
+        e.TeamName.Should().Be("Club");
+        e.Throws.Should().Be(2);
+        e.Points.Should().Be(8);
+
+        var d = (await c.History.DetailAsync(Laura, Ana, "strength", c.Eval)).Data;
+        d.Throws.Should().HaveCount(2);
+        (await c.History.ListAsync(Ana, Ana)).Data.Evaluations.Should().ContainSingle(x => !x.FromOtherTeam);
+    }
+
+    [Fact]
+    public async Task SiVuelveAlEquipo_SeReactiva()
+    {
+        var c = Create();
+        await c.Teams.RemoveAsync(Ana, Club, Ana);
+        await new BocciaCoaching.Repositories.Teams.TeamRepository(c.Db).AddTeamMemberAsync(Club, Ana);
+        c.Db.TeamsUsers.IgnoreQueryFilters().Count(tu => tu.UserId == Ana && tu.TeamId == Club).Should().Be(1);
+        (await c.Guard.CanViewAthleteAsync(As(Oscar), Ana)).Should().BeTrue();
+        (await c.Guard.HiddenAthletesAsync(As(Oscar), EvaluationKind.Strength, c.Eval)).Should().BeEmpty();
+    }
+}
