@@ -6,8 +6,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BocciaCoaching.Services.TeamMembers
 {
+    /// <summary>ES: Equipo del que hace parte quien consulta (deportista).</summary>
+    public sealed class MyTeamDto
+    {
+        public Guid TeamId { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string? Image { get; set; }
+        public Guid CoachId { get; set; }
+        public string CoachName { get; set; } = string.Empty;
+        public DateTime? Since { get; set; }
+    }
+
     public interface ITeamAthletesService
     {
+        /// <summary>ES: Equipos de los que hace parte el deportista, con su entrenador responsable.</summary>
+        Task<ResponseContract<List<MyTeamDto>>> MyTeamsAsync(Guid me, CancellationToken ct = default);
+
         /// <summary>
         /// ES: Saca a un atleta del equipo: el atleta sale (su propio id) o un entrenador del equipo lo quita.
         /// Sus evaluaciones no se borran: siguen siendo suyas y las ve su entrenador actual.
@@ -17,6 +31,34 @@ namespace BocciaCoaching.Services.TeamMembers
 
     public sealed class TeamAthletesService(ApplicationDbContext context, INotifier notifier) : ITeamAthletesService
     {
+        public async Task<ResponseContract<List<MyTeamDto>>> MyTeamsAsync(Guid me, CancellationToken ct = default)
+        {
+            var rows = await context.TeamsUsers.AsNoTracking()
+                .Where(tu => tu.UserId == me && tu.Team!.Status != false)
+                .Select(tu => new
+                {
+                    tu.TeamId,
+                    tu.Team!.NameTeam,
+                    tu.Team.Image,
+                    tu.Team.CoachId,
+                    CoachName = (tu.Team.Coach!.FirstName + " " + tu.Team.Coach.LastName).Trim(),
+                    tu.DateCreation,
+                })
+                .ToListAsync(ct);
+            return ResponseContract<List<MyTeamDto>>.Ok(rows
+                .GroupBy(r => r.TeamId).Select(g => g.First())
+                .OrderBy(r => r.NameTeam)
+                .Select(r => new MyTeamDto
+                {
+                    TeamId = r.TeamId,
+                    Name = string.IsNullOrWhiteSpace(r.NameTeam) ? "Equipo" : r.NameTeam!,
+                    Image = r.Image,
+                    CoachId = r.CoachId,
+                    CoachName = string.IsNullOrWhiteSpace(r.CoachName) ? "Entrenador" : r.CoachName,
+                    Since = r.DateCreation == default ? null : DateTime.SpecifyKind(r.DateCreation, DateTimeKind.Local).ToUniversalTime(),
+                }).ToList());
+        }
+
         public async Task<ResponseContract<bool>> RemoveAsync(Guid me, Guid teamId, Guid athleteId, CancellationToken ct = default)
         {
             var team = await context.Teams.AsNoTracking()

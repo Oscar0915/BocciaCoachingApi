@@ -18,4 +18,16 @@ namespace BocciaCoaching.Controllers.V1
         public async Task<ActionResult<ResponseContract<bool>>> Remove(Guid teamId, Guid athleteId, CancellationToken ct)
             => FromResult(await service.RemoveAsync(User.GetUserId(), teamId, athleteId, ct));
     }
+
+    /// <summary>ES: Equipos de los que hace parte quien consulta.</summary>
+    [Route("api/v1/me/teams")]
+    [Tags("Equipos")]
+    [Authorize]
+    public sealed class MyTeamsController(ITeamAthletesService service) : ApiControllerBase
+    {
+        /// <summary>Equipos del deportista con su entrenador responsable (para "Mis equipos").</summary>
+        [HttpGet]
+        public async Task<ActionResult<ResponseContract<List<MyTeamDto>>>> Get(CancellationToken ct)
+            => FromResult(await service.MyTeamsAsync(User.GetUserId(), ct));
+    }
 }

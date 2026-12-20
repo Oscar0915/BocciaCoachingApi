@@ -72,8 +72,10 @@ public class AthleteLeavesTeamTests
         (await c.Teams.RemoveAsync(Pedro, Club, Ana)).Status.Should().Be(ResultStatus.Forbidden);
         (await c.Teams.RemoveAsync(Laura, Club, Ana)).Status.Should().Be(ResultStatus.Forbidden);
         (await c.Teams.RemoveAsync(Oscar, Club, Oscar)).Status.Should().Be(ResultStatus.NotFound);
+        (await c.Teams.MyTeamsAsync(Ana)).Data.Single().CoachName.Should().Be("Oscar X");
         (await c.Teams.RemoveAsync(Ana, Club, Ana)).Status.Should().Be(ResultStatus.Ok);
         (await c.Teams.RemoveAsync(Ana, Club, Ana)).Status.Should().Be(ResultStatus.NotFound);
+        (await c.Teams.MyTeamsAsync(Ana)).Data.Should().BeEmpty();
     }
 
     [Fact]
