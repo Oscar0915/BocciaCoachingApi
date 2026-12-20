@@ -191,6 +191,8 @@ namespace BocciaCoaching.Services.Notifications
             try
             {
                 var athlete = await Notifier.NameAsync(context, athleteId, ct) ?? "Un atleta";
+                var asCoach = await context.UserRoles.AsNoTracking()
+                    .AnyAsync(r => r.UserId == athleteId && r.RolId == RoleIds.Coach, ct);
                 var team = await context.Teams.AsNoTracking()
                     .Where(t => t.TeamId == invitation.ReferenceId)
                     .Select(t => t.NameTeam)
@@ -198,7 +200,9 @@ namespace BocciaCoaching.Services.Notifications
                 await notifier.NotifyAsync(invitation.SenderId, athleteId, NotificationKinds.Team,
                     accepted ? $"{athlete} se unió al equipo" : $"{athlete} rechazó la invitación",
                     accepted
-                        ? $"{athlete} aceptó la invitación y ya hace parte de {team}."
+                        ? asCoach
+                            ? $"{athlete} aceptó la invitación y ya es entrenador de {team}."
+                            : $"{athlete} aceptó la invitación y ya hace parte de {team}."
                         : $"{athlete} no aceptó la invitación a {team}.",
                     invitation.ReferenceId, ct,
                     invitation.ReferenceId is { } teamRef ? NotificationTargets.Team(teamRef) : null);

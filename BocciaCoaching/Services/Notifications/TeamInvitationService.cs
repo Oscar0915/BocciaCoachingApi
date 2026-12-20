@@ -65,6 +65,10 @@ namespace BocciaCoaching.Services.Notifications
             var team = await TeamFor(coachId, teamId, ct);
             if (team is null)
                 return ResponseContract<TeamInvitationResultDto>.NotFound("El equipo no existe o no es tuyo.");
+            var role = TeamInviteRoles.Normalize(dto.Role);
+            var asCoach = role == TeamInviteRoles.Coach;
+            if (asCoach && !await IsOwnerAsync(teamId, coachId, ct))
+                return ResponseContract<TeamInvitationResultDto>.Forbidden("Solo el responsable del equipo puede invitar entrenadores.");
 
             var coachName = await Notifier.NameAsync(context, coachId, ct) ?? "Tu entrenador";
             var message = Clean(dto.Message, 300);
@@ -81,13 +85,21 @@ namespace BocciaCoaching.Services.Notifications
                 if (user.UserId == coachId)
                     return ResponseContract<TeamInvitationResultDto>.Invalid("No puedes invitarte a ti mismo.");
                 var athleteName = $"{user.FirstName} {user.LastName}".Trim();
-                if (await IsMemberAsync(teamId, user.UserId, ct))
-                    return ResponseContract<TeamInvitationResultDto>.Conflict(
-                        $"{(athleteName.Length > 0 ? athleteName : address)} ya hace parte de {team}.");
+                var who = athleteName.Length > 0 ? athleteName : address;
+                if (await IsMemberAsync(teamId, user.UserId, ct) || await IsOwnerAsync(teamId, user.UserId, ct))
+                    return ResponseContract<TeamInvitationResultDto>.Conflict($"{who} ya hace parte de {team}.");
+                // El rol en el equipo lo da la cuenta: se evita sumar un entrenador como deportista (o al revés).
+                var isCoach = await IsCoachAccountAsync(user.UserId, ct);
+                if (asCoach && !isCoach)
+                    return ResponseContract<TeamInvitationResultDto>.Invalid(
+                        $"{who} tiene cuenta de deportista. Invítalo como deportista o pídele que use una cuenta de entrenador.");
+                if (!asCoach && isCoach)
+                    return ResponseContract<TeamInvitationResultDto>.Invalid(
+                        $"{who} tiene cuenta de entrenador. Para sumarlo al equipo usa \"Invitar entrenador\" en Equipos.");
 
-                var notificationId = await PutInInboxAsync(teamId, coachId, user.UserId, team, coachName, message, now, ct);
+                var notificationId = await PutInInboxAsync(teamId, coachId, user.UserId, team, coachName, message, now, ct, asCoach);
                 var sent = await SendEmailAsync(address, athleteName, team, coachName, message, hasAccount: true,
-                    WebLink(("nk", NotificationKinds.Invitation), ("nid", notificationId.ToString()), ("nr", teamId.ToString())), null);
+                    WebLink(("nk", NotificationKinds.Invitation), ("nid", notificationId.ToString()), ("nr", teamId.ToString())), null, asCoach);
                 return ResponseContract<TeamInvitationResultDto>.Ok(new TeamInvitationResultDto
                 {
                     Status = "sent",
@@ -128,6 +140,7 @@ namespace BocciaCoaching.Services.Notifications
                     Name = name,
                     Message = message,
                     Token = NewToken(),
+                    Role = role,
                     CreatedAt = now,
                     ExpiresAt = now.AddDays(ExpiryDays),
                     LastSentAt = now,
@@ -149,13 +162,14 @@ namespace BocciaCoaching.Services.Notifications
                         .SetProperty(i => i.CoachId, coachId)
                         .SetProperty(i => i.Name, name)
                         .SetProperty(i => i.Message, message)
+                        .SetProperty(i => i.Role, role)
                         .SetProperty(i => i.ExpiresAt, now.AddDays(ExpiryDays))
                         .SetProperty(i => i.LastSentAt, now)
                         .SetProperty(i => i.SentCount, i => i.SentCount + 1), ct);
             }
 
             var emailSent = await SendEmailAsync(address, name, team, coachName, message, hasAccount: false,
-                WebLink(("invite", token)), now.AddDays(ExpiryDays));
+                WebLink(("invite", token)), now.AddDays(ExpiryDays), asCoach);
             return ResponseContract<TeamInvitationResultDto>.Ok(
                 PendingResult(id, address, name, emailSent),
                 emailSent
@@ -199,6 +213,7 @@ namespace BocciaCoaching.Services.Notifications
                     ExpiresAt = i.ExpiresAt,
                     Expired = i.ExpiresAt <= now,
                     SentCount = i.SentCount,
+                    Role = i.Role,
                 })
                 .ToListAsync(ct);
 
@@ -210,6 +225,7 @@ namespace BocciaCoaching.Services.Notifications
                     m.Receiver.FirstName,
                     m.Receiver.LastName,
                     m.CreatedAt,
+                    IsCoach = m.Receiver.UserRoles!.Any(r => r.RolId == RoleIds.Coach),
                 })
                 .ToListAsync(ct);
 
@@ -222,6 +238,7 @@ namespace BocciaCoaching.Services.Notifications
                     HasAccount = true,
                     SentAt = m.CreatedAt ?? now,
                     SentCount = 1,
+                    Role = m.IsCoach ? TeamInviteRoles.Coach : TeamInviteRoles.Athlete,
                 }))
                 .Select(d =>
                 {
@@ -256,7 +273,7 @@ namespace BocciaCoaching.Services.Notifications
                 if (userId is { } uid)
                 {
                     await ClaimPendingAsync(uid, byEmail.Email, null, ct);
-                    return await InviteAsync(coachId, teamId, new InviteToTeamDto { Email = byEmail.Email, Message = byEmail.Message }, ct);
+                    return await InviteAsync(coachId, teamId, new InviteToTeamDto { Email = byEmail.Email, Message = byEmail.Message, Role = byEmail.Role }, ct);
                 }
                 if (now - byEmail.LastSentAt < ResendCooldown)
                     return ResponseContract<TeamInvitationResultDto>.Ok(
@@ -270,7 +287,7 @@ namespace BocciaCoaching.Services.Notifications
                         .SetProperty(i => i.LastSentAt, now)
                         .SetProperty(i => i.SentCount, i => i.SentCount + 1), ct);
                 var sent = await SendEmailAsync(byEmail.Email, byEmail.Name, team, coachName, byEmail.Message, hasAccount: false,
-                    WebLink(("invite", byEmail.Token)), now.AddDays(ExpiryDays));
+                    WebLink(("invite", byEmail.Token)), now.AddDays(ExpiryDays), byEmail.Role == TeamInviteRoles.Coach);
                 return ResponseContract<TeamInvitationResultDto>.Ok(
                     PendingResult(byEmail.TeamEmailInvitationId, byEmail.Email, byEmail.Name, sent),
                     sent ? $"Invitación reenviada a {byEmail.Email}." : "No se pudo enviar el correo. Inténtalo más tarde.");
@@ -278,7 +295,11 @@ namespace BocciaCoaching.Services.Notifications
 
             var inbox = await PendingInbox(teamId).AsNoTracking()
                 .Where(m => m.NotificationMessageId == invitationId)
-                .Select(m => new { m.NotificationMessageId, m.ReceiverId, m.Receiver.Email, m.Receiver.FirstName, m.Receiver.LastName, m.Message, m.CreatedAt })
+                .Select(m => new
+                {
+                    m.NotificationMessageId, m.ReceiverId, m.Receiver.Email, m.Receiver.FirstName, m.Receiver.LastName, m.Message, m.CreatedAt,
+                    IsCoach = m.Receiver.UserRoles!.Any(r => r.RolId == RoleIds.Coach),
+                })
                 .FirstOrDefaultAsync(ct);
             if (inbox is null)
                 return ResponseContract<TeamInvitationResultDto>.NotFound("La invitación no existe o ya fue respondida.");
@@ -294,7 +315,8 @@ namespace BocciaCoaching.Services.Notifications
                 .ExecuteUpdateAsync(s => s.SetProperty(m => m.CreatedAt, now), ct);
             var name = $"{inbox.FirstName} {inbox.LastName}".Trim();
             var emailSent = !string.IsNullOrWhiteSpace(inbox.Email) && await SendEmailAsync(inbox.Email!, name, team, coachName, null,
-                hasAccount: true, WebLink(("nk", NotificationKinds.Invitation), ("nid", invitationId.ToString()), ("nr", teamId.ToString())), null);
+                hasAccount: true, WebLink(("nk", NotificationKinds.Invitation), ("nid", invitationId.ToString()), ("nr", teamId.ToString())), null,
+                inbox.IsCoach);
             return ResponseContract<TeamInvitationResultDto>.Ok(new TeamInvitationResultDto
             {
                 Status = "sent",
@@ -337,7 +359,7 @@ namespace BocciaCoaching.Services.Notifications
                 return ResponseContract<PublicTeamInvitationDto>.NotFound("La invitación no existe.");
             var i = await context.TeamEmailInvitations.AsNoTracking()
                 .Where(x => x.Token == token)
-                .Select(x => new { x.Email, x.Name, x.TeamId, x.CoachId, x.ClaimedAt, x.CancelledAt, x.ExpiresAt })
+                .Select(x => new { x.Email, x.Name, x.TeamId, x.CoachId, x.ClaimedAt, x.CancelledAt, x.ExpiresAt, x.Role })
                 .FirstOrDefaultAsync(ct);
             if (i is null) return ResponseContract<PublicTeamInvitationDto>.NotFound("La invitación no existe.");
 
@@ -353,6 +375,7 @@ namespace BocciaCoaching.Services.Notifications
                     : i.CancelledAt is not null ? "cancelled"
                     : i.ExpiresAt <= DateTime.UtcNow ? "expired"
                     : "pending",
+                Role = TeamInviteRoles.Normalize(i.Role),
             });
         }
 
@@ -418,6 +441,14 @@ namespace BocciaCoaching.Services.Notifications
                         if (!alreadyMine) await MarkClaimedAsync(inv.TeamEmailInvitationId, userId, now, ct);
                         continue;
                     }
+                    // La cuenta debe ser del rol invitado (entrenador o deportista); si no, sigue pendiente.
+                    var invitedAsCoach = inv.Role == TeamInviteRoles.Coach;
+                    if (invitedAsCoach != await IsCoachAccountAsync(userId, ct))
+                    {
+                        logger.LogInformation("Invitación {Id} ({Role}) no corresponde al rol de la cuenta {UserId}",
+                            inv.TeamEmailInvitationId, inv.Role, userId);
+                        continue;
+                    }
 
                     // Primero la notificación y después se marca como reclamada: si algo falla,
                     // la invitación sigue pendiente y se reintenta al iniciar sesión o abrir notificaciones.
@@ -425,7 +456,7 @@ namespace BocciaCoaching.Services.Notifications
                         .Select(t => t.NameTeam).FirstOrDefaultAsync(ct);
                     var teamName = string.IsNullOrWhiteSpace(team) ? "el equipo" : team!;
                     var coachName = await Notifier.NameAsync(context, inv.CoachId, ct) ?? "Tu entrenador";
-                    var notificationId = await PutInInboxAsync(inv.TeamId, inv.CoachId, userId, teamName, coachName, inv.Message, now, ct);
+                    var notificationId = await PutInInboxAsync(inv.TeamId, inv.CoachId, userId, teamName, coachName, inv.Message, now, ct, invitedAsCoach);
                     if (!alreadyMine && await MarkClaimedAsync(inv.TeamEmailInvitationId, userId, now, ct) == 0)
                         logger.LogInformation("Invitación {Id} ya reclamada por otra petición", inv.TeamEmailInvitationId);
                     claimed++;
@@ -494,6 +525,12 @@ namespace BocciaCoaching.Services.Notifications
             return team is null ? null : string.IsNullOrWhiteSpace(team.NameTeam) ? "el equipo" : team.NameTeam!;
         }
 
+        private Task<bool> IsOwnerAsync(Guid teamId, Guid userId, CancellationToken ct) =>
+            context.Teams.AsNoTracking().AnyAsync(t => t.TeamId == teamId && t.CoachId == userId, ct);
+
+        private Task<bool> IsCoachAccountAsync(Guid userId, CancellationToken ct) =>
+            context.UserRoles.AsNoTracking().AnyAsync(r => r.UserId == userId && r.RolId == RoleIds.Coach, ct);
+
         private Task<bool> IsMemberAsync(Guid teamId, Guid userId, CancellationToken ct) =>
             context.TeamsUsers.AsNoTracking().AnyAsync(tu => tu.TeamId == teamId && tu.UserId == userId && tu.Status, ct);
 
@@ -508,10 +545,14 @@ namespace BocciaCoaching.Services.Notifications
         /// hay una sin responder para ese equipo, la vuelve a poner arriba en vez de duplicarla.
         /// </summary>
         private async Task<Guid> PutInInboxAsync(Guid teamId, Guid coachId, Guid userId, string team, string coachName,
-            string? custom, DateTime now, CancellationToken ct)
+            string? custom, DateTime now, CancellationToken ct, bool asCoach = false)
         {
-            var text = $"{coachName} te invitó a unirte a {team}." +
-                       (custom is null ? " Acepta la invitación para formar parte del equipo." : $"\n\n“{custom}”");
+            var text = (asCoach ? $"{coachName} te invitó a ser entrenador de {team}." : $"{coachName} te invitó a unirte a {team}.") +
+                       (custom is null
+                           ? asCoach
+                               ? " Al aceptar podrás gestionar a los deportistas, entrenamientos y evaluaciones del equipo."
+                               : " Acepta la invitación para formar parte del equipo."
+                           : $"\n\n“{custom}”");
             var existing = await PendingInbox(teamId).AsNoTracking()
                 .Where(m => m.ReceiverId == userId)
                 .Select(m => (Guid?)m.NotificationMessageId)
@@ -546,7 +587,7 @@ namespace BocciaCoaching.Services.Notifications
         }
 
         private async Task<bool> SendEmailAsync(string to, string? name, string team, string coachName, string? message,
-            bool hasAccount, string link, DateTime? expiresAt)
+            bool hasAccount, string link, DateTime? expiresAt, bool asCoach = false)
         {
             try
             {
@@ -558,6 +599,7 @@ namespace BocciaCoaching.Services.Notifications
                     CoachName = coachName,
                     InvitationLink = link,
                     HasAccount = hasAccount,
+                    AsCoach = asCoach,
                     Message = message,
                     ExpiresAt = expiresAt,
                 });

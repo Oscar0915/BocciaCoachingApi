@@ -16,6 +16,10 @@ namespace BocciaCoaching.Models.DTO.Notification
 
         [MaxLength(300)]
         public string? Message { get; set; }
+
+        /// <summary>ES: "athlete" (por defecto) o "coach" (entrenador del equipo; solo lo invita el responsable).</summary>
+        [MaxLength(10)]
+        public string? Role { get; set; }
     }
 
     /// <summary>ES: Resultado de invitar o reenviar.</summary>
@@ -44,6 +48,8 @@ namespace BocciaCoaching.Models.DTO.Notification
         public DateTime? ExpiresAt { get; set; }
         public bool Expired { get; set; }
         public int SentCount { get; set; }
+        /// <summary>ES: "athlete" o "coach".</summary>
+        public string Role { get; set; } = "athlete";
     }
 
     /// <summary>ES: Datos públicos del enlace del correo (para preparar el registro).</summary>
@@ -55,5 +61,7 @@ namespace BocciaCoaching.Models.DTO.Notification
         public string CoachName { get; set; } = string.Empty;
         /// <summary>ES: "pending", "claimed", "cancelled" o "expired".</summary>
         public string Status { get; set; } = "pending";
+        /// <summary>ES: "athlete" o "coach" (crear la cuenta como entrenador).</summary>
+        public string Role { get; set; } = "athlete";
     }
 }

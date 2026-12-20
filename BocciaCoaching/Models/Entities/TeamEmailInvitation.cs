@@ -45,5 +45,19 @@ namespace BocciaCoaching.Models.Entities
         public Guid? ClaimedUserId { get; set; }
 
         public DateTime? CancelledAt { get; set; }
+
+        /// <summary>ES: Rol con que se invita: "athlete" (deportista) o "coach" (entrenador del equipo).</summary>
+        [MaxLength(10)]
+        public string Role { get; set; } = TeamInviteRoles.Athlete;
+    }
+
+    /// <summary>ES: Roles con que se puede invitar a un equipo.</summary>
+    public static class TeamInviteRoles
+    {
+        public const string Athlete = "athlete";
+        public const string Coach = "coach";
+
+        public static string Normalize(string? role) =>
+            string.Equals(role?.Trim(), Coach, StringComparison.OrdinalIgnoreCase) ? Coach : Athlete;
     }
 }
