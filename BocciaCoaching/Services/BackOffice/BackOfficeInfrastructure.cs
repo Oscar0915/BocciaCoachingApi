@@ -185,6 +185,28 @@ namespace BocciaCoaching.Services.BackOffice
                 ? "Un administrador retiró tu plan de suscripción."
                 : $"Un administrador retiró tu plan de suscripción. Ahora tienes el plan <b>{E(defaultPlanName)}</b>.");
 
+        // ---------------- pagos manuales ----------------
+
+        public Task ManualPaymentTeamAlertAsync(string userName, string planName, string amount, string method) =>
+            SendAsync(_options.SupportTeamEmail, "Equipo de soporte",
+                $"Nuevo pago por validar: {userName}",
+                $"<b>{E(userName)}</b> reportó un pago de <b>{E(amount)}</b> por {E(method)} para el plan <b>{E(planName)}</b>.",
+                "Revísalo en el back office, en Pagos.");
+
+        public Task ManualPaymentApprovedAsync(string? email, string? name, string planName, DateTime? until) => SendAsync(email, name,
+            $"Validamos tu pago: tu plan ahora es {planName}",
+            $"Hola {E(name)},",
+            $"Recibimos tu pago y activamos el plan <b>{E(planName)}</b>" +
+            (until is { } end ? $", vigente hasta el <b>{end:dd/MM/yyyy}</b> (UTC)." : "."),
+            "Las funcionalidades de tu plan ya están disponibles en la app. ¡Gracias por confiar en Boccia Coaching!");
+
+        public Task ManualPaymentRejectedAsync(string? email, string? name, string planName, string reason) => SendAsync(email, name,
+            "No pudimos validar tu pago",
+            $"Hola {E(name)},",
+            $"Revisamos el pago que reportaste para el plan <b>{E(planName)}</b> y no pudimos validarlo.",
+            $"Motivo: {E(reason)}",
+            "Puedes corregirlo y enviarlo de nuevo desde la app, en Perfil → Mi plan. Si crees que es un error, responde este correo.");
+
         // ---------------- helpers ----------------
 
         private async Task SendAsync(string? email, string? name, string subject, params string[] paragraphs)

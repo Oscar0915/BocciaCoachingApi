@@ -961,6 +961,67 @@ namespace BocciaCoaching.Services.Maintenance
                     INDEX `IX_ProfileVerificationFile_Verification` (`ProfileVerificationId`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+            // Pagos manuales (transferencia, Nequi, PayPal...) que se validan en el back office.
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `ManualPayment` (
+                    `ManualPaymentId`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `UserId`                char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `SubscriptionTypeId`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Period`                varchar(10) NOT NULL,
+                    `Method`                varchar(20) NOT NULL,
+                    `AmountInCents`         bigint NOT NULL,
+                    `Currency`              varchar(3) NOT NULL,
+                    `PaidAt`                datetime(6) NOT NULL,
+                    `Reference`             varchar(80) NULL,
+                    `UserNote`              varchar(500) NULL,
+                    `Status`                varchar(12) NOT NULL,
+                    `SubmittedAt`           datetime(6) NOT NULL,
+                    `ReviewedAt`            datetime(6) NULL,
+                    `ReviewerId`            char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `RejectReason`          varchar(500) NULL,
+                    `AdminNote`             varchar(500) NULL,
+                    `ReceivedAmountInCents` bigint NULL,
+                    `ReceivedCurrency`      varchar(3) NULL,
+                    `PaymentId`             char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `SubscriptionId`        char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `ActivatedUntil`        datetime(6) NULL,
+                    PRIMARY KEY (`ManualPaymentId`),
+                    INDEX `IX_ManualPayment_User` (`UserId`, `SubmittedAt`),
+                    INDEX `IX_ManualPayment_Status` (`Status`, `SubmittedAt`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `ManualPaymentReceipt` (
+                    `ManualPaymentId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `ContentType`     varchar(60) NOT NULL,
+                    `SizeBytes`       int NOT NULL,
+                    `Data`            longtext NOT NULL,
+                    `CreatedAt`       datetime(6) NOT NULL,
+                    PRIMARY KEY (`ManualPaymentId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `PaymentMethodSetting` (
+                    `Key`       varchar(20) NOT NULL,
+                    `Name`      varchar(60) NOT NULL,
+                    `Details`   varchar(1000) NULL,
+                    `Link`      varchar(300) NULL,
+                    `Currency`  varchar(3) NOT NULL,
+                    `Enabled`   tinyint(1) NOT NULL,
+                    `SortOrder` int NOT NULL,
+                    `UpdatedAt` datetime(6) NULL,
+                    PRIMARY KEY (`Key`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            // Medios de pago iniciales: apagados y sin datos hasta que se llenen en el back office.
+            await context.Database.ExecuteSqlRawAsync("""
+                INSERT IGNORE INTO `PaymentMethodSetting` (`Key`, `Name`, `Currency`, `Enabled`, `SortOrder`) VALUES
+                    ('bancolombia', 'Bancolombia', 'COP', 0, 1),
+                    ('nequi', 'Nequi', 'COP', 0, 2),
+                    ('daviplata', 'Daviplata', 'COP', 0, 3),
+                    ('paypal', 'PayPal', 'USD', 0, 4),
+                    ('wise', 'Wise', 'USD', 0, 5)
+                """, ct);
             // Ficha de cada bola (todas las categorías) y registro de cambios del juego de bolas.
             // Moderación de la comunidad: rol Moderador, revisión de publicaciones e historial.
             await context.Database.ExecuteSqlRawAsync(
