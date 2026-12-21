@@ -120,6 +120,9 @@ namespace BocciaCoaching.Data
         public DbSet<AthleteAvailability> AthleteAvailabilities { get; set; }
         public DbSet<ProfileVerification> ProfileVerifications { get; set; }
         public DbSet<ProfileVerificationFile> ProfileVerificationFiles { get; set; }
+        public DbSet<ManualPayment> ManualPayments { get; set; }
+        public DbSet<ManualPaymentReceipt> ManualPaymentReceipts { get; set; }
+        public DbSet<PaymentMethodSetting> PaymentMethodSettings { get; set; }
         public DbSet<MacrocycleChangeRequest> MacrocycleChangeRequests { get; set; }
         public DbSet<MacrocycleComment> MacrocycleComments { get; set; }
         public DbSet<FeedPost> FeedPosts { get; set; }
