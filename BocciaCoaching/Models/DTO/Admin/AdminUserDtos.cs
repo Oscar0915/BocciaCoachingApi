@@ -220,5 +220,8 @@ namespace BocciaCoaching.Models.DTO.Admin
 
         /// <summary>ES: Verificaciones de perfil esperando revisión.</summary>
         public int PendingVerifications { get; set; }
+
+        /// <summary>ES: Pagos manuales esperando validación.</summary>
+        public int PendingPayments { get; set; }
     }
 }

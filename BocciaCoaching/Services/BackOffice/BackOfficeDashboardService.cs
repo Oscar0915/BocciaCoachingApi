@@ -41,7 +41,8 @@ namespace BocciaCoaching.Services.BackOffice
                 OverdueTickets = await context.SupportTickets.CountAsync(t => (t.Status == TicketStatus.Abierto || t.Status == TicketStatus.EnProgreso || t.Status == TicketStatus.EsperandoUsuario)
                                                                              && t.DueAt < now, cancellationToken),
                 UnassignedTickets = await context.SupportTickets.CountAsync(t => t.AssignedToId == null && t.Status != TicketStatus.Resuelto && t.Status != TicketStatus.Cerrado, cancellationToken),
-                PendingVerifications = await context.ProfileVerifications.CountAsync(v => v.Status == "pending", cancellationToken)
+                PendingVerifications = await context.ProfileVerifications.CountAsync(v => v.Status == "pending", cancellationToken),
+                PendingPayments = await context.ManualPayments.CountAsync(p => p.Status == "pending", cancellationToken)
             };
 
             var roles = await context.UserRoles.Where(ur => ur.User!.DeletedAt == null).GroupBy(ur => ur.RolId).Select(g => new { g.Key, Count = g.Select(x => x.UserId).Distinct().Count() }).ToListAsync(cancellationToken);
