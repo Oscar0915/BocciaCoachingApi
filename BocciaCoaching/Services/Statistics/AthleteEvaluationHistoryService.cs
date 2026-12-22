@@ -1,4 +1,5 @@
 using BocciaCoaching.Data;
+using BocciaCoaching.Infrastructure.Auth;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Services.Sharing;
 using BocciaCoaching.Utils;
