@@ -284,6 +284,10 @@ namespace BocciaCoaching.Services.Push
         /// <summary>ES: Zona horaria IANA del dispositivo (para los recordatorios).</summary>
         [MaxLength(60)]
         public string? TimeZone { get; set; }
+
+        /// <summary>ES: Idioma de la app en el dispositivo: es | en | pt.</summary>
+        [MaxLength(5)]
+        public string? Language { get; set; }
     }
 
     public interface IPushTokenService
@@ -308,6 +312,14 @@ namespace BocciaCoaching.Services.Push
             if (tz.Length is > 0 and <= 60 && IsValidTimeZone(tz))
                 await db.Users.Where(u => u.UserId == userId && u.TimeZone != tz)
                     .ExecuteUpdateAsync(x => x.SetProperty(u => u.TimeZone, tz), ct);
+
+            // El idioma del dispositivo decide en qué idioma salen los textos del servidor.
+            if (!string.IsNullOrWhiteSpace(dto.Language))
+            {
+                var lang = BocciaCoaching.Services.I18n.ServerTexts.Normalize(dto.Language);
+                await db.Users.Where(u => u.UserId == userId && u.Language != lang)
+                    .ExecuteUpdateAsync(x => x.SetProperty(u => u.Language, lang), ct);
+            }
 
             // Un token pertenece a un solo usuario: si otro inició sesión en el mismo equipo, se reasigna.
             var row = await db.UserPushTokens.FirstOrDefaultAsync(t => t.Token == token, ct);

@@ -1126,6 +1126,7 @@ namespace BocciaCoaching.Services.Maintenance
                 """, ct);
             // Recordatorios automáticos (sesiones y bienestar).
             await EnsureColumnAsync("User", "TimeZone", "varchar(60) NULL", ct);
+            await EnsureColumnAsync("User", "Language", "varchar(5) NULL", ct);
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `UserReminderSetting` (
                     `UserId`           char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,

@@ -1,6 +1,7 @@
 using BocciaCoaching.Data;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.Entities;
+using BocciaCoaching.Services.I18n;
 using BocciaCoaching.Services.Notifications;
 using BocciaCoaching.Utils;
 using Microsoft.EntityFrameworkCore;
@@ -182,10 +183,15 @@ namespace BocciaCoaching.Services.Competitions
                 c.UpdatedAt = DateTime.UtcNow;
                 var convoked = await context.CompetitionAthletes.AsNoTracking()
                     .Where(a => a.CompetitionId == c.CompetitionId).Select(a => a.AthleteId).ToListAsync(ct);
+                var languages = await LanguagesAsync(convoked, ct);
                 foreach (var athleteId in convoked)
+                {
+                    var lang = languages.GetValueOrDefault(athleteId, "es");
                     await notifier.NotifyAsync(athleteId, userId, NotificationKinds.General,
-                        "Competencia cancelada", $"{c.Name} ({Date(c.StartDate)}) fue cancelada.",
+                        ServerTexts.CompetitionCancelledTitle(lang),
+                        ServerTexts.CompetitionCancelledBody(lang, c.Name, c.StartDate),
                         c.CompetitionId, ct, Target);
+                }
                 await context.SaveChangesAsync(ct);
             }
             return ResponseContract<CompetitionDto>.Ok(await ToDtoAsync(c, ct), "Competencia cancelada");
@@ -208,6 +214,7 @@ namespace BocciaCoaching.Services.Competitions
                 .Where(a => a.CompetitionId == c.CompetitionId).Select(a => a.AthleteId).ToListAsync(ct);
             var added = wanted.Except(already).ToList();
             var byName = await ByNameAsync(c, ct);
+            var languages = await LanguagesAsync(added, ct);
             foreach (var athleteId in added)
             {
                 context.CompetitionAthletes.Add(new CompetitionAthlete
@@ -216,9 +223,10 @@ namespace BocciaCoaching.Services.Competitions
                     AthleteId = athleteId,
                     CreatedAt = DateTime.UtcNow,
                 });
-                var place = string.IsNullOrWhiteSpace(c.Location) ? "" : $" en {c.Location}";
+                var lang = languages.GetValueOrDefault(athleteId, "es");
                 await notifier.NotifyAsync(athleteId, userId, NotificationKinds.General,
-                    $"Convocatoria: {c.Name}", $"{byName} te convocó a {c.Name} el {Date(c.StartDate)}{place}.",
+                    ServerTexts.ConvocationTitle(lang, c.Name),
+                    ServerTexts.ConvocationBody(lang, byName, c.Name, c.StartDate, c.Location),
                     c.CompetitionId, ct, Target);
             }
             if (added.Count > 0) await context.SaveChangesAsync(ct);
@@ -258,6 +266,7 @@ namespace BocciaCoaching.Services.Competitions
 
             var coachId = c.OrganizationId == null ? c.CreatedById : (Guid?)null;
             var byName = await ByNameAsync(c, ct);
+            var languages = await LanguagesAsync(results.Select(r => r.AthleteId).ToList(), ct);
             foreach (var r in results)
             {
                 var row = byAthlete[r.AthleteId];
@@ -291,11 +300,10 @@ namespace BocciaCoaching.Services.Competitions
                 achievement.TeamName = c.OrganizationId == null ? achievement.TeamName : byName;
                 achievement.UpdatedAt = DateTime.UtcNow;
 
-                var what = medal == "participacion"
-                    ? (r.Position is { } p ? $"puesto {p}" : "participación")
-                    : $"medalla de {medal}";
+                var lang = languages.GetValueOrDefault(r.AthleteId, "es");
                 await notifier.NotifyAsync(r.AthleteId, userId, NotificationKinds.General,
-                    $"Resultado: {c.Name}", $"Quedó registrado tu resultado en {c.Name}: {what}. Ya está en tu palmarés.",
+                    ServerTexts.ResultTitle(lang, c.Name),
+                    ServerTexts.ResultBody(lang, c.Name, ServerTexts.ResultWhat(lang, medal, r.Position)),
                     c.CompetitionId, ct, Target);
             }
             c.Status = "done";
@@ -362,6 +370,17 @@ namespace BocciaCoaching.Services.Competitions
                     .Select(tu => tu.UserId).ToListAsync(ct)).ToHashSet();
         }
 
+        /// <summary>ES: Idioma de cada receptor, para sus notificaciones.</summary>
+        private async Task<Dictionary<Guid, string>> LanguagesAsync(List<Guid> userIds, CancellationToken ct)
+        {
+            if (userIds.Count == 0) return new Dictionary<Guid, string>();
+            return (await context.Users.AsNoTracking()
+                    .Where(u => userIds.Contains(u.UserId))
+                    .Select(u => new { u.UserId, u.Language })
+                    .ToListAsync(ct))
+                .ToDictionary(u => u.UserId, u => ServerTexts.Normalize(u.Language));
+        }
+
         /// <summary>ES: Quién convoca, para los mensajes: la entidad o el entrenador.</summary>
         private async Task<string> ByNameAsync(Competition c, CancellationToken ct)
         {
@@ -409,8 +428,5 @@ namespace BocciaCoaching.Services.Competitions
             if (string.IsNullOrEmpty(v)) return null;
             return v.Length <= max ? v : v[..max];
         }
-
-        private static readonly string[] Months = { "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic" };
-        private static string Date(DateTime d) => $"{d.Day} {Months[d.Month - 1]} {d.Year}";
     }
 }
