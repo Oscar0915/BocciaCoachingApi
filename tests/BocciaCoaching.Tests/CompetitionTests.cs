@@ -1,0 +1,153 @@
+using BocciaCoaching.Data;
+using BocciaCoaching.Models.Entities;
+using BocciaCoaching.Services.Competitions;
+using BocciaCoaching.Services.Notifications;
+using BocciaCoaching.Utils;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Moq;
+using Xunit;
+
+namespace BocciaCoaching.Tests;
+
+/// <summary>Competencias: convocatoria con notificación y resultados que alimentan el palmarés.</summary>
+public class CompetitionTests
+{
+    private static readonly Guid Coach = Guid.NewGuid();
+    private static readonly Guid OtherCoach = Guid.NewGuid();
+    private static readonly Guid Nicol = Guid.NewGuid();
+    private static readonly Guid Juan = Guid.NewGuid();
+    private static readonly Guid Ajena = Guid.NewGuid();
+    private static readonly Guid LigaAdmin = Guid.NewGuid();
+    private static readonly Guid Liga = Guid.NewGuid();
+
+    private sealed record Ctx(ApplicationDbContext Db, Mock<INotifier> Notifier, CompetitionService Service);
+
+    private static Ctx Setup()
+    {
+        var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning))
+            .Options);
+        void User(Guid id, string name, Guid role)
+        {
+            db.Users.Add(new User { UserId = id, FirstName = name, LastName = "X", Email = $"{name.ToLowerInvariant()}@x.com", CreatedAt = DateTime.UtcNow });
+            db.UserRoles.Add(new UserRol { Id = Guid.NewGuid(), UserId = id, RolId = role, DateCreation = DateTime.UtcNow });
+        }
+        User(Coach, "Oscar", RoleIds.Coach);
+        User(OtherCoach, "Pedro", RoleIds.Coach);
+        User(Nicol, "Nicol", RoleIds.Athlete);
+        User(Juan, "Juan", RoleIds.Athlete);
+        User(Ajena, "Sara", RoleIds.Athlete);
+        User(LigaAdmin, "Lina", RoleIds.Coach);
+
+        // Equipo del entrenador con Nicol y Juan; Sara es de otro entrenador.
+        var team = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        db.Teams.Add(new Team { TeamId = team, NameTeam = "Córdoba BC3", CoachId = Coach, CreatedAt = DateTime.UtcNow });
+        db.Teams.Add(new Team { TeamId = other, NameTeam = "Ajeno", CoachId = OtherCoach, CreatedAt = DateTime.UtcNow });
+        db.TeamsUsers.Add(new TeamUser { IdTeamUser = Guid.NewGuid(), TeamId = team, UserId = Nicol, Status = true, DateCreation = DateTime.UtcNow });
+        db.TeamsUsers.Add(new TeamUser { IdTeamUser = Guid.NewGuid(), TeamId = team, UserId = Juan, Status = true, DateCreation = DateTime.UtcNow });
+        db.TeamsUsers.Add(new TeamUser { IdTeamUser = Guid.NewGuid(), TeamId = other, UserId = Ajena, Status = true, DateCreation = DateTime.UtcNow });
+
+        // Entidad que administra Lina, con Nicol como atleta.
+        db.Organizations.Add(new Organization { OrganizationId = Liga, Name = "Liga Córdoba", Kind = "liga", CoachSeats = 2, AthleteSeats = 10 });
+        void Member(Guid userId, string role) => db.OrganizationMembers.Add(new OrganizationMember
+        {
+            OrganizationMemberId = Guid.NewGuid(), OrganizationId = Liga, UserId = userId,
+            Role = role, Status = "active", InvitedAt = DateTime.UtcNow, JoinedAt = DateTime.UtcNow,
+        });
+        Member(LigaAdmin, "admin");
+        Member(Nicol, "athlete");
+        db.SaveChanges();
+
+        var notifier = new Mock<INotifier>();
+        return new Ctx(db, notifier, new CompetitionService(db, notifier.Object));
+    }
+
+    [Fact]
+    public async Task Convoca_solo_a_sus_atletas_y_les_notifica()
+    {
+        var c = Setup();
+        var created = await c.Service.SaveAsync(Coach, null, new SaveCompetitionDto
+        {
+            Name = "Nacional de Boccia", Level = "nacional", Location = "Bogotá",
+            StartDate = DateTime.UtcNow.Date.AddDays(20),
+        });
+        created.Success.Should().BeTrue(created.Message);
+        var id = created.Data!.CompetitionId;
+
+        var outsider = await c.Service.ConvokeAsync(Coach, id, new ConvokeAthletesDto { AthleteIds = { Ajena } });
+        outsider.Success.Should().BeFalse();
+
+        var ok = await c.Service.ConvokeAsync(Coach, id, new ConvokeAthletesDto { AthleteIds = { Nicol, Juan } });
+        ok.Success.Should().BeTrue(ok.Message);
+        ok.Data!.Athletes.Should().HaveCount(2);
+        c.Notifier.Verify(n => n.NotifyAsync(Nicol, Coach, NotificationKinds.General,
+            It.Is<string>(t => t.Contains("Convocatoria")), It.IsAny<string>(), id, It.IsAny<CancellationToken>(), CompetitionService.Target), Times.Once);
+
+        // Otro entrenador no la gestiona.
+        (await c.Service.ConvokeAsync(OtherCoach, id, new ConvokeAthletesDto { AthleteIds = { Ajena } })).Success.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Los_resultados_crean_el_palmares_y_marcan_la_competencia()
+    {
+        var c = Setup();
+        var comp = (await c.Service.SaveAsync(Coach, null, new SaveCompetitionDto
+        {
+            Name = "Regional Córdoba", Level = "regional", StartDate = DateTime.UtcNow.Date.AddDays(-2),
+        })).Data!;
+        await c.Service.ConvokeAsync(Coach, comp.CompetitionId, new ConvokeAthletesDto { AthleteIds = { Nicol } });
+
+        var results = await c.Service.SaveResultsAsync(Coach, comp.CompetitionId, new SaveCompetitionResultsDto
+        {
+            Results = { new CompetitionResultDto { AthleteId = Nicol, Medal = "oro", Position = 1 } },
+        });
+        results.Success.Should().BeTrue(results.Message);
+        results.Data!.Status.Should().Be("done");
+
+        var logro = await c.Db.AthleteAchievements.SingleAsync();
+        logro.AthleteId.Should().Be(Nicol);
+        logro.Tournament.Should().Be("Regional Córdoba");
+        logro.Medal.Should().Be("oro");
+        logro.CoachId.Should().Be(Coach);
+
+        // Corregir el resultado actualiza la misma entrada del palmarés, sin duplicar.
+        var again = await c.Service.SaveResultsAsync(Coach, comp.CompetitionId, new SaveCompetitionResultsDto
+        {
+            Results = { new CompetitionResultDto { AthleteId = Nicol, Medal = "plata", Position = 2 } },
+        });
+        again.Success.Should().BeTrue(again.Message);
+        (await c.Db.AthleteAchievements.CountAsync()).Should().Be(1);
+        (await c.Db.AthleteAchievements.SingleAsync()).Medal.Should().Be("plata");
+
+        var mine = await c.Service.MineAsync(Nicol);
+        mine.Data.Should().HaveCount(1);
+        mine.Data![0].Medal.Should().Be("plata");
+        mine.Data[0].ByName.Should().Be("Oscar X");
+    }
+
+    [Fact]
+    public async Task La_entidad_convoca_a_sus_atletas_y_cancelar_avisa()
+    {
+        var c = Setup();
+        var comp = (await c.Service.SaveAsync(LigaAdmin, null, new SaveCompetitionDto
+        {
+            Name = "Copa Liga", Level = "regional", StartDate = DateTime.UtcNow.Date.AddDays(10), OrganizationId = Liga,
+        })).Data!;
+
+        // Juan no es de la entidad.
+        (await c.Service.ConvokeAsync(LigaAdmin, comp.CompetitionId, new ConvokeAthletesDto { AthleteIds = { Juan } })).Success.Should().BeFalse();
+        (await c.Service.ConvokeAsync(LigaAdmin, comp.CompetitionId, new ConvokeAthletesDto { AthleteIds = { Nicol } })).Success.Should().BeTrue();
+
+        var cancelled = await c.Service.CancelAsync(LigaAdmin, comp.CompetitionId);
+        cancelled.Success.Should().BeTrue();
+        cancelled.Data!.Status.Should().Be("cancelled");
+        c.Notifier.Verify(n => n.NotifyAsync(Nicol, LigaAdmin, NotificationKinds.General,
+            "Competencia cancelada", It.IsAny<string>(), comp.CompetitionId, It.IsAny<CancellationToken>(), CompetitionService.Target), Times.Once);
+
+        // El entrenador de siempre no gestiona la de la entidad.
+        (await c.Service.CancelAsync(Coach, comp.CompetitionId)).Success.Should().BeFalse();
+    }
+}
