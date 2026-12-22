@@ -1124,6 +1124,29 @@ namespace BocciaCoaching.Services.Maintenance
                     INDEX `IX_OrganizationPayment_Org` (`OrganizationId`, `PaidAt`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+            // Recordatorios automáticos (sesiones y bienestar).
+            await EnsureColumnAsync("User", "TimeZone", "varchar(60) NULL", ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `UserReminderSetting` (
+                    `UserId`           char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `SessionReminders` tinyint(1) NOT NULL DEFAULT 1,
+                    `WellnessReminders` tinyint(1) NOT NULL DEFAULT 1,
+                    `WellnessHour`     int NOT NULL DEFAULT 7,
+                    `UpdatedAt`        datetime(6) NULL,
+                    PRIMARY KEY (`UserId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `ReminderLog` (
+                    `ReminderLogId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `UserId`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Kind`      varchar(20) NOT NULL,
+                    `RefKey`    varchar(60) NOT NULL,
+                    `CreatedAt` datetime(6) NOT NULL,
+                    PRIMARY KEY (`ReminderLogId`),
+                    UNIQUE INDEX `UX_ReminderLog` (`UserId`, `Kind`, `RefKey`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `AdminAuditLog` (
                     `AdminAuditLogId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,

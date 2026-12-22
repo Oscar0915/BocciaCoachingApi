@@ -170,6 +170,13 @@ namespace BocciaCoaching.Models.Entities
         public bool MustChangePassword { get; set; }
 
         /// <summary>
+        /// ES: Zona horaria IANA del último dispositivo del usuario (la app la envía al registrar
+        /// el push). La usan los recordatorios para calcular su hora local.
+        /// </summary>
+        [MaxLength(60)]
+        public string? TimeZone { get; set; }
+
+        /// <summary>
         /// ES: Bloqueo de la cuenta desde el back office (UTC). Mientras tenga valor no puede iniciar sesión.
         /// Es independiente de <see cref="Status"/>, que el propio usuario puede modificar.
         /// </summary>

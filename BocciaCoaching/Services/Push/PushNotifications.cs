@@ -280,6 +280,10 @@ namespace BocciaCoaching.Services.Push
         /// <summary>ES: android | ios | web</summary>
         [MaxLength(10)]
         public string? Platform { get; set; }
+
+        /// <summary>ES: Zona horaria IANA del dispositivo (para los recordatorios).</summary>
+        [MaxLength(60)]
+        public string? TimeZone { get; set; }
     }
 
     public interface IPushTokenService
@@ -298,6 +302,12 @@ namespace BocciaCoaching.Services.Push
             if (token.Length == 0) return;
             var platform = (dto.Platform ?? "").Trim().ToLowerInvariant();
             if (!Platforms.Contains(platform)) platform = "android";
+
+            // La zona horaria del dispositivo alimenta los recordatorios (hora local del usuario).
+            var tz = (dto.TimeZone ?? "").Trim();
+            if (tz.Length is > 0 and <= 60 && IsValidTimeZone(tz))
+                await db.Users.Where(u => u.UserId == userId && u.TimeZone != tz)
+                    .ExecuteUpdateAsync(x => x.SetProperty(u => u.TimeZone, tz), ct);
 
             // Un token pertenece a un solo usuario: si otro inició sesión en el mismo equipo, se reasigna.
             var row = await db.UserPushTokens.FirstOrDefaultAsync(t => t.Token == token, ct);
@@ -318,6 +328,23 @@ namespace BocciaCoaching.Services.Push
                 .OrderByDescending(t => t.LastSeenAt).Skip(10).Select(t => t.UserPushTokenId).ToListAsync(ct);
             if (old.Count > 0)
                 await db.UserPushTokens.Where(t => old.Contains(t.UserPushTokenId)).ExecuteDeleteAsync(ct);
+        }
+
+        private static bool IsValidTimeZone(string id)
+        {
+            try
+            {
+                TimeZoneInfo.FindSystemTimeZoneById(id);
+                return true;
+            }
+            catch (TimeZoneNotFoundException)
+            {
+                return false;
+            }
+            catch (InvalidTimeZoneException)
+            {
+                return false;
+            }
         }
 
         public Task RemoveAsync(Guid userId, string token, CancellationToken ct = default) =>

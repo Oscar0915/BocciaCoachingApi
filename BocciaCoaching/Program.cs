@@ -301,6 +301,9 @@ builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IBackOfficeDashboa
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IAdminTeamService, BocciaCoaching.Services.BackOffice.AdminTeamService>();
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IAnnouncementService, BocciaCoaching.Services.BackOffice.AnnouncementService>();
 builder.Services.AddScoped<BocciaCoaching.Infrastructure.Audit.IAdminAuditService, BocciaCoaching.Infrastructure.Audit.AdminAuditService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Reminders.IReminderSettingsService, BocciaCoaching.Services.Reminders.ReminderSettingsService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Reminders.ReminderScanService>();
+builder.Services.AddHostedService<BocciaCoaching.Services.Reminders.ReminderDispatcher>();
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IAppIndicatorsService, BocciaCoaching.Services.BackOffice.AppIndicatorsService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Signature.IUserSignatureService, BocciaCoaching.Services.Signature.UserSignatureService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Profile.IProfilePhotoService, BocciaCoaching.Services.Profile.ProfilePhotoService>();
