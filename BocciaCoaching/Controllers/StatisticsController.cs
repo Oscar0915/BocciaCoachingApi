@@ -116,7 +116,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("AthleteStats/{athleteId}")]
         public async Task<ActionResult<ResponseContract<List<StrengthTestSummaryDto>>>> GetAthleteStatistics(Guid athleteId)
         {
-            if (!(await _access.CanViewAthleteAsync(User, athleteId, Ct))) return this.Denied<List<StrengthTestSummaryDto>>();
+            if (!(await _access.CanReadAthleteAsync(User, athleteId, Ct))) return this.Denied<List<StrengthTestSummaryDto>>();
             if (athleteId == Guid.Empty)
             {
                 return BadRequest(ResponseContract<List<StrengthTestSummaryDto>>.Fail("Athlete ID debe ser un valor válido mayor a 0"));
@@ -349,7 +349,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("SaremasAthleteStats/{athleteId}")]
         public async Task<ActionResult<ResponseContract<SaremasAthleteEvolutionDto>>> GetSaremasAthleteStats(Guid athleteId)
         {
-            if (!(await _access.CanViewAthleteAsync(User, athleteId, Ct))) return this.Denied<SaremasAthleteEvolutionDto>();
+            if (!(await _access.CanReadAthleteAsync(User, athleteId, Ct))) return this.Denied<SaremasAthleteEvolutionDto>();
             if (athleteId == Guid.Empty)
                 return BadRequest(ResponseContract<SaremasAthleteEvolutionDto>.Fail("Athlete ID debe ser un valor válido mayor a 0"));
 
@@ -377,7 +377,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("AthleteFullDashboard/{athleteId}")]
         public async Task<ActionResult<ResponseContract<AthleteFullDashboardDto>>> GetAthleteFullDashboard(Guid athleteId)
         {
-            if (!(await _access.CanViewAthleteAsync(User, athleteId, Ct))) return this.Denied<AthleteFullDashboardDto>();
+            if (!(await _access.CanReadAthleteAsync(User, athleteId, Ct))) return this.Denied<AthleteFullDashboardDto>();
             if (athleteId == Guid.Empty)
                 return BadRequest(ResponseContract<AthleteFullDashboardDto>.Fail("Athlete ID debe ser un valor válido mayor a 0"));
 

@@ -86,7 +86,7 @@ namespace BocciaCoaching.Controllers.V1
         public async Task<ActionResult<ResponseContract<List<TeamSummaryDto>>>> GetTeamsForUser(Guid userId, CancellationToken cancellationToken)
         {
             // Los propios equipos, o los de un atleta que el entrenador tiene a cargo.
-            if (!await access.CanViewAthleteAsync(User, userId, cancellationToken)) return this.Denied<List<TeamSummaryDto>>();
+            if (!await access.CanReadAthleteAsync(User, userId, cancellationToken)) return this.Denied<List<TeamSummaryDto>>();
             return FromResult(await teamService.GetTeamsForUserAsync(userId, cancellationToken));
         }
     }

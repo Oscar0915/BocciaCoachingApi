@@ -123,6 +123,8 @@ namespace BocciaCoaching.Data
         public DbSet<ManualPayment> ManualPayments { get; set; }
         public DbSet<ManualPaymentReceipt> ManualPaymentReceipts { get; set; }
         public DbSet<PaymentMethodSetting> PaymentMethodSettings { get; set; }
+        public DbSet<Organization> Organizations { get; set; }
+        public DbSet<OrganizationMember> OrganizationMembers { get; set; }
         public DbSet<MacrocycleChangeRequest> MacrocycleChangeRequests { get; set; }
         public DbSet<MacrocycleComment> MacrocycleComments { get; set; }
         public DbSet<FeedPost> FeedPosts { get; set; }

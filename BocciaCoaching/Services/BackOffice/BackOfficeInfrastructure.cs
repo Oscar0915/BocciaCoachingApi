@@ -207,6 +207,24 @@ namespace BocciaCoaching.Services.BackOffice
             $"Motivo: {E(reason)}",
             "Puedes corregirlo y enviarlo de nuevo desde la app, en Perfil → Mi plan. Si crees que es un error, responde este correo.");
 
+        // ---------------- entidades ----------------
+
+        public Task OrganizationInvitationAsync(string email, string? name, string organization, string roleLabel,
+            string? inviter, string link, bool hasAccount) => SendAsync(email, name ?? string.Empty,
+            $"{organization} te invita a Boccia Coaching",
+            string.IsNullOrWhiteSpace(name) ? "Hola," : $"Hola {E(name)},",
+            $"{(string.IsNullOrWhiteSpace(inviter) ? "La entidad" : E(inviter) + ", de")} <b>{E(organization)}</b> te invitó a unirte como <b>{E(roleLabel)}</b>.",
+            "Al aceptar usarás el plan de la entidad sin costo y la entidad podrá ver tu rendimiento (evaluaciones, estadísticas y sesiones). Puedes salir cuando quieras.",
+            hasAccount
+                ? $"Entra a la app y acepta la invitación: <a href=\"{E(link)}\">{E(link)}</a>"
+                : $"Crea tu cuenta con este correo en <a href=\"{E(link)}\">{E(link)}</a> y luego acepta la invitación en la app.");
+
+        public Task OrganizationAdminAddedAsync(string? email, string? name, string organization, string link) => SendAsync(email, name,
+            $"Ahora administras {organization} en Boccia Coaching",
+            $"Hola {E(name)},",
+            $"Te dimos acceso como administrador de <b>{E(organization)}</b>.",
+            $"Entra a la app ({E(link)}) y elige el rol <b>Entidad</b> para invitar a tus entrenadores y atletas, armar equipos y ver su rendimiento.");
+
         // ---------------- helpers ----------------
 
         private async Task SendAsync(string? email, string? name, string subject, params string[] paragraphs)

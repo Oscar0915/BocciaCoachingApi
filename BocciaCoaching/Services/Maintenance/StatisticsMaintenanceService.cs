@@ -1022,6 +1022,46 @@ namespace BocciaCoaching.Services.Maintenance
                     ('paypal', 'PayPal', 'USD', 0, 4),
                     ('wise', 'Wise', 'USD', 0, 5)
                 """, ct);
+            // Entidades (federaciones, ligas, clubes) con paquete de cupos y su rol de administrador.
+            await context.Database.ExecuteSqlRawAsync(
+                "INSERT IGNORE INTO `Rol` (`RolId`, `Description`) VALUES ('00000000-0000-0000-0000-000000000006', 'Entidad')", ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `Organization` (
+                    `OrganizationId`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Name`               varchar(120) NOT NULL,
+                    `Kind`               varchar(20) NOT NULL,
+                    `Country`            varchar(60) NULL,
+                    `SubscriptionTypeId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `CoachSeats`         int NOT NULL,
+                    `AthleteSeats`       int NOT NULL,
+                    `EndsAt`             datetime(6) NULL,
+                    `Status`             varchar(12) NOT NULL,
+                    `Notes`              varchar(1000) NULL,
+                    `CreatedAt`          datetime(6) NOT NULL,
+                    `UpdatedAt`          datetime(6) NULL,
+                    PRIMARY KEY (`OrganizationId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `OrganizationMember` (
+                    `OrganizationMemberId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `OrganizationId`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `UserId`               char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `Email`                varchar(200) NULL,
+                    `Role`                 varchar(10) NOT NULL,
+                    `Status`               varchar(10) NOT NULL,
+                    `TeamId`               char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `InvitedById`          char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `InvitedAt`            datetime(6) NOT NULL,
+                    `JoinedAt`             datetime(6) NULL,
+                    `EndedAt`              datetime(6) NULL,
+                    PRIMARY KEY (`OrganizationMemberId`),
+                    INDEX `IX_OrganizationMember_Org` (`OrganizationId`, `Status`),
+                    INDEX `IX_OrganizationMember_User` (`UserId`, `Status`),
+                    INDEX `IX_OrganizationMember_Email` (`Email`, `Status`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await EnsureColumnAsync("Team", "OrganizationId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
             // Ficha de cada bola (todas las categorías) y registro de cambios del juego de bolas.
             // Moderación de la comunidad: rol Moderador, revisión de publicaciones e historial.
             await context.Database.ExecuteSqlRawAsync(

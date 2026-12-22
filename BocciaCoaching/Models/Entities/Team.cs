@@ -107,6 +107,9 @@ namespace BocciaCoaching.Models.Entities
         /// ES:
         /// EN: 
         /// </summary>
+        /// <summary>ES: Entidad dueña del equipo (null = equipo de un entrenador).</summary>
+        public Guid? OrganizationId { get; set; }
+
         public DateTime CreatedAt { get; set; }
         /// <summary>
         /// ES:
