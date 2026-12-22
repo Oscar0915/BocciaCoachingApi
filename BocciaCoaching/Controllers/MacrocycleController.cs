@@ -78,7 +78,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetByAthlete/{athleteId}")]
         public async Task<ActionResult<ResponseContract<List<MacrocycleSummaryDto>>>> GetByAthlete(Guid athleteId)
         {
-            if (!(await _access.CanViewAthleteAsync(User, athleteId, HttpContext.RequestAborted))) return this.Denied<List<MacrocycleSummaryDto>>();
+            if (!(await _access.CanReadAthleteAsync(User, athleteId, HttpContext.RequestAborted))) return this.Denied<List<MacrocycleSummaryDto>>();
             var result = await _service.GetByAthlete(athleteId);
             return Ok(result);
         }

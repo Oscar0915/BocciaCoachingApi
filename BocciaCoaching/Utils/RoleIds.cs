@@ -17,6 +17,9 @@ namespace BocciaCoaching.Utils
 
         /// <summary>ES: Revisa las publicaciones de la comunidad en el back office (que respeten el deporte y no estén fuera de contexto).</summary>
         public static readonly Guid Moderator = new("00000000-0000-0000-0000-000000000005");
+
+        /// <summary>ES: Administrador de una entidad (federación, liga, club).</summary>
+        public static readonly Guid Entity = new("00000000-0000-0000-0000-000000000006");
     }
 }
 

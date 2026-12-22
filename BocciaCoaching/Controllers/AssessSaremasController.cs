@@ -133,7 +133,7 @@ namespace BocciaCoaching.Controllers
         [HttpGet("GetAthleteHistory/{athleteId}")]
         public async Task<ActionResult<ResponseContract<SaremasAthleteHistoryDto>>> GetAthleteHistory(Guid athleteId)
         {
-            if (!(await _access.CanViewAthleteAsync(User, athleteId, HttpContext.RequestAborted))) return this.Denied<SaremasAthleteHistoryDto>();
+            if (!(await _access.CanReadAthleteAsync(User, athleteId, HttpContext.RequestAborted))) return this.Denied<SaremasAthleteHistoryDto>();
             var result = await _service.GetAthleteHistory(athleteId);
             return Ok(result);
         }

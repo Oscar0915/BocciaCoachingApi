@@ -20,6 +20,12 @@ public interface IAccessGuard
     Task<bool> CanViewTeamAsync(ClaimsPrincipal user, Guid teamId, CancellationToken ct = default);
     Task<bool> CanViewAthleteAsync(ClaimsPrincipal user, Guid athleteId, CancellationToken ct = default);
 
+    /// <summary>
+    /// ES: Solo lectura: lo anterior más el administrador de una entidad donde el atleta es miembro activo.
+    /// No usar para crear o editar (macros, sesiones).
+    /// </summary>
+    Task<bool> CanReadAthleteAsync(ClaimsPrincipal user, Guid athleteId, CancellationToken ct = default);
+
     /// <summary>ES: Equipo de una evaluación (fuerza, direccion o saremas). Null si no existe.</summary>
     Task<Guid?> EvaluationTeamAsync(EvaluationKind kind, Guid evaluationId, CancellationToken ct = default);
 
@@ -82,7 +88,10 @@ public sealed class AccessGuard(ApplicationDbContext context) : IAccessGuard
         if (user.IsAdmin()) return true;
         var team = await EvaluationTeamAsync(kind, evaluationId, ct);
         if (team is not { } t) return false;
-        return await CanViewTeamAsync(user, t, ct) || await ParticipatedAsync(user.GetUserId(), kind, evaluationId, ct);
+        if (await CanViewTeamAsync(user, t, ct) || await ParticipatedAsync(user.GetUserId(), kind, evaluationId, ct)) return true;
+        // Entidad: ve la evaluación si participó alguno de sus atletas (solo sus resultados, ver HiddenAthletesAsync).
+        var orgAthletes = await OrgAccess.AthletesAdministeredByAsync(context, user.GetUserId(), ct);
+        return orgAthletes.Count > 0 && (await ParticipantsAsync(kind, evaluationId, ct)).Any(orgAthletes.Contains);
     }
 
     private Task<bool> ParticipatedAsync(Guid userId, EvaluationKind kind, Guid evaluationId, CancellationToken ct) => kind switch
@@ -118,8 +127,11 @@ public sealed class AccessGuard(ApplicationDbContext context) : IAccessGuard
             return former;
         }
         // Deportista que ya no está en el equipo: solo sus propios resultados.
+        // Entidad: solo los resultados de sus atletas.
         var others = (await ParticipantsAsync(kind, evaluationId, ct)).ToHashSet();
         others.Remove(me);
+        var orgAthletes = await OrgAccess.AthletesAdministeredByAsync(context, me, ct);
+        others.ExceptWith(orgAthletes);
         return others;
     }
 
@@ -133,6 +145,32 @@ public sealed class AccessGuard(ApplicationDbContext context) : IAccessGuard
                 context.Teams.Any(t => t.TeamId == m.TeamId && t.CoachId == me) ||
                 context.TeamsUsers.Any(c => c.TeamId == m.TeamId && c.UserId == me && c.Status &&
                                             c.User!.UserRoles!.Any(ur => ur.RolId == RoleIds.Coach)), ct);
+    }
+
+    public async Task<bool> CanReadAthleteAsync(ClaimsPrincipal user, Guid athleteId, CancellationToken ct = default) =>
+        await CanViewAthleteAsync(user, athleteId, ct) ||
+        await OrgAccess.AdministersAthleteAsync(context, user.GetUserId(), athleteId, ct);
+}
+
+/// <summary>ES: Lo que puede ver el administrador de una entidad: sus atletas activos.</summary>
+public static class OrgAccess
+{
+    public static Task<bool> AdministersAthleteAsync(ApplicationDbContext context, Guid userId, Guid athleteId, CancellationToken ct = default) =>
+        context.OrganizationMembers.AsNoTracking().AnyAsync(a =>
+            a.UserId == userId && a.Role == "admin" && a.Status == "active" &&
+            context.OrganizationMembers.Any(m => m.OrganizationId == a.OrganizationId && m.UserId == athleteId &&
+                                                 m.Role == "athlete" && m.Status == "active"), ct);
+
+    public static async Task<HashSet<Guid>> AthletesAdministeredByAsync(ApplicationDbContext context, Guid userId, CancellationToken ct = default)
+    {
+        var orgs = await context.OrganizationMembers.AsNoTracking()
+            .Where(a => a.UserId == userId && a.Role == "admin" && a.Status == "active")
+            .Select(a => a.OrganizationId).ToListAsync(ct);
+        if (orgs.Count == 0) return new HashSet<Guid>();
+        var ids = await context.OrganizationMembers.AsNoTracking()
+            .Where(m => orgs.Contains(m.OrganizationId) && m.Role == "athlete" && m.Status == "active" && m.UserId != null)
+            .Select(m => m.UserId!.Value).ToListAsync(ct);
+        return ids.ToHashSet();
     }
 }
 

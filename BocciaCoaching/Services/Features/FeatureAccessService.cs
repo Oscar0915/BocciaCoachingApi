@@ -1,7 +1,9 @@
 using BocciaCoaching.Models.DTO.Features;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.Entities;
+using BocciaCoaching.Data;
 using BocciaCoaching.Repositories.Interfaces;
+using BocciaCoaching.Services.Organizations;
 
 namespace BocciaCoaching.Services.Features
 {
@@ -19,10 +21,11 @@ namespace BocciaCoaching.Services.Features
 
     /// <summary>
     /// ES: Resuelve qué funcionalidades tiene un usuario según su plan:
-    /// suscripción activa y vigente → su plan; si no → el plan por defecto (Free);
+    /// suscripción propia pagada y vigente → su plan; si no, plan de su entidad (si es miembro);
+    /// si no → su suscripción vigente o el plan por defecto (Free);
     /// si no hay planes → todo habilitado.
     /// </summary>
-    public sealed class FeatureAccessService(ISubscriptionRepository subscriptions) : IFeatureAccessService
+    public sealed class FeatureAccessService(ISubscriptionRepository subscriptions, ApplicationDbContext context) : IFeatureAccessService
     {
         public ResponseContract<List<FeatureDto>> GetCatalog()
             => ResponseContract<List<FeatureDto>>.Ok(FeatureCatalog.All.Select(ToDto).ToList(), "Catálogo de funcionalidades");
@@ -88,6 +91,21 @@ namespace BocciaCoaching.Services.Features
             var valid = subscription?.SubscriptionType is { IsActive: true }
                         && (subscription.EndDate is null || subscription.EndDate > now)
                         && !(subscription.IsTrial && subscription.TrialEndDate is not null && subscription.TrialEndDate < now);
+
+            // Un plan propio pagado (no el plan por defecto) siempre gana.
+            if (valid && !subscription!.SubscriptionType!.IsDefault)
+                return (subscription.SubscriptionType, subscription);
+
+            // Miembro de una entidad con paquete vigente: usa el plan de la entidad.
+            if (await OrganizationPlan.ForMemberAsync(context, userId) is { } grant)
+                return (grant.Plan, new Subscription
+                {
+                    UserId = userId,
+                    SubscriptionTypeId = grant.Plan.SubscriptionTypeId,
+                    SubscriptionType = grant.Plan,
+                    EndDate = grant.EndsAt,
+                    Notes = $"Plan de {grant.OrganizationName}",
+                });
 
             return valid
                 ? (subscription!.SubscriptionType, subscription)
