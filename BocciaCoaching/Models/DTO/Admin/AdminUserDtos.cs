@@ -223,5 +223,8 @@ namespace BocciaCoaching.Models.DTO.Admin
 
         /// <summary>ES: Pagos manuales esperando validación.</summary>
         public int PendingPayments { get; set; }
+
+        /// <summary>ES: Entidades activas cuyo paquete vence en los próximos 30 días (o ya venció).</summary>
+        public int ExpiringOrganizations { get; set; }
     }
 }

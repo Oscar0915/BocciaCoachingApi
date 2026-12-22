@@ -190,19 +190,26 @@ namespace BocciaCoaching.Services.SaremasDesign
     {
         public async Task<ResponseContract<List<SaremasTemplateDto>>> ListAsync(Guid coachId, CancellationToken ct = default)
         {
+            // Las oficiales (CoachId vacío, creadas en el back office) las ven todos los entrenadores,
+            // como la estándar: pueden usarlas pero no editarlas.
             var rows = await context.SaremasTemplates.AsNoTracking()
-                .Where(t => t.CoachId == coachId && !t.IsArchived)
-                .OrderBy(t => t.Name)
+                .Where(t => (t.CoachId == coachId || t.CoachId == Guid.Empty) && !t.IsArchived)
+                .OrderBy(t => t.CoachId == Guid.Empty ? 0 : 1).ThenBy(t => t.Name)
                 .ToListAsync(ct);
             var list = new List<SaremasTemplateDto> { SaremasPlans.StandardTemplate() };
-            list.AddRange(rows.Select(ToDto));
+            list.AddRange(rows.Select(t =>
+            {
+                var dto = ToDto(t);
+                dto.IsBuiltIn = t.CoachId == Guid.Empty && coachId != Guid.Empty;
+                return dto;
+            }));
             return ResponseContract<List<SaremasTemplateDto>>.Ok(list);
         }
 
         public async Task<ResponseContract<SaremasTemplateDto>> GetAsync(Guid coachId, Guid id, CancellationToken ct = default)
         {
             var t = await context.SaremasTemplates.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.SaremasTemplateId == id && x.CoachId == coachId && !x.IsArchived, ct);
+                .FirstOrDefaultAsync(x => x.SaremasTemplateId == id && (x.CoachId == coachId || x.CoachId == Guid.Empty) && !x.IsArchived, ct);
             return t == null
                 ? ResponseContract<SaremasTemplateDto>.NotFound("No encontramos esa prueba.")
                 : ResponseContract<SaremasTemplateDto>.Ok(ToDto(t));
@@ -258,7 +265,7 @@ namespace BocciaCoaching.Services.SaremasDesign
             if (templateId is { } tid && tid != Guid.Empty)
             {
                 var t = await context.SaremasTemplates.AsNoTracking()
-                    .FirstOrDefaultAsync(x => x.SaremasTemplateId == tid && x.CoachId == coachId, ct);
+                    .FirstOrDefaultAsync(x => x.SaremasTemplateId == tid && (x.CoachId == coachId || x.CoachId == Guid.Empty), ct);
                 if (t == null) return (null, null, "No encontramos la prueba seleccionada.");
                 name = t.Name;
                 plan ??= SaremasPlans.Parse(t.PlanJson);

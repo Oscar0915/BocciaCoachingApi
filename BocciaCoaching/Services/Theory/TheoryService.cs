@@ -65,7 +65,15 @@ namespace BocciaCoaching.Services.Theory
             var list = new List<QuestionDto>();
             var src = (source ?? "all").Trim().ToLowerInvariant();
             if (src is "all" or "official")
+            {
                 list.AddRange(RuleQuestionBank.All.Select(Official));
+                // Preguntas oficiales agregadas desde el back office (OwnerId vacío): las ven todos.
+                var officials = await context.RuleQuestions.AsNoTracking()
+                    .Where(q => q.OwnerId == Guid.Empty)
+                    .OrderByDescending(q => q.CreatedAt)
+                    .ToListAsync(ct);
+                list.AddRange(officials.Select(OfficialDb));
+            }
             if (src is "all" or "mine")
             {
                 var mine = await context.RuleQuestions.AsNoTracking()
@@ -261,6 +269,7 @@ namespace BocciaCoaching.Services.Theory
         {
             var count = Math.Clamp(dto.Count, 1, 60);
             var pool = new List<QuestionDto>(RuleQuestionBank.All.Select(Official));
+            pool.AddRange((await context.RuleQuestions.AsNoTracking().Where(q => q.OwnerId == Guid.Empty).ToListAsync(ct)).Select(OfficialDb));
             if (dto.IncludeMine)
                 pool.AddRange((await context.RuleQuestions.AsNoTracking().Where(q => q.OwnerId == userId).ToListAsync(ct)).Select(Mine));
             if (dto.Topics.Count > 0) pool = pool.Where(q => dto.Topics.Contains(q.Topic)).ToList();
@@ -696,6 +705,14 @@ namespace BocciaCoaching.Services.Theory
             Options = q.Options.Select(o => new QuestionOptionDto { Id = o.Id, Text = o.Text, Correct = o.Correct }).ToList(),
             Explanation = q.Explanation,
         };
+
+        /// <summary>ES: Pregunta oficial guardada en la base (back office): como las del banco, pero editable allí.</summary>
+        private static QuestionDto OfficialDb(RuleQuestion q)
+        {
+            var dto = Mine(q);
+            dto.Source = "official";
+            return dto;
+        }
 
         private static QuestionDto Mine(RuleQuestion q) => new()
         {

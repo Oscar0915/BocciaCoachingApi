@@ -1089,6 +1089,55 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("Organization", "RepDocType", "varchar(40) NULL", ct);
             await EnsureColumnAsync("Organization", "RepDocNumber", "varchar(40) NULL", ct);
             await EnsureColumnAsync("Organization", "AffiliationsJson", "text NULL", ct);
+            // Back office: anuncios, pagos de entidades y auditoría de acciones del personal.
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `Announcement` (
+                    `AnnouncementId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Title`          varchar(150) NOT NULL,
+                    `Message`        text NOT NULL,
+                    `Audience`       varchar(40) NOT NULL,
+                    `OrganizationId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `SendEmail`      tinyint(1) NOT NULL DEFAULT 0,
+                    `SentById`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Recipients`     int NOT NULL DEFAULT 0,
+                    `EmailsSent`     int NOT NULL DEFAULT 0,
+                    `CreatedAt`      datetime(6) NOT NULL,
+                    PRIMARY KEY (`AnnouncementId`),
+                    INDEX `IX_Announcement_Created` (`CreatedAt`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `OrganizationPayment` (
+                    `OrganizationPaymentId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `OrganizationId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AmountInCents`  bigint NOT NULL,
+                    `Currency`       varchar(8) NOT NULL,
+                    `Method`         varchar(60) NULL,
+                    `Reference`      varchar(120) NULL,
+                    `Notes`          varchar(500) NULL,
+                    `PaidAt`         datetime(6) NOT NULL,
+                    `PreviousEndsAt` datetime(6) NULL,
+                    `NewEndsAt`      datetime(6) NULL,
+                    `RecordedById`   char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CreatedAt`      datetime(6) NOT NULL,
+                    PRIMARY KEY (`OrganizationPaymentId`),
+                    INDEX `IX_OrganizationPayment_Org` (`OrganizationId`, `PaidAt`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `AdminAuditLog` (
+                    `AdminAuditLogId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `ActorId`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Method`     varchar(8) NOT NULL,
+                    `Path`       varchar(300) NOT NULL,
+                    `Query`      varchar(300) NULL,
+                    `StatusCode` int NOT NULL,
+                    `CreatedAt`  datetime(6) NOT NULL,
+                    PRIMARY KEY (`AdminAuditLogId`),
+                    INDEX `IX_AdminAuditLog_Created` (`CreatedAt`),
+                    INDEX `IX_AdminAuditLog_Actor` (`ActorId`, `CreatedAt`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             // Ficha de cada bola (todas las categorías) y registro de cambios del juego de bolas.
             // Moderación de la comunidad: rol Moderador, revisión de publicaciones e historial.
             await context.Database.ExecuteSqlRawAsync(
