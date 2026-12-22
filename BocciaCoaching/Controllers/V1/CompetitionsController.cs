@@ -1,0 +1,61 @@
+using BocciaCoaching.Infrastructure.Api;
+using BocciaCoaching.Infrastructure.Auth;
+using BocciaCoaching.Models.DTO.General;
+using BocciaCoaching.Services.Competitions;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace BocciaCoaching.Controllers.V1
+{
+    /// <summary>ES: Competencias (torneos) del entrenador o de la entidad: convocatoria y resultados.</summary>
+    [ApiController]
+    [Route("api/v1/competitions")]
+    [Authorize]
+    [Produces("application/json")]
+    public sealed class CompetitionsController(ICompetitionService service) : ApiControllerBase
+    {
+        /// <summary>Mis competencias (sin orgId: las del entrenador; con orgId: las de la entidad).</summary>
+        [HttpGet]
+        public async Task<ActionResult<ResponseContract<List<CompetitionDto>>>> List([FromQuery] Guid? orgId, CancellationToken ct)
+            => FromResult(await service.ListAsync(User.GetUserId(), orgId, ct));
+
+        [HttpPost]
+        public async Task<ActionResult<ResponseContract<CompetitionDto>>> Create(SaveCompetitionDto dto, CancellationToken ct)
+            => FromResult(await service.SaveAsync(User.GetUserId(), null, dto, ct));
+
+        [HttpPut("{id:guid}")]
+        public async Task<ActionResult<ResponseContract<CompetitionDto>>> Update(Guid id, SaveCompetitionDto dto, CancellationToken ct)
+            => FromResult(await service.SaveAsync(User.GetUserId(), id, dto, ct));
+
+        /// <summary>Cancela la competencia y avisa a los convocados.</summary>
+        [HttpPost("{id:guid}/cancel")]
+        public async Task<ActionResult<ResponseContract<CompetitionDto>>> Cancel(Guid id, CancellationToken ct)
+            => FromResult(await service.CancelAsync(User.GetUserId(), id, ct));
+
+        /// <summary>Convoca atletas: a cada uno le llega la notificación con push.</summary>
+        [HttpPost("{id:guid}/athletes")]
+        public async Task<ActionResult<ResponseContract<CompetitionDto>>> Convoke(Guid id, ConvokeAthletesDto dto, CancellationToken ct)
+            => FromResult(await service.ConvokeAsync(User.GetUserId(), id, dto, ct));
+
+        [HttpDelete("{id:guid}/athletes/{athleteId:guid}")]
+        public async Task<ActionResult<ResponseContract<CompetitionDto>>> RemoveAthlete(Guid id, Guid athleteId, CancellationToken ct)
+            => FromResult(await service.RemoveAthleteAsync(User.GetUserId(), id, athleteId, ct));
+
+        /// <summary>Registra los resultados: alimentan el palmarés de cada atleta y marcan la competencia como realizada.</summary>
+        [HttpPost("{id:guid}/results")]
+        public async Task<ActionResult<ResponseContract<CompetitionDto>>> Results(Guid id, SaveCompetitionResultsDto dto, CancellationToken ct)
+            => FromResult(await service.SaveResultsAsync(User.GetUserId(), id, dto, ct));
+    }
+
+    /// <summary>ES: Lo que ve el atleta: las competencias a las que lo convocaron y sus resultados.</summary>
+    [ApiController]
+    [Route("api/v1/me/competitions")]
+    [Authorize]
+    [Produces("application/json")]
+    public sealed class MyCompetitionsController(ICompetitionService service) : ApiControllerBase
+    {
+        [HttpGet]
+        public async Task<ActionResult<ResponseContract<List<MyCompetitionDto>>>> Mine(CancellationToken ct)
+            => FromResult(await service.MineAsync(User.GetUserId(), ct));
+    }
+}

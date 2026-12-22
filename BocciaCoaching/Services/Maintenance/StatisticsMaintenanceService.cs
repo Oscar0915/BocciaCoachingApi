@@ -1150,6 +1150,41 @@ namespace BocciaCoaching.Services.Maintenance
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
             await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `Competition` (
+                    `CompetitionId`  char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Name`           varchar(200) NOT NULL,
+                    `Level`          varchar(20) NOT NULL,
+                    `Category`       varchar(20) NULL,
+                    `Modality`       varchar(20) NULL,
+                    `Location`       varchar(150) NULL,
+                    `StartDate`      datetime(6) NOT NULL,
+                    `EndDate`        datetime(6) NULL,
+                    `Notes`          varchar(1000) NULL,
+                    `Status`         varchar(12) NOT NULL,
+                    `CreatedById`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `OrganizationId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `CreatedAt`      datetime(6) NOT NULL,
+                    `UpdatedAt`      datetime(6) NULL,
+                    PRIMARY KEY (`CompetitionId`),
+                    INDEX `IX_Competition_CreatedById` (`CreatedById`),
+                    INDEX `IX_Competition_OrganizationId` (`OrganizationId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `CompetitionAthlete` (
+                    `CompetitionAthleteId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CompetitionId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AthleteId`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Medal`         varchar(20) NULL,
+                    `Position`      int NULL,
+                    `AchievementId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `CreatedAt`     datetime(6) NOT NULL,
+                    PRIMARY KEY (`CompetitionAthleteId`),
+                    UNIQUE INDEX `UX_CompetitionAthlete` (`CompetitionId`, `AthleteId`),
+                    INDEX `IX_CompetitionAthlete_AthleteId` (`AthleteId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `ReminderLog` (
                     `ReminderLogId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
                     `UserId`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
