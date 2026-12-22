@@ -1137,6 +1137,19 @@ namespace BocciaCoaching.Services.Maintenance
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
             await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `ReportTemplate` (
+                    `ReportTemplateId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Name`            varchar(120) NOT NULL,
+                    `Description`     varchar(300) NULL,
+                    `IsDefault`       tinyint(1) NOT NULL DEFAULT 0,
+                    `ComponentsJson`  text NOT NULL,
+                    `UpdatedById`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `CreatedAt`       datetime(6) NOT NULL,
+                    `UpdatedAt`       datetime(6) NULL,
+                    PRIMARY KEY (`ReportTemplateId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `ReminderLog` (
                     `ReminderLogId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
                     `UserId`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
