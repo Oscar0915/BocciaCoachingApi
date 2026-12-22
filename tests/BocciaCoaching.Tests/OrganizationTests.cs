@@ -221,4 +221,30 @@ public class OrganizationTests
         add.Success.Should().BeFalse();
         add.Message.Should().Contain("solo los agrega la entidad");
     }
+
+    [Fact]
+    public async Task Al_retirar_al_atleta_la_entidad_conserva_su_historial_hasta_la_salida()
+    {
+        var c = Setup();
+        var orgId = await CreateOrgAsync(c);
+        await JoinAsync(c, orgId, "nicol@x.com", "athlete", Nicol);
+        (await BocciaCoaching.Infrastructure.Auth.OrgAccess.AthleteHistoryCutoffAsync(c.Db, LigaAdmin, Nicol))
+            .Should().Be((true, (DateTime?)null));
+
+        var member = c.Db.OrganizationMembers.Single(m => m.UserId == Nicol);
+        (await c.Service.RemoveMemberAsync(LigaAdmin, orgId, member.OrganizationMemberId)).Success.Should().BeTrue();
+
+        var (ok, until) = await BocciaCoaching.Infrastructure.Auth.OrgAccess.AthleteHistoryCutoffAsync(c.Db, LigaAdmin, Nicol);
+        ok.Should().BeTrue();
+        until.Should().NotBeNull();
+        // Ya no es atleta activo: el resto de la información no se comparte.
+        (await c.Service.AdministersAthleteAsync(LigaAdmin, Nicol)).Should().BeFalse();
+        // Otra persona no ve nada.
+        (await BocciaCoaching.Infrastructure.Auth.OrgAccess.AthleteHistoryCutoffAsync(c.Db, Coach, Nicol)).Ok.Should().BeFalse();
+
+        var former = (await c.Service.FormerAthletesAsync(LigaAdmin, orgId)).Data!;
+        former.Single().UserId.Should().Be(Nicol);
+        former.Single().Status.Should().Be("removed");
+        former.Single().EndedAt.Should().NotBeNull();
+    }
 }
