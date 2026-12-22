@@ -31,6 +31,20 @@ public class ServerTextsTests
     }
 
     [Fact]
+    public void Los_dias_de_entrenamiento_dicen_cuantos_son()
+    {
+        ServerTexts.AvailabilityBody("es", "Ana", new[] { 1, 2, 4, 6 })
+            .Should().Be("Ana puede entrenar 4 días a la semana: lunes, martes, jueves y sábado.");
+        ServerTexts.AvailabilityBody("en", "Ana", new[] { 3 })
+            .Should().Be("Ana can train 1 day a week: Wednesday.");
+        ServerTexts.AvailabilityBody("pt", "Ana", new[] { 1, 2, 3, 4, 5, 6, 7 })
+            .Should().Be("Ana pode treinar todos os dias (7 dias por semana).");
+        ServerTexts.AvailabilityBody("es", "Ana", Array.Empty<int>())
+            .Should().Be("Ana no tiene días disponibles para entrenar.");
+        ServerTexts.AvailabilityTitle("es", "Ana").Should().Be("Ana actualizó sus días de entrenamiento");
+    }
+
+    [Fact]
     public void Los_resultados_y_recordatorios_se_traducen()
     {
         ServerTexts.ResultWhat("es", "oro", 1).Should().Be("medalla de oro");

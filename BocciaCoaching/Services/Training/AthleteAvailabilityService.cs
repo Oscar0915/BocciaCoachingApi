@@ -98,7 +98,6 @@ namespace BocciaCoaching.Services.Training
         ILogger<AthleteAvailabilityService> logger) : IAthleteAvailabilityService
     {
         private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-        private static readonly string[] DayNames = { "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo" };
 
         public async Task<ResponseContract<AthleteAvailabilityDto>> GetAsync(Guid athleteId, CancellationToken ct = default)
         {
@@ -280,13 +279,21 @@ namespace BocciaCoaching.Services.Training
                     .ToListAsync(ct);
                 if (coachIds.Count == 0) return;
                 var name = await Notifier.NameAsync(context, athleteId, ct) ?? "Un atleta";
-                var available = days.Where(d => d.Available).Select(d => DayNames[d.DayOfWeek - 1]).ToList();
-                var text = available.Count == 7
-                    ? $"{name} puede entrenar todos los días."
-                    : $"{name} puede entrenar: {string.Join(", ", available)}. Tenlo en cuenta al programar sus sesiones.";
-                foreach (var coachId in coachIds.Where(c => c != athleteId))
+                var available = days.Where(d => d.Available).Select(d => d.DayOfWeek).OrderBy(d => d).ToList();
+                var receivers = coachIds.Where(c => c != athleteId).ToList();
+                // Cada entrenador recibe el aviso en su idioma; al tocarlo abre los días del atleta.
+                var languages = await context.Users.AsNoTracking()
+                    .Where(u => receivers.Contains(u.UserId))
+                    .Select(u => new { u.UserId, u.Language })
+                    .ToDictionaryAsync(u => u.UserId, u => BocciaCoaching.Services.I18n.ServerTexts.Normalize(u.Language), ct);
+                foreach (var coachId in receivers)
+                {
+                    var lang = languages.GetValueOrDefault(coachId, "es");
                     await notifier.NotifyAsync(coachId, athleteId, NotificationKinds.Team,
-                        $"{name} actualizó sus días de entrenamiento", text, athleteId, ct);
+                        BocciaCoaching.Services.I18n.ServerTexts.AvailabilityTitle(lang, name),
+                        BocciaCoaching.Services.I18n.ServerTexts.AvailabilityBody(lang, name, available),
+                        athleteId, ct, NotificationTargets.AthleteAvailability(athleteId));
+                }
             }
             catch (Exception e)
             {

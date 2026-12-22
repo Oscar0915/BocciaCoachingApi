@@ -60,6 +60,54 @@ namespace BocciaCoaching.Services.I18n
             _ => "Responde tu bienestar diario: le cuenta a tu entrenador cómo llegas al entrenamiento.",
         };
 
+        // ── Días de entrenamiento del atleta ──────────────────────────
+
+        private static readonly string[][] Weekdays =
+        {
+            new[] { "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo" },
+            new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" },
+            new[] { "segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo" },
+        };
+
+        /// <summary>ES: Nombre del día (1 = lunes … 7 = domingo).</summary>
+        public static string Weekday(string lang, int dayOfWeek) => Weekdays[Index(lang)][Math.Clamp(dayOfWeek, 1, 7) - 1];
+
+        public static string AvailabilityTitle(string lang, string name) => lang switch
+        {
+            "en" => $"{name} updated their training days",
+            "pt" => $"{name} atualizou seus dias de treino",
+            _ => $"{name} actualizó sus días de entrenamiento",
+        };
+
+        /// <summary>ES: "Ana puede entrenar 4 días a la semana: lunes, martes, jueves y sábado."</summary>
+        public static string AvailabilityBody(string lang, string name, IReadOnlyList<int> availableDays)
+        {
+            var n = availableDays.Count;
+            if (n == 0)
+                return lang switch
+                {
+                    "en" => $"{name} has no training days available this week.",
+                    "pt" => $"{name} não tem dias disponíveis para treinar.",
+                    _ => $"{name} no tiene días disponibles para entrenar.",
+                };
+            if (n == 7)
+                return lang switch
+                {
+                    "en" => $"{name} can train every day (7 days a week).",
+                    "pt" => $"{name} pode treinar todos os dias (7 dias por semana).",
+                    _ => $"{name} puede entrenar todos los días (7 días a la semana).",
+                };
+            var names = availableDays.Select(d => Weekday(lang, d)).ToList();
+            var and = lang switch { "en" => "and", "pt" => "e", _ => "y" };
+            var list = names.Count == 1 ? names[0] : $"{string.Join(", ", names.Take(names.Count - 1))} {and} {names[^1]}";
+            return lang switch
+            {
+                "en" => $"{name} can train {n} {(n == 1 ? "day" : "days")} a week: {list}.",
+                "pt" => $"{name} pode treinar {n} {(n == 1 ? "dia" : "dias")} por semana: {list}.",
+                _ => $"{name} puede entrenar {n} {(n == 1 ? "día" : "días")} a la semana: {list}.",
+            };
+        }
+
         // ── Competencias ──────────────────────────────────────────────
 
         public static string ConvocationTitle(string lang, string competition) => lang switch
