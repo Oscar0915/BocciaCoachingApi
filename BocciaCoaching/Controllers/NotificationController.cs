@@ -107,6 +107,8 @@ namespace BocciaCoaching.Controllers
         public async Task<ActionResult<ResponseContract<bool>>> SendTeamInvitation([FromBody] SendTeamInvitationDto dto)
         {
             if (!(_access.IsSelfOrAdmin(User, dto.CoachId) && await _access.CanManageTeamAsync(User, dto.TeamId, HttpContext.RequestAborted))) return this.Denied<bool>();
+            if (await _access.TeamOrganizationNameAsync(dto.TeamId, HttpContext.RequestAborted) is { } orgName)
+                return this.Denied<bool>(OrgAccess.ManagedByOrganization(orgName));
             var result = await _notificationService.SendTeamInvitation(dto.CoachId, dto.Email, dto.TeamId, dto.Message);
             return Ok(result);
         }

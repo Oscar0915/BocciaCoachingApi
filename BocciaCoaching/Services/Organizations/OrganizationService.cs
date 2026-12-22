@@ -586,6 +586,7 @@ namespace BocciaCoaching.Services.Organizations
             m.Status = "active";
             m.JoinedAt = DateTime.UtcNow;
             await context.SaveChangesAsync(ct);
+            await VerifyByOrganizationAsync(userId, m.InvitedById ?? userId, m.Role, org, ct);
 
             // Entra al equipo elegido en la invitación.
             if (m.TeamId is { } teamId)
@@ -644,6 +645,29 @@ namespace BocciaCoaching.Services.Organizations
                 await notifier.NotifyAsync(a, userId, NotificationKinds.Team, $"{me} salió de {org.Name}",
                     "Su cupo quedó libre.", orgId, ct, TargetHome);
             return await MyOrganizationsAsync(userId, ct);
+        }
+
+        /// <summary>
+        /// ES: Quien entra a una entidad (invitado por ella, con o sin cuenta previa) queda con el perfil
+        /// verificado: la entidad responde por su identidad y su rol. No toca a quien ya estaba verificado.
+        /// Como en la verificación del back office, la insignia se pierde si luego cambia nombre,
+        /// documento o categoría.
+        /// </summary>
+        private async Task VerifyByOrganizationAsync(Guid userId, Guid senderId, string role, Organization org, CancellationToken ct)
+        {
+            var label = role == "coach" ? "Entrenador" : "Atleta";
+            var summary = $"{label} · Avalado por {org.Name}";
+            if (summary.Length > 200) summary = summary[..200];
+            var user = await context.Users.FirstOrDefaultAsync(u => u.UserId == userId, ct);
+            if (user == null || user.VerifiedAt != null) return;
+            user.VerifiedAt = DateTime.UtcNow;
+            user.VerifiedRole = role == "coach" ? "entrenador" : "atleta";
+            user.VerifiedSummary = summary;
+            await context.SaveChangesAsync(ct);
+            await notifier.NotifyAsync(userId, senderId, NotificationKinds.General,
+                "¡Tu perfil está verificado!",
+                $"{org.Name} avaló tu perfil. Ya aparece la insignia de verificado junto a tu nombre.",
+                org.OrganizationId, ct, "verification");
         }
 
         private async Task JoinTeamAsync(Guid teamId, Guid userId, CancellationToken ct)

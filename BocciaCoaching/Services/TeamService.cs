@@ -1,3 +1,4 @@
+using BocciaCoaching.Infrastructure.Auth;
 ﻿using System.Buffers.Text;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.DTO.Statistic;
@@ -69,6 +70,10 @@ namespace BocciaCoaching.Services
 
             if (await teamRepository.IsUserInTeam(userId, teamId, cancellationToken))
                 return ResponseContract<bool>.Conflict("El atleta ya pertenece a este equipo");
+
+            // Equipo de una entidad: sus integrantes los agrega la entidad (al aceptar su invitación).
+            if (await teamRepository.TeamOrganizationNameAsync(teamId, cancellationToken) is { } orgName)
+                return ResponseContract<bool>.Forbidden(OrgAccess.ManagedByOrganization(orgName));
 
             await teamRepository.AddTeamMemberAsync(teamId, userId, cancellationToken);
             return ResponseContract<bool>.Created(true, "Miembro agregado exitosamente al equipo");

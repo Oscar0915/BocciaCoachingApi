@@ -195,4 +195,30 @@ public class OrganizationTests
         (await c.Service.SaveProfileAsync(LigaAdmin, orgId, new SaveOrganizationProfileDto { Name = "Liga", Kind = "liga", Phone = "abc" }))
             .Success.Should().BeFalse();
     }
+
+    [Fact]
+    public async Task Quien_entra_por_la_entidad_queda_verificado_y_su_entrenador_no_suma_integrantes()
+    {
+        var c = Setup();
+        var orgId = await CreateOrgAsync(c, coaches: 1, athletes: 2);
+        await JoinAsync(c, orgId, "carlos@x.com", "coach", Coach);
+        await JoinAsync(c, orgId, "nicol@x.com", "athlete", Nicol);
+
+        var nicol = c.Db.Users.Single(u => u.UserId == Nicol);
+        nicol.VerifiedAt.Should().NotBeNull();
+        nicol.VerifiedRole.Should().Be("atleta");
+        nicol.VerifiedSummary.Should().Contain("Liga de Córdoba");
+        c.Db.Users.Single(u => u.UserId == Coach).VerifiedRole.Should().Be("entrenador");
+
+        var team = await c.Service.CreateTeamAsync(LigaAdmin, orgId, new SaveOrgTeamDto { Name = "Selección BC3", Categories = ["BC3"], CoachUserId = Coach });
+        (await BocciaCoaching.Infrastructure.Auth.OrgAccess.TeamOrganizationNameAsync(c.Db, team.Data!.TeamId))
+            .Should().Be("Liga de Córdoba");
+
+        // El entrenador no puede agregar a nadie al equipo de la entidad (ni aceptar invitaciones suyas).
+        var teams = new TeamService(new BocciaCoaching.Repositories.Teams.TeamRepository(c.Db),
+            Mock.Of<BocciaCoaching.Repositories.Statistic.Interfce.IStatisticAssessStrength>());
+        var add = await teams.AddTeamMemberAsync(team.Data.TeamId, Juan);
+        add.Success.Should().BeFalse();
+        add.Message.Should().Contain("solo los agrega la entidad");
+    }
 }

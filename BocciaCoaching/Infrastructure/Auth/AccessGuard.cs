@@ -21,6 +21,12 @@ public interface IAccessGuard
     Task<bool> CanViewAthleteAsync(ClaimsPrincipal user, Guid athleteId, CancellationToken ct = default);
 
     /// <summary>
+    /// ES: Nombre de la entidad dueña del equipo; null si no es de una entidad. En esos equipos el
+    /// entrenador no agrega integrantes (ver <see cref="OrgAccess.ManagedByOrganization"/>).
+    /// </summary>
+    Task<string?> TeamOrganizationNameAsync(Guid teamId, CancellationToken ct = default);
+
+    /// <summary>
     /// ES: Solo lectura: lo anterior más el administrador de una entidad donde el atleta es miembro activo.
     /// No usar para crear o editar (macros, sesiones).
     /// </summary>
@@ -58,6 +64,9 @@ public sealed class AccessGuard(ApplicationDbContext context) : IAccessGuard
              context.TeamsUsers.Any(c => c.TeamId == teamId && c.UserId == me && c.Status &&
                                          c.User!.UserRoles!.Any(ur => ur.RolId == RoleIds.Coach))), ct);
     }
+
+    public Task<string?> TeamOrganizationNameAsync(Guid teamId, CancellationToken ct = default) =>
+        OrgAccess.TeamOrganizationNameAsync(context, teamId, ct);
 
     public async Task<bool> CanViewTeamAsync(ClaimsPrincipal user, Guid teamId, CancellationToken ct = default)
     {
@@ -155,6 +164,17 @@ public sealed class AccessGuard(ApplicationDbContext context) : IAccessGuard
 /// <summary>ES: Lo que puede ver el administrador de una entidad: sus atletas activos.</summary>
 public static class OrgAccess
 {
+    /// <summary>ES: Mensaje cuando alguien distinto de la entidad intenta sumar integrantes a un equipo suyo.</summary>
+    public static string ManagedByOrganization(string orgName) =>
+        $"Este equipo es de {orgName}. Los atletas y entrenadores solo los agrega la entidad.";
+
+    /// <summary>ES: Nombre de la entidad dueña del equipo; null si el equipo no es de una entidad.</summary>
+    public static Task<string?> TeamOrganizationNameAsync(ApplicationDbContext context, Guid teamId, CancellationToken ct = default) =>
+        context.Teams.AsNoTracking()
+            .Where(t => t.TeamId == teamId && t.OrganizationId != null)
+            .Select(t => context.Organizations.Where(o => o.OrganizationId == t.OrganizationId).Select(o => o.Name).FirstOrDefault() ?? "una entidad")
+            .FirstOrDefaultAsync(ct);
+
     public static Task<bool> AdministersAthleteAsync(ApplicationDbContext context, Guid userId, Guid athleteId, CancellationToken ct = default) =>
         context.OrganizationMembers.AsNoTracking().AnyAsync(a =>
             a.UserId == userId && a.Role == "admin" && a.Status == "active" &&
