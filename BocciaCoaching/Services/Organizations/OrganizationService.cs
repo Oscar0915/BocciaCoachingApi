@@ -24,6 +24,12 @@ namespace BocciaCoaching.Services.Organizations
         Task<ResponseContract<OrgHomeDto>> HomeAsync(Guid userId, Guid orgId, CancellationToken ct = default);
         Task<ResponseContract<List<OrgMemberDto>>> MembersAsync(Guid userId, Guid orgId, CancellationToken ct = default);
         Task<ResponseContract<List<OrgMemberDto>>> FormerAthletesAsync(Guid userId, Guid orgId, CancellationToken ct = default);
+
+        // Back office
+        Task<ResponseContract<List<OrgMemberDto>>> AdminMembersAsync(Guid orgId, CancellationToken ct = default);
+        Task<ResponseContract<List<OrgTeamDto>>> AdminTeamsAsync(Guid orgId, CancellationToken ct = default);
+        Task<ResponseContract<List<OrgPaymentDto>>> AdminPaymentsAsync(Guid orgId, CancellationToken ct = default);
+        Task<ResponseContract<OrganizationDetailDto>> AdminAddPaymentAsync(Guid actorId, Guid orgId, SaveOrgPaymentDto dto, CancellationToken ct = default);
         Task<ResponseContract<OrgMemberDto>> InviteAsync(Guid userId, Guid orgId, InviteOrgMemberDto dto, CancellationToken ct = default);
         Task<ResponseContract<bool>> ResendAsync(Guid userId, Guid orgId, Guid memberId, CancellationToken ct = default);
         Task<ResponseContract<bool>> RemoveMemberAsync(Guid userId, Guid orgId, Guid memberId, CancellationToken ct = default);
@@ -342,6 +348,11 @@ namespace BocciaCoaching.Services.Organizations
         {
             if (await AdministeredAsync(userId, orgId, ct) == null)
                 return ResponseContract<List<OrgMemberDto>>.Forbidden("No administras esta entidad.");
+            return await MembersCoreAsync(orgId, ct);
+        }
+
+        private async Task<ResponseContract<List<OrgMemberDto>>> MembersCoreAsync(Guid orgId, CancellationToken ct)
+        {
             var rows = await context.OrganizationMembers.AsNoTracking()
                 .Where(m => m.OrganizationId == orgId && Seated.Contains(m.Status))
                 .OrderBy(m => m.Status).ThenBy(m => m.InvitedAt)

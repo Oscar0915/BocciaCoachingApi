@@ -298,6 +298,9 @@ builder.Services.AddScoped<BocciaCoaching.Services.Admin.IAdminUserSubscriptionS
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IPqrsService, BocciaCoaching.Services.BackOffice.PqrsService>();
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.ITicketService, BocciaCoaching.Services.BackOffice.TicketService>();
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IBackOfficeDashboardService, BocciaCoaching.Services.BackOffice.BackOfficeDashboardService>();
+builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IAdminTeamService, BocciaCoaching.Services.BackOffice.AdminTeamService>();
+builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IAnnouncementService, BocciaCoaching.Services.BackOffice.AnnouncementService>();
+builder.Services.AddScoped<BocciaCoaching.Infrastructure.Audit.IAdminAuditService, BocciaCoaching.Infrastructure.Audit.AdminAuditService>();
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IAppIndicatorsService, BocciaCoaching.Services.BackOffice.AppIndicatorsService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Signature.IUserSignatureService, BocciaCoaching.Services.Signature.UserSignatureService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Profile.IProfilePhotoService, BocciaCoaching.Services.Profile.ProfilePhotoService>();
@@ -423,6 +426,9 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseMiddleware<PasswordChangeRequiredMiddleware>(); // contraseña temporal → solo puede cambiarla
 app.UseAuthorization();
+
+// Auditoría del back office: registra las acciones (POST/PUT/DELETE) del personal en api/v1/admin/*.
+app.UseMiddleware<BocciaCoaching.Infrastructure.Audit.AdminAuditMiddleware>();
 
 app.MapHealthChecks("/health").AllowAnonymous();
 app.MapControllers();

@@ -80,6 +80,11 @@ namespace BocciaCoaching.Services.Organizations
         {
             if (await AdministeredAsync(userId, orgId, ct) == null)
                 return ResponseContract<List<OrgTeamDto>>.Forbidden("No administras esta entidad.");
+            return await TeamsCoreAsync(orgId, ct);
+        }
+
+        private async Task<ResponseContract<List<OrgTeamDto>>> TeamsCoreAsync(Guid orgId, CancellationToken ct)
+        {
             var ids = await context.Teams.AsNoTracking().Where(t => t.OrganizationId == orgId && t.Status != false)
                 .OrderBy(t => t.NameTeam).Select(t => t.TeamId).ToListAsync(ct);
             var list = new List<OrgTeamDto>();

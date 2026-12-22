@@ -142,6 +142,9 @@ namespace BocciaCoaching.Data
         public DbSet<FeedCommentReport> FeedCommentReports { get; set; }
         public DbSet<CommunityProfile> CommunityProfiles { get; set; }
         public DbSet<CommunityProfileItem> CommunityProfileItems { get; set; }
+        public DbSet<Announcement> Announcements { get; set; }
+        public DbSet<OrganizationPayment> OrganizationPayments { get; set; }
+        public DbSet<AdminAuditLog> AdminAuditLogs { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

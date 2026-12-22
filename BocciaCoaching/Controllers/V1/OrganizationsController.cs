@@ -143,6 +143,26 @@ namespace BocciaCoaching.Controllers.V1.Admin
         public async Task<ActionResult<ResponseContract<OrganizationDetailDto>>> AddAdmin(Guid id, AddOrganizationAdminDto dto, CancellationToken ct)
             => FromResult(await service.AdminAddAdminAsync(id, User.GetUserId(), dto, ct));
 
+        /// <summary>Miembros de la entidad (consulta del back office).</summary>
+        [HttpGet("{id:guid}/members")]
+        public async Task<ActionResult<ResponseContract<List<OrgMemberDto>>>> Members(Guid id, CancellationToken ct)
+            => FromResult(await service.AdminMembersAsync(id, ct));
+
+        /// <summary>Equipos de la entidad con sus integrantes (consulta del back office).</summary>
+        [HttpGet("{id:guid}/teams")]
+        public async Task<ActionResult<ResponseContract<List<OrgTeamDto>>>> Teams(Guid id, CancellationToken ct)
+            => FromResult(await service.AdminTeamsAsync(id, ct));
+
+        /// <summary>Pagos y renovaciones del paquete.</summary>
+        [HttpGet("{id:guid}/payments")]
+        public async Task<ActionResult<ResponseContract<List<OrgPaymentDto>>>> Payments(Guid id, CancellationToken ct)
+            => FromResult(await service.AdminPaymentsAsync(id, ct));
+
+        /// <summary>Registra un pago y, si se pide, extiende la vigencia del paquete.</summary>
+        [HttpPost("{id:guid}/payments")]
+        public async Task<ActionResult<ResponseContract<OrganizationDetailDto>>> AddPayment(Guid id, SaveOrgPaymentDto dto, CancellationToken ct)
+            => FromResult(await service.AdminAddPaymentAsync(User.GetUserId(), id, dto, ct));
+
         [HttpDelete("{id:guid}/admins/{memberId:guid}")]
         public async Task<ActionResult<ResponseContract<OrganizationDetailDto>>> RemoveAdmin(Guid id, Guid memberId, CancellationToken ct)
             => FromResult(await service.AdminRemoveAdminAsync(id, memberId, ct));
