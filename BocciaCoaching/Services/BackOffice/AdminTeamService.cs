@@ -23,7 +23,7 @@ namespace BocciaCoaching.Services.BackOffice
         public bool? OfOrganizations { get; set; }
     }
 
-    public sealed class AdminTeamSummaryDto
+    public class AdminTeamSummaryDto
     {
         public Guid TeamId { get; set; }
         public string Name { get; set; } = string.Empty;
