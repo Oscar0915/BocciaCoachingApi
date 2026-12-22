@@ -147,6 +147,7 @@ namespace BocciaCoaching.Data
         public DbSet<AdminAuditLog> AdminAuditLogs { get; set; }
         public DbSet<UserReminderSetting> UserReminderSettings { get; set; }
         public DbSet<ReminderLog> ReminderLogs { get; set; }
+        public DbSet<ReportTemplate> ReportTemplates { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

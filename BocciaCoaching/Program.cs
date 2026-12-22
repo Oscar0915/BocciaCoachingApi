@@ -304,6 +304,11 @@ builder.Services.AddScoped<BocciaCoaching.Infrastructure.Audit.IAdminAuditServic
 builder.Services.AddScoped<BocciaCoaching.Services.Reminders.IReminderSettingsService, BocciaCoaching.Services.Reminders.ReminderSettingsService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Reminders.ReminderScanService>();
 builder.Services.AddHostedService<BocciaCoaching.Services.Reminders.ReminderDispatcher>();
+builder.Services.AddScoped<BocciaCoaching.Services.Reports.IReportTemplateService, BocciaCoaching.Services.Reports.ReportTemplateService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Reports.IAthleteReportDataService, BocciaCoaching.Services.Reports.AthleteReportDataService>();
+
+// QuestPDF (informes del atleta): licencia Community.
+QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IAppIndicatorsService, BocciaCoaching.Services.BackOffice.AppIndicatorsService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Signature.IUserSignatureService, BocciaCoaching.Services.Signature.UserSignatureService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Profile.IProfilePhotoService, BocciaCoaching.Services.Profile.ProfilePhotoService>();
