@@ -45,6 +45,8 @@ namespace BocciaCoaching.Services.Notifications
         public static string QuizAttempt(Guid attemptId) => $"quiz-attempt:{attemptId}";
         public static string QuizResults(Guid quizId) => $"quiz-results:{quizId}";
         public static string Team(Guid teamId) => $"team:{teamId}";
+        /// <summary>ES: Días de entrenamiento de un atleta (entrenador).</summary>
+        public static string AthleteAvailability(Guid athleteId) => $"athlete-availability:{athleteId}";
         /// <summary>ES: Seguimiento en vivo de una sesión (entrenador).</summary>
         public static string LiveTraining(Guid sessionId) => $"live-training:{sessionId}";
     }
