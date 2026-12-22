@@ -1,3 +1,4 @@
+using BocciaCoaching.Infrastructure.Auth;
 ﻿using System.Linq.Expressions;
 using BocciaCoaching.Data;
 using BocciaCoaching.Models.DTO.Team;
@@ -36,7 +37,9 @@ namespace BocciaCoaching.Repositories.Teams
             City = t.City,
             CreatedAt = t.CreatedAt,
             UpdatedAt = t.UpdatedAt,
-            MemberCount = context.TeamsUsers.Count(tu => tu.TeamId == t.TeamId && tu.Status)
+            MemberCount = context.TeamsUsers.Count(tu => tu.TeamId == t.TeamId && tu.Status),
+            OrganizationId = t.OrganizationId,
+            OrganizationName = context.Organizations.Where(o => o.OrganizationId == t.OrganizationId).Select(o => o.Name).FirstOrDefault()
         };
 
         public async Task<Guid> AddTeamAsync(RequestTeamDto requestTeamDto, CancellationToken cancellationToken = default)
@@ -221,6 +224,9 @@ namespace BocciaCoaching.Repositories.Teams
 
         public Task<bool> UserExistsAsync(Guid userId, CancellationToken cancellationToken = default)
             => context.Users.AnyAsync(u => u.UserId == userId, cancellationToken);
+
+        public Task<string?> TeamOrganizationNameAsync(Guid teamId, CancellationToken cancellationToken = default)
+            => OrgAccess.TeamOrganizationNameAsync(context, teamId, cancellationToken);
 
         public Task<bool> IsUserInTeam(Guid userId, Guid teamId, CancellationToken cancellationToken = default)
             => context.TeamsUsers.AnyAsync(tu => tu.UserId == userId && tu.TeamId == teamId && tu.Status, cancellationToken);

@@ -18,6 +18,9 @@ namespace BocciaCoaching.Services.Organizations
         public int CoachesUsed { get; set; }
         public int AthletesUsed { get; set; }
         public DateTime? EndsAt { get; set; }
+        public string? ShortName { get; set; }
+        /// <summary>ES: Logo (data URL). Solo viene en las entidades que administro.</summary>
+        public string? Logo { get; set; }
         public string Status { get; set; } = "active";
         /// <summary>ES: Activa y sin vencer: los miembros usan su plan y se puede invitar.</summary>
         public bool IsCurrent { get; set; }
@@ -196,11 +199,72 @@ namespace BocciaCoaching.Services.Organizations
         public DateTime? JoinedAt { get; set; }
         /// <summary>ES: Motivo por el que no puede aceptar (rol distinto, sin cupos, vencida...).</summary>
         public string? CannotAcceptReason { get; set; }
+        public string? OrganizationLogo { get; set; }
+        public string? OrganizationDescription { get; set; }
     }
 
     public sealed class MyOrganizationsDto
     {
         public List<MyOrgMembershipDto> Invitations { get; set; } = new();
         public List<MyOrgMembershipDto> Memberships { get; set; } = new();
+    }
+
+    // ── Perfil de la entidad ─────────────────────────────────────────
+
+    public sealed class OrgAffiliationDto
+    {
+        public string Name { get; set; } = string.Empty;
+        /// <summary>ES: Texto libre: federación nacional, comité paralímpico, federación internacional...</summary>
+        public string? Kind { get; set; }
+        public string? Code { get; set; }
+    }
+
+    public class OrganizationProfileBase
+    {
+        public string? Name { get; set; }
+        public string? Kind { get; set; }
+        public string? ShortName { get; set; }
+        public string? Description { get; set; }
+        public string? Website { get; set; }
+        public string? Social { get; set; }
+        public string? CountryCode { get; set; }
+        public string? SubdivisionCode { get; set; }
+        public string? MunicipalityCode { get; set; }
+        public string? City { get; set; }
+        public string? PostalCode { get; set; }
+        public string? Address { get; set; }
+        public string? ContactEmail { get; set; }
+        public string? Phone { get; set; }
+        public string? LegalName { get; set; }
+        public string? TaxIdType { get; set; }
+        public string? TaxId { get; set; }
+        public string? RegistryNumber { get; set; }
+        public string? RegistryIssuer { get; set; }
+        public DateTime? FoundedOn { get; set; }
+        public string? RepName { get; set; }
+        public string? RepTitle { get; set; }
+        public string? RepDocType { get; set; }
+        public string? RepDocNumber { get; set; }
+        public List<OrgAffiliationDto> Affiliations { get; set; } = new();
+    }
+
+    public sealed class OrganizationProfileDto : OrganizationProfileBase
+    {
+        public Guid OrganizationId { get; set; }
+        /// <summary>ES: Logo (data URL) o null.</summary>
+        public string? Logo { get; set; }
+        public string? CountryName { get; set; }
+        public string? SubdivisionName { get; set; }
+        public string? MunicipalityName { get; set; }
+        /// <summary>ES: Razón social, identificación fiscal y representante legal diligenciados.</summary>
+        public bool LegalComplete { get; set; }
+        public DateTime? UpdatedAt { get; set; }
+    }
+
+    public sealed class SaveOrganizationProfileDto : OrganizationProfileBase
+    {
+        /// <summary>ES: Logo nuevo (base64 o data URL). Null = se conserva el actual.</summary>
+        public string? Logo { get; set; }
+        public bool RemoveLogo { get; set; }
     }
 }

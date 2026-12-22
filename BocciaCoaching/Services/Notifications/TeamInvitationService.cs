@@ -1,3 +1,4 @@
+using BocciaCoaching.Infrastructure.Auth;
 using System.Net.Mail;
 using System.Security.Cryptography;
 using BocciaCoaching.Data;
@@ -65,6 +66,8 @@ namespace BocciaCoaching.Services.Notifications
             var team = await TeamFor(coachId, teamId, ct);
             if (team is null)
                 return ResponseContract<TeamInvitationResultDto>.NotFound("El equipo no existe o no es tuyo.");
+            if (await OrgAccess.TeamOrganizationNameAsync(context, teamId, ct) is { } orgName)
+                return ResponseContract<TeamInvitationResultDto>.Forbidden(OrgAccess.ManagedByOrganization(orgName));
             var role = TeamInviteRoles.Normalize(dto.Role);
             var asCoach = role == TeamInviteRoles.Coach;
             if (asCoach && !await IsOwnerAsync(teamId, coachId, ct))
@@ -257,6 +260,8 @@ namespace BocciaCoaching.Services.Notifications
             var team = await TeamFor(coachId, teamId, ct);
             if (team is null)
                 return ResponseContract<TeamInvitationResultDto>.NotFound("El equipo no existe o no es tuyo.");
+            if (await OrgAccess.TeamOrganizationNameAsync(context, teamId, ct) is { } orgName)
+                return ResponseContract<TeamInvitationResultDto>.Forbidden(OrgAccess.ManagedByOrganization(orgName));
             var coachName = await Notifier.NameAsync(context, coachId, ct) ?? "Tu entrenador";
             var now = DateTime.UtcNow;
 
@@ -434,7 +439,8 @@ namespace BocciaCoaching.Services.Notifications
                 {
                     var now = DateTime.UtcNow;
                     var alreadyMine = inv.ClaimedUserId == userId;
-                    var teamExists = await context.Teams.AsNoTracking().AnyAsync(t => t.TeamId == inv.TeamId, ct);
+                    // Un equipo que pasó a una entidad ya no recibe integrantes por invitación del entrenador.
+                    var teamExists = await context.Teams.AsNoTracking().AnyAsync(t => t.TeamId == inv.TeamId && t.OrganizationId == null, ct);
                     if (!teamExists || inv.CoachId == userId || await IsMemberAsync(inv.TeamId, userId, ct))
                     {
                         // Nada que notificar: solo se cierra para que no se vuelva a procesar.

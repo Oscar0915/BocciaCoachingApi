@@ -100,6 +100,10 @@ namespace BocciaCoaching.Controllers
             if (user.TeamId is { } teamId && teamId != Guid.Empty &&
                 !await _access.CanManageTeamAsync(User, teamId, HttpContext.RequestAborted))
                 return this.Denied<Guid>();
+            // En un equipo de una entidad solo la entidad agrega atletas.
+            if (user.TeamId is { } orgTeamId && orgTeamId != Guid.Empty && !User.IsAdmin() &&
+                await _access.TeamOrganizationNameAsync(orgTeamId, HttpContext.RequestAborted) is { } orgName)
+                return this.Denied<int>(OrgAccess.ManagedByOrganization(orgName));
             var response = await _user.RegistrarAtleta(user);
             return Ok(response);
         }

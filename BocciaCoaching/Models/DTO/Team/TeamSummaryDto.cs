@@ -36,6 +36,13 @@ namespace BocciaCoaching.Models.DTO.Team
         /// Cantidad de integrantes del equipo
         /// </summary>
         public int MemberCount { get; set; }
+
+        /// <summary>
+        /// ES: Entidad dueña del equipo (null: equipo propio del entrenador). En los equipos de una
+        /// entidad solo ella agrega integrantes: el entrenador no puede invitar atletas ni entrenadores.
+        /// </summary>
+        public Guid? OrganizationId { get; set; }
+        public string? OrganizationName { get; set; }
     }
 }
 

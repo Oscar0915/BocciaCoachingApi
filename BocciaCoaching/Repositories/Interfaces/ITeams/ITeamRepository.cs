@@ -44,6 +44,9 @@ namespace BocciaCoaching.Repositories.Interfaces.ITeams
 
         Task<bool> UserExistsAsync(Guid userId, CancellationToken cancellationToken = default);
 
+        /// <summary>ES: Nombre de la entidad dueña del equipo; null si el equipo no es de una entidad.</summary>
+        Task<string?> TeamOrganizationNameAsync(Guid teamId, CancellationToken cancellationToken = default);
+
         /// <summary>
         /// Verificar si un usuario ya pertenece a un equipo
         /// </summary>

@@ -41,6 +41,89 @@ namespace BocciaCoaching.Models.Entities
         [MaxLength(1000)]
         public string? Notes { get; set; }
 
+        // ── Perfil (lo edita la entidad; internacional) ──
+
+        [MaxLength(20)]
+        public string? ShortName { get; set; }
+
+        [MaxLength(1000)]
+        public string? Description { get; set; }
+
+        /// <summary>ES: Logo en base64 (PNG, JPG o WebP, máx. 2 MB).</summary>
+        public string? Logo { get; set; }
+
+        [MaxLength(300)]
+        public string? Website { get; set; }
+
+        [MaxLength(200)]
+        public string? Social { get; set; }
+
+        /// <summary>ES: ISO 3166-1 alfa-2 (catálogo geográfico).</summary>
+        [MaxLength(2)]
+        public string? CountryCode { get; set; }
+
+        [MaxLength(10)]
+        public string? SubdivisionCode { get; set; }
+
+        [MaxLength(80)]
+        public string? SubdivisionName { get; set; }
+
+        [MaxLength(10)]
+        public string? MunicipalityCode { get; set; }
+
+        [MaxLength(80)]
+        public string? MunicipalityName { get; set; }
+
+        /// <summary>ES: Ciudad escrita a mano (países sin municipios en el catálogo).</summary>
+        [MaxLength(80)]
+        public string? City { get; set; }
+
+        [MaxLength(20)]
+        public string? PostalCode { get; set; }
+
+        [MaxLength(200)]
+        public string? Address { get; set; }
+
+        [MaxLength(200)]
+        public string? ContactEmail { get; set; }
+
+        /// <summary>ES: Teléfono en formato internacional (+57 300 000 0000).</summary>
+        [MaxLength(30)]
+        public string? Phone { get; set; }
+
+        [MaxLength(200)]
+        public string? LegalName { get; set; }
+
+        /// <summary>ES: NIT, RUT, RFC, CUIT, RUC, CNPJ, NIF, EIN... o el nombre que escriba la entidad.</summary>
+        [MaxLength(40)]
+        public string? TaxIdType { get; set; }
+
+        [MaxLength(40)]
+        public string? TaxId { get; set; }
+
+        [MaxLength(80)]
+        public string? RegistryNumber { get; set; }
+
+        [MaxLength(120)]
+        public string? RegistryIssuer { get; set; }
+
+        public DateTime? FoundedOn { get; set; }
+
+        [MaxLength(120)]
+        public string? RepName { get; set; }
+
+        [MaxLength(80)]
+        public string? RepTitle { get; set; }
+
+        [MaxLength(40)]
+        public string? RepDocType { get; set; }
+
+        [MaxLength(40)]
+        public string? RepDocNumber { get; set; }
+
+        /// <summary>ES: [{ name, kind, code }].</summary>
+        public string? AffiliationsJson { get; set; }
+
         public DateTime CreatedAt { get; set; }
 
         public DateTime? UpdatedAt { get; set; }

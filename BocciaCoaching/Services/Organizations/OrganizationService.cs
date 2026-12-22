@@ -39,6 +39,11 @@ namespace BocciaCoaching.Services.Organizations
         Task<ResponseContract<MyOrganizationsDto>> DeclineAsync(Guid userId, Guid memberId, CancellationToken ct = default);
         Task<ResponseContract<MyOrganizationsDto>> LeaveAsync(Guid userId, Guid orgId, CancellationToken ct = default);
 
+        // Perfil de la entidad
+        Task<ResponseContract<OrganizationProfileDto>> ProfileAsync(Guid userId, Guid orgId, CancellationToken ct = default);
+        Task<ResponseContract<OrganizationProfileDto>> SaveProfileAsync(Guid userId, Guid orgId, SaveOrganizationProfileDto dto, CancellationToken ct = default);
+        Task<ResponseContract<OrganizationProfileDto>> AdminProfileAsync(Guid orgId, CancellationToken ct = default);
+
         /// <summary>ES: true si el usuario administra una entidad donde el atleta es miembro activo.</summary>
         Task<bool> AdministersAthleteAsync(Guid userId, Guid athleteId, CancellationToken ct = default);
     }
@@ -117,6 +122,7 @@ namespace BocciaCoaching.Services.Organizations
             dto.CoachesUsed = coaches;
             dto.AthletesUsed = athletes;
             dto.EndsAt = Utc(o.EndsAt);
+            dto.ShortName = o.ShortName;
             dto.Status = o.Status;
             dto.IsCurrent = IsCurrent(o);
             dto.CreatedAt = Utc(o.CreatedAt);
@@ -303,7 +309,12 @@ namespace BocciaCoaching.Services.Organizations
                 .Select(m => m.OrganizationId).Distinct().ToListAsync(ct);
             var orgs = await context.Organizations.AsNoTracking().Where(o => ids.Contains(o.OrganizationId)).OrderBy(o => o.Name).ToListAsync(ct);
             var list = new List<OrganizationSummaryDto>();
-            foreach (var o in orgs) list.Add(await SummaryAsync(o, ct));
+            foreach (var o in orgs)
+            {
+                var item = await SummaryAsync(o, ct);
+                item.Logo = LogoUrl(o.Logo);
+                list.Add(item);
+            }
             return ResponseContract<List<OrganizationSummaryDto>>.Ok(list);
         }
 
@@ -519,6 +530,8 @@ namespace BocciaCoaching.Services.Organizations
                     Status = r.m.Status,
                     InvitedAt = Utc(r.m.InvitedAt),
                     JoinedAt = Utc(r.m.JoinedAt),
+                    OrganizationLogo = LogoUrl(r.o.Logo),
+                    OrganizationDescription = r.o.Description,
                     InvitedBy = r.m.InvitedById is { } by
                         ? await context.Users.AsNoTracking().Where(u => u.UserId == by).Select(u => (u.FirstName + " " + u.LastName).Trim()).FirstOrDefaultAsync(ct)
                         : null,
@@ -573,6 +586,7 @@ namespace BocciaCoaching.Services.Organizations
             m.Status = "active";
             m.JoinedAt = DateTime.UtcNow;
             await context.SaveChangesAsync(ct);
+            await VerifyByOrganizationAsync(userId, m.InvitedById ?? userId, m.Role, org, ct);
 
             // Entra al equipo elegido en la invitación.
             if (m.TeamId is { } teamId)
@@ -631,6 +645,29 @@ namespace BocciaCoaching.Services.Organizations
                 await notifier.NotifyAsync(a, userId, NotificationKinds.Team, $"{me} salió de {org.Name}",
                     "Su cupo quedó libre.", orgId, ct, TargetHome);
             return await MyOrganizationsAsync(userId, ct);
+        }
+
+        /// <summary>
+        /// ES: Quien entra a una entidad (invitado por ella, con o sin cuenta previa) queda con el perfil
+        /// verificado: la entidad responde por su identidad y su rol. No toca a quien ya estaba verificado.
+        /// Como en la verificación del back office, la insignia se pierde si luego cambia nombre,
+        /// documento o categoría.
+        /// </summary>
+        private async Task VerifyByOrganizationAsync(Guid userId, Guid senderId, string role, Organization org, CancellationToken ct)
+        {
+            var label = role == "coach" ? "Entrenador" : "Atleta";
+            var summary = $"{label} · Avalado por {org.Name}";
+            if (summary.Length > 200) summary = summary[..200];
+            var user = await context.Users.FirstOrDefaultAsync(u => u.UserId == userId, ct);
+            if (user == null || user.VerifiedAt != null) return;
+            user.VerifiedAt = DateTime.UtcNow;
+            user.VerifiedRole = role == "coach" ? "entrenador" : "atleta";
+            user.VerifiedSummary = summary;
+            await context.SaveChangesAsync(ct);
+            await notifier.NotifyAsync(userId, senderId, NotificationKinds.General,
+                "¡Tu perfil está verificado!",
+                $"{org.Name} avaló tu perfil. Ya aparece la insignia de verificado junto a tu nombre.",
+                org.OrganizationId, ct, "verification");
         }
 
         private async Task JoinTeamAsync(Guid teamId, Guid userId, CancellationToken ct)
