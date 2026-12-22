@@ -37,6 +37,7 @@ public class CompetitionTests
         User(Coach, "Oscar", RoleIds.Coach);
         User(OtherCoach, "Pedro", RoleIds.Coach);
         User(Nicol, "Nicol", RoleIds.Athlete);
+        db.Users.Single(u => u.UserId == Nicol).Language = "en";
         User(Juan, "Juan", RoleIds.Athlete);
         User(Ajena, "Sara", RoleIds.Athlete);
         User(LigaAdmin, "Lina", RoleIds.Coach);
@@ -83,7 +84,10 @@ public class CompetitionTests
         var ok = await c.Service.ConvokeAsync(Coach, id, new ConvokeAthletesDto { AthleteIds = { Nicol, Juan } });
         ok.Success.Should().BeTrue(ok.Message);
         ok.Data!.Athletes.Should().HaveCount(2);
+        // Nicol usa la app en inglés: su convocatoria llega traducida.
         c.Notifier.Verify(n => n.NotifyAsync(Nicol, Coach, NotificationKinds.General,
+            It.Is<string>(t => t.Contains("Call-up")), It.IsAny<string>(), id, It.IsAny<CancellationToken>(), CompetitionService.Target), Times.Once);
+        c.Notifier.Verify(n => n.NotifyAsync(Juan, Coach, NotificationKinds.General,
             It.Is<string>(t => t.Contains("Convocatoria")), It.IsAny<string>(), id, It.IsAny<CancellationToken>(), CompetitionService.Target), Times.Once);
 
         // Otro entrenador no la gestiona.

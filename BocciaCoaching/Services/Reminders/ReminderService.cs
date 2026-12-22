@@ -1,6 +1,7 @@
 using BocciaCoaching.Data;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.Entities;
+using BocciaCoaching.Services.I18n;
 using BocciaCoaching.Services.Notifications;
 using BocciaCoaching.Services.Training;
 using BocciaCoaching.Services.Wellness;
@@ -119,8 +120,8 @@ namespace BocciaCoaching.Services.Reminders
 
             var athleteIds = rows.Select(r => r.AthleteId).Distinct().ToList();
             var zones = await context.Users.AsNoTracking().Where(u => athleteIds.Contains(u.UserId))
-                .Select(u => new { u.UserId, u.TimeZone })
-                .ToDictionaryAsync(u => u.UserId, u => u.TimeZone, ct);
+                .Select(u => new { u.UserId, u.TimeZone, u.Language })
+                .ToDictionaryAsync(u => u.UserId, u => new { u.TimeZone, u.Language }, ct);
             var muted = (await context.UserReminderSettings.AsNoTracking()
                     .Where(s => athleteIds.Contains(s.UserId) && !s.SessionReminders)
                     .Select(s => s.UserId).ToListAsync(ct))
@@ -131,7 +132,8 @@ namespace BocciaCoaching.Services.Reminders
             {
                 if (muted.Contains(r.AthleteId)) continue;
                 if (!TimeSpan.TryParse(r.ScheduledTime, out var time)) continue;
-                var zone = ZoneOf(zones.TryGetValue(r.AthleteId, out var tz) ? tz : null);
+                var info = zones.TryGetValue(r.AthleteId, out var z) ? z : null;
+                var zone = ZoneOf(info?.TimeZone);
                 var localNow = TimeZoneInfo.ConvertTime(utcNow, zone);
                 var scheduled = SessionScheduleService.SessionDate(r.StartDate, r.DayOfWeek).Add(time);
                 var minutesUntil = (scheduled - localNow).TotalMinutes;
@@ -142,9 +144,10 @@ namespace BocciaCoaching.Services.Reminders
                     continue;
                 context.ReminderLogs.Add(new ReminderLog { UserId = r.AthleteId, Kind = "session", RefKey = refKey });
                 await context.SaveChangesAsync(ct);
+                var lang = ServerTexts.Normalize(info?.Language);
                 await notifier.NotifyAsync(r.AthleteId, r.AthleteId, NotificationKinds.Training,
-                    $"Hoy entrenas a las {scheduled:HH:mm}",
-                    "Tu sesión de hoy está programada. Toca para verla y prepara tus bolas.",
+                    ServerTexts.SessionReminderTitle(lang, scheduled),
+                    ServerTexts.SessionReminderBody(lang),
                     r.TrainingSessionId, ct, NotificationTargets.TrainingSession(r.TrainingSessionId));
                 sent++;
             }
@@ -158,7 +161,7 @@ namespace BocciaCoaching.Services.Reminders
                 .Where(u => u.Status != false &&
                             u.UserRoles!.Any(r => r.RolId == RoleIds.Athlete) &&
                             context.TeamsUsers.Any(tu => tu.UserId == u.UserId && tu.Status))
-                .Select(u => new { u.UserId, u.TimeZone })
+                .Select(u => new { u.UserId, u.TimeZone, u.Language })
                 .ToListAsync(ct);
             if (athletes.Count == 0) return 0;
 
@@ -186,9 +189,10 @@ namespace BocciaCoaching.Services.Reminders
                     continue;
                 context.ReminderLogs.Add(new ReminderLog { UserId = a.UserId, Kind = "wellness", RefKey = refKey });
                 await context.SaveChangesAsync(ct);
+                var lang = ServerTexts.Normalize(a.Language);
                 await notifier.NotifyAsync(a.UserId, a.UserId, NotificationKinds.General,
-                    "¿Cómo amaneciste hoy?",
-                    "Responde tu bienestar diario: le cuenta a tu entrenador cómo llegas al entrenamiento.",
+                    ServerTexts.WellnessReminderTitle(lang),
+                    ServerTexts.WellnessReminderBody(lang),
                     null, ct, "wellness");
                 sent++;
             }

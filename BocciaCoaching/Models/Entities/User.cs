@@ -177,6 +177,13 @@ namespace BocciaCoaching.Models.Entities
         public string? TimeZone { get; set; }
 
         /// <summary>
+        /// ES: Idioma del usuario: es | en | pt (lo manda la app). Los textos que genera el
+        /// servidor (recordatorios, convocatorias, resultados) salen en este idioma.
+        /// </summary>
+        [MaxLength(5)]
+        public string? Language { get; set; }
+
+        /// <summary>
         /// ES: Bloqueo de la cuenta desde el back office (UTC). Mientras tenga valor no puede iniciar sesión.
         /// Es independiente de <see cref="Status"/>, que el propio usuario puede modificar.
         /// </summary>
