@@ -83,8 +83,8 @@ namespace BocciaCoaching.Infrastructure.Audit
         {
             var rows = context.AdminAuditLogs.AsNoTracking();
             if (query.ActorId is { } actor) rows = rows.Where(r => r.ActorId == actor);
-            if (query.From is { } from) rows = rows.Where(r => r.CreatedAt >= from);
-            if (query.To is { } to) rows = rows.Where(r => r.CreatedAt < to.Date.AddDays(1));
+            if (query.From is { } from) rows = rows.Where(r => r.CreatedAt >= from.ToUniversalTime());
+            if (query.To is { } to) rows = rows.Where(r => r.CreatedAt <= to.ToUniversalTime());
             if (!string.IsNullOrWhiteSpace(query.Search))
             {
                 var s = query.Search.Trim();
