@@ -156,4 +156,43 @@ public class OrganizationTests
         (await c.Service.MembersAsync(Coach, orgId)).Success.Should().BeFalse();
         (await c.Service.InviteAsync(Coach, orgId, new InviteOrgMemberDto { Email = "juan@x.com", Role = "athlete" })).Success.Should().BeFalse();
     }
+
+    [Fact]
+    public async Task La_entidad_edita_su_perfil_con_datos_legales_internacionales()
+    {
+        var c = Setup();
+        var orgId = await CreateOrgAsync(c);
+        var png = "data:image/png;base64," + Convert.ToBase64String(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0 });
+        var r = await c.Service.SaveProfileAsync(LigaAdmin, orgId, new SaveOrganizationProfileDto
+        {
+            Name = "Liga de Boccia de Córdoba",
+            Kind = "liga",
+            ShortName = "LBC",
+            Website = "ligabocciacordoba.org",
+            ContactEmail = "Contacto@Liga.org",
+            Phone = "+57 300 000 0000",
+            LegalName = "Liga de Boccia del Departamento de Córdoba",
+            TaxIdType = "NIT",
+            TaxId = "900.123.456-7",
+            RepName = "Oscar Ballesta",
+            RepDocType = "Pasaporte",
+            RepDocNumber = "AB123456",
+            FoundedOn = new DateTime(2015, 3, 12),
+            Logo = png,
+            Affiliations = [new OrgAffiliationDto { Name = "Fecolboccia", Kind = "Federación nacional", Code = "LBC-23" }, new OrgAffiliationDto { Name = "  " }],
+        });
+        r.Success.Should().BeTrue(r.Message);
+        r.Data!.LegalComplete.Should().BeTrue();
+        r.Data.Website.Should().Be("https://ligabocciacordoba.org");
+        r.Data.ContactEmail.Should().Be("contacto@liga.org");
+        r.Data.Logo.Should().StartWith("data:image/png;base64,");
+        r.Data.Affiliations.Should().ContainSingle(a => a.Code == "LBC-23");
+        (await c.Service.MineAsAdminAsync(LigaAdmin)).Data!.Single().ShortName.Should().Be("LBC");
+
+        // Un entrenador cualquiera no lo puede editar ni ver.
+        (await c.Service.ProfileAsync(Coach, orgId)).Success.Should().BeFalse();
+        // Teléfono sin formato internacional válido.
+        (await c.Service.SaveProfileAsync(LigaAdmin, orgId, new SaveOrganizationProfileDto { Name = "Liga", Kind = "liga", Phone = "abc" }))
+            .Success.Should().BeFalse();
+    }
 }

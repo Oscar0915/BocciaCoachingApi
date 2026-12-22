@@ -39,6 +39,11 @@ namespace BocciaCoaching.Services.Organizations
         Task<ResponseContract<MyOrganizationsDto>> DeclineAsync(Guid userId, Guid memberId, CancellationToken ct = default);
         Task<ResponseContract<MyOrganizationsDto>> LeaveAsync(Guid userId, Guid orgId, CancellationToken ct = default);
 
+        // Perfil de la entidad
+        Task<ResponseContract<OrganizationProfileDto>> ProfileAsync(Guid userId, Guid orgId, CancellationToken ct = default);
+        Task<ResponseContract<OrganizationProfileDto>> SaveProfileAsync(Guid userId, Guid orgId, SaveOrganizationProfileDto dto, CancellationToken ct = default);
+        Task<ResponseContract<OrganizationProfileDto>> AdminProfileAsync(Guid orgId, CancellationToken ct = default);
+
         /// <summary>ES: true si el usuario administra una entidad donde el atleta es miembro activo.</summary>
         Task<bool> AdministersAthleteAsync(Guid userId, Guid athleteId, CancellationToken ct = default);
     }
@@ -117,6 +122,7 @@ namespace BocciaCoaching.Services.Organizations
             dto.CoachesUsed = coaches;
             dto.AthletesUsed = athletes;
             dto.EndsAt = Utc(o.EndsAt);
+            dto.ShortName = o.ShortName;
             dto.Status = o.Status;
             dto.IsCurrent = IsCurrent(o);
             dto.CreatedAt = Utc(o.CreatedAt);
@@ -303,7 +309,12 @@ namespace BocciaCoaching.Services.Organizations
                 .Select(m => m.OrganizationId).Distinct().ToListAsync(ct);
             var orgs = await context.Organizations.AsNoTracking().Where(o => ids.Contains(o.OrganizationId)).OrderBy(o => o.Name).ToListAsync(ct);
             var list = new List<OrganizationSummaryDto>();
-            foreach (var o in orgs) list.Add(await SummaryAsync(o, ct));
+            foreach (var o in orgs)
+            {
+                var item = await SummaryAsync(o, ct);
+                item.Logo = LogoUrl(o.Logo);
+                list.Add(item);
+            }
             return ResponseContract<List<OrganizationSummaryDto>>.Ok(list);
         }
 
@@ -519,6 +530,8 @@ namespace BocciaCoaching.Services.Organizations
                     Status = r.m.Status,
                     InvitedAt = Utc(r.m.InvitedAt),
                     JoinedAt = Utc(r.m.JoinedAt),
+                    OrganizationLogo = LogoUrl(r.o.Logo),
+                    OrganizationDescription = r.o.Description,
                     InvitedBy = r.m.InvitedById is { } by
                         ? await context.Users.AsNoTracking().Where(u => u.UserId == by).Select(u => (u.FirstName + " " + u.LastName).Trim()).FirstOrDefaultAsync(ct)
                         : null,

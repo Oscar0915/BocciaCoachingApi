@@ -1062,6 +1062,33 @@ namespace BocciaCoaching.Services.Maintenance
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
             await EnsureColumnAsync("Team", "OrganizationId", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);
+            // Perfil de la entidad (identidad, ubicación, datos legales, representante y afiliaciones).
+            await EnsureColumnAsync("Organization", "ShortName", "varchar(20) NULL", ct);
+            await EnsureColumnAsync("Organization", "Description", "varchar(1000) NULL", ct);
+            await EnsureColumnAsync("Organization", "Logo", "longtext NULL", ct);
+            await EnsureColumnAsync("Organization", "Website", "varchar(300) NULL", ct);
+            await EnsureColumnAsync("Organization", "Social", "varchar(200) NULL", ct);
+            await EnsureColumnAsync("Organization", "CountryCode", "varchar(2) NULL", ct);
+            await EnsureColumnAsync("Organization", "SubdivisionCode", "varchar(10) NULL", ct);
+            await EnsureColumnAsync("Organization", "SubdivisionName", "varchar(80) NULL", ct);
+            await EnsureColumnAsync("Organization", "MunicipalityCode", "varchar(10) NULL", ct);
+            await EnsureColumnAsync("Organization", "MunicipalityName", "varchar(80) NULL", ct);
+            await EnsureColumnAsync("Organization", "City", "varchar(80) NULL", ct);
+            await EnsureColumnAsync("Organization", "PostalCode", "varchar(20) NULL", ct);
+            await EnsureColumnAsync("Organization", "Address", "varchar(200) NULL", ct);
+            await EnsureColumnAsync("Organization", "ContactEmail", "varchar(200) NULL", ct);
+            await EnsureColumnAsync("Organization", "Phone", "varchar(30) NULL", ct);
+            await EnsureColumnAsync("Organization", "LegalName", "varchar(200) NULL", ct);
+            await EnsureColumnAsync("Organization", "TaxIdType", "varchar(40) NULL", ct);
+            await EnsureColumnAsync("Organization", "TaxId", "varchar(40) NULL", ct);
+            await EnsureColumnAsync("Organization", "RegistryNumber", "varchar(80) NULL", ct);
+            await EnsureColumnAsync("Organization", "RegistryIssuer", "varchar(120) NULL", ct);
+            await EnsureColumnAsync("Organization", "FoundedOn", "datetime(6) NULL", ct);
+            await EnsureColumnAsync("Organization", "RepName", "varchar(120) NULL", ct);
+            await EnsureColumnAsync("Organization", "RepTitle", "varchar(80) NULL", ct);
+            await EnsureColumnAsync("Organization", "RepDocType", "varchar(40) NULL", ct);
+            await EnsureColumnAsync("Organization", "RepDocNumber", "varchar(40) NULL", ct);
+            await EnsureColumnAsync("Organization", "AffiliationsJson", "text NULL", ct);
             // Ficha de cada bola (todas las categorías) y registro de cambios del juego de bolas.
             // Moderación de la comunidad: rol Moderador, revisión de publicaciones e historial.
             await context.Database.ExecuteSqlRawAsync(

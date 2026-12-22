@@ -63,6 +63,16 @@ namespace BocciaCoaching.Controllers.V1
         public async Task<ActionResult<ResponseContract<OrgTeamDto>>> RemoveAthlete(Guid orgId, Guid teamId, Guid athleteId, CancellationToken ct)
             => FromResult(await service.RemoveTeamAthleteAsync(User.GetUserId(), orgId, teamId, athleteId, ct));
 
+        /// <summary>Perfil de la entidad: identidad, ubicación, datos legales, representante y afiliaciones.</summary>
+        [HttpGet("{orgId:guid}/profile")]
+        public async Task<ActionResult<ResponseContract<OrganizationProfileDto>>> Profile(Guid orgId, CancellationToken ct)
+            => FromResult(await service.ProfileAsync(User.GetUserId(), orgId, ct));
+
+        [HttpPut("{orgId:guid}/profile")]
+        [RequestSizeLimit(4_000_000)]
+        public async Task<ActionResult<ResponseContract<OrganizationProfileDto>>> SaveProfile(Guid orgId, SaveOrganizationProfileDto dto, CancellationToken ct)
+            => FromResult(await service.SaveProfileAsync(User.GetUserId(), orgId, dto, ct));
+
         /// <summary>Rendimiento de los atletas (por defecto los últimos 30 días).</summary>
         [HttpGet("{orgId:guid}/performance")]
         public async Task<ActionResult<ResponseContract<OrgPerformanceDto>>> Performance(Guid orgId, [FromQuery] Guid? teamId,
@@ -119,6 +129,10 @@ namespace BocciaCoaching.Controllers.V1.Admin
         [HttpPut("{id:guid}")]
         public async Task<ActionResult<ResponseContract<OrganizationDetailDto>>> Update(Guid id, SaveOrganizationDto dto, CancellationToken ct)
             => FromResult(await service.AdminUpdateAsync(id, dto, ct));
+
+        [HttpGet("{id:guid}/profile")]
+        public async Task<ActionResult<ResponseContract<OrganizationProfileDto>>> Profile(Guid id, CancellationToken ct)
+            => FromResult(await service.AdminProfileAsync(id, ct));
 
         [HttpPost("{id:guid}/admins")]
         public async Task<ActionResult<ResponseContract<OrganizationDetailDto>>> AddAdmin(Guid id, AddOrganizationAdminDto dto, CancellationToken ct)
