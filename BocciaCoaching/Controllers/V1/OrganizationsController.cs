@@ -29,6 +29,11 @@ namespace BocciaCoaching.Controllers.V1
         public async Task<ActionResult<ResponseContract<List<OrgMemberDto>>>> Members(Guid orgId, CancellationToken ct)
             => FromResult(await service.MembersAsync(User.GetUserId(), orgId, ct));
 
+        /// <summary>Atletas que salieron: la entidad ve su historial hasta la fecha de salida.</summary>
+        [HttpGet("{orgId:guid}/former-athletes")]
+        public async Task<ActionResult<ResponseContract<List<OrgMemberDto>>>> FormerAthletes(Guid orgId, CancellationToken ct)
+            => FromResult(await service.FormerAthletesAsync(User.GetUserId(), orgId, ct));
+
         /// <summary>Invita por correo a un entrenador o atleta (ocupa un cupo mientras está pendiente).</summary>
         [HttpPost("{orgId:guid}/invitations")]
         public async Task<ActionResult<ResponseContract<OrgMemberDto>>> Invite(Guid orgId, InviteOrgMemberDto dto, CancellationToken ct)

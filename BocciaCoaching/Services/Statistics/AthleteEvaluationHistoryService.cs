@@ -12,6 +12,12 @@ namespace BocciaCoaching.Services.Statistics
         public Guid AthleteId { get; set; }
         public string AthleteName { get; set; } = string.Empty;
 
+        /// <summary>
+        /// ES: Si lo consulta una entidad de la que el atleta ya salió: fecha de salida. Solo se incluyen las
+        /// evaluaciones anteriores; lo posterior es solo del atleta.
+        /// </summary>
+        public DateTime? VisibleUntil { get; set; }
+
         /// <summary>ES: Todas sus evaluaciones (de todos los equipos en que ha estado), la más reciente primero.</summary>
         public List<AthleteHistoryEvaluationDto> Evaluations { get; set; } = new();
     }
@@ -57,29 +63,32 @@ namespace BocciaCoaching.Services.Statistics
                 .ToListAsync(ct);
 
         /// <summary>ES: Lo ve el propio atleta o un entrenador de un equipo en el que está hoy.</summary>
-        private async Task<(bool Ok, List<Guid> MyTeams)> CanSeeAsync(Guid me, Guid athleteId, CancellationToken ct)
+        private async Task<(bool Ok, List<Guid> MyTeams, DateTime? Until)> CanSeeAsync(Guid me, Guid athleteId, CancellationToken ct)
         {
-            if (me == athleteId) return (true, new List<Guid>());
+            if (me == athleteId) return (true, new List<Guid>(), null);
             var mine = await MyTeamsAsync(me, ct);
             var ok = mine.Count > 0 &&
                      await context.TeamsUsers.AsNoTracking().AnyAsync(tu => tu.UserId == athleteId && mine.Contains(tu.TeamId), ct);
-            // El administrador de una entidad ve a sus atletas (lo autorizaron al unirse).
-            if (!ok) ok = await OrgAccess.AdministersAthleteAsync(context, me, athleteId, ct);
-            return (ok, mine);
+            if (ok) return (true, mine, null);
+            // La entidad ve a sus atletas (lo autorizaron al unirse) y, si salieron, lo anterior a su salida.
+            var (orgOk, until) = await OrgAccess.AthleteHistoryCutoffAsync(context, me, athleteId, ct);
+            return (orgOk, mine, until);
         }
 
         public async Task<ResponseContract<AthleteEvaluationHistoryDto>> ListAsync(Guid me, Guid athleteId, CancellationToken ct = default)
         {
-            var (ok, mine) = await CanSeeAsync(me, athleteId, ct);
+            var (ok, mine, until) = await CanSeeAsync(me, athleteId, ct);
             if (!ok) return ResponseContract<AthleteEvaluationHistoryDto>.Forbidden("Solo el atleta, sus entrenadores actuales y su entidad ven su historial.");
 
             var name = await context.Users.AsNoTracking().Where(u => u.UserId == athleteId)
                 .Select(u => (u.FirstName + " " + u.LastName).Trim()).FirstOrDefaultAsync(ct);
             var list = await AthleteEvaluations.ListAsync(context, athleteId, null, null, ct);
+            if (until is { } cut) list = list.Where(e => e.Date <= cut).ToList();
             return ResponseContract<AthleteEvaluationHistoryDto>.Ok(new AthleteEvaluationHistoryDto
             {
                 AthleteId = athleteId,
                 AthleteName = name ?? "Atleta",
+                VisibleUntil = until is { } u ? DateTime.SpecifyKind(u, DateTimeKind.Utc) : null,
                 Evaluations = list.Select(e => new AthleteHistoryEvaluationDto
                 {
                     Kind = e.Kind,
@@ -100,10 +109,12 @@ namespace BocciaCoaching.Services.Statistics
         {
             kind = (kind ?? string.Empty).Trim().ToLowerInvariant();
             if (!Kinds.Contains(kind)) return ResponseContract<ShareEvaluationDetailDto>.Invalid("Tipo de evaluación no válido.");
-            var (ok, _) = await CanSeeAsync(me, athleteId, ct);
+            var (ok, _, until) = await CanSeeAsync(me, athleteId, ct);
             if (!ok) return ResponseContract<ShareEvaluationDetailDto>.Forbidden("Solo el atleta, sus entrenadores actuales y su entidad ven su historial.");
             var summary = (await AthleteEvaluations.ListAsync(context, athleteId, null, new HashSet<(string, Guid)> { (kind, id) }, ct)).FirstOrDefault();
             if (summary == null) return ResponseContract<ShareEvaluationDetailDto>.NotFound("La evaluación no existe.");
+            if (until is { } cut && summary.Date > cut)
+                return ResponseContract<ShareEvaluationDetailDto>.Forbidden("Esa evaluación es posterior a su salida de la entidad: solo la ve el atleta.");
             var throws = await AthleteEvaluations.ThrowsAsync(context, athleteId, kind, id, ct);
             return ResponseContract<ShareEvaluationDetailDto>.Ok(new ShareEvaluationDetailDto { Summary = summary, Throws = throws });
         }

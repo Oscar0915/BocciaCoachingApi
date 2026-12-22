@@ -181,6 +181,26 @@ public static class OrgAccess
             context.OrganizationMembers.Any(m => m.OrganizationId == a.OrganizationId && m.UserId == athleteId &&
                                                  m.Role == "athlete" && m.Status == "active"), ct);
 
+    /// <summary>
+    /// ES: Hasta cuándo ve la entidad el historial del atleta. Ok=false: no es (ni fue) atleta de una
+    /// entidad que administre. Until=null: es atleta activo, lo ve todo. Until=fecha: lo retiraron o se
+    /// fue; la entidad conserva solo lo anterior a esa fecha y lo nuevo queda solo para el atleta.
+    /// </summary>
+    public static async Task<(bool Ok, DateTime? Until)> AthleteHistoryCutoffAsync(ApplicationDbContext context, Guid userId, Guid athleteId, CancellationToken ct = default)
+    {
+        var orgs = context.OrganizationMembers.AsNoTracking()
+            .Where(a => a.UserId == userId && a.Role == "admin" && a.Status == "active")
+            .Select(a => a.OrganizationId);
+        var rows = await context.OrganizationMembers.AsNoTracking()
+            .Where(m => orgs.Contains(m.OrganizationId) && m.UserId == athleteId && m.Role == "athlete" &&
+                        (m.Status == "active" || ((m.Status == "removed" || m.Status == "left") && m.EndedAt != null)))
+            .Select(m => new { m.Status, m.EndedAt })
+            .ToListAsync(ct);
+        if (rows.Count == 0) return (false, null);
+        if (rows.Any(r => r.Status == "active")) return (true, null);
+        return (true, rows.Max(r => r.EndedAt));
+    }
+
     public static async Task<HashSet<Guid>> AthletesAdministeredByAsync(ApplicationDbContext context, Guid userId, CancellationToken ct = default)
     {
         var orgs = await context.OrganizationMembers.AsNoTracking()

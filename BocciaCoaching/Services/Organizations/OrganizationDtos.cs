@@ -117,6 +117,9 @@ namespace BocciaCoaching.Services.Organizations
         public List<string> Teams { get; set; } = new();
         public DateTime InvitedAt { get; set; }
         public DateTime? JoinedAt { get; set; }
+
+        /// <summary>ES: Antiguos atletas: cuándo salieron (Status removed = lo retiró la entidad; left = se fue).</summary>
+        public DateTime? EndedAt { get; set; }
     }
 
     public sealed class InviteOrgMemberDto

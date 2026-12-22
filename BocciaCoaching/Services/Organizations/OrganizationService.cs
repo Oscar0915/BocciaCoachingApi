@@ -23,6 +23,7 @@ namespace BocciaCoaching.Services.Organizations
         Task<ResponseContract<List<OrganizationSummaryDto>>> MineAsAdminAsync(Guid userId, CancellationToken ct = default);
         Task<ResponseContract<OrgHomeDto>> HomeAsync(Guid userId, Guid orgId, CancellationToken ct = default);
         Task<ResponseContract<List<OrgMemberDto>>> MembersAsync(Guid userId, Guid orgId, CancellationToken ct = default);
+        Task<ResponseContract<List<OrgMemberDto>>> FormerAthletesAsync(Guid userId, Guid orgId, CancellationToken ct = default);
         Task<ResponseContract<OrgMemberDto>> InviteAsync(Guid userId, Guid orgId, InviteOrgMemberDto dto, CancellationToken ct = default);
         Task<ResponseContract<bool>> ResendAsync(Guid userId, Guid orgId, Guid memberId, CancellationToken ct = default);
         Task<ResponseContract<bool>> RemoveMemberAsync(Guid userId, Guid orgId, Guid memberId, CancellationToken ct = default);
@@ -379,6 +380,50 @@ namespace BocciaCoaching.Services.Organizations
             }).ToList());
         }
 
+        /// <summary>
+        /// ES: Atletas que salieron de la entidad (retirados o que se fueron) y hoy no son miembros. La
+        /// entidad conserva su historial hasta la fecha de salida; lo posterior es solo del atleta.
+        /// </summary>
+        public async Task<ResponseContract<List<OrgMemberDto>>> FormerAthletesAsync(Guid userId, Guid orgId, CancellationToken ct = default)
+        {
+            if (await AdministeredAsync(userId, orgId, ct) == null)
+                return ResponseContract<List<OrgMemberDto>>.Forbidden("No administras esta entidad.");
+            var rows = await context.OrganizationMembers.AsNoTracking()
+                .Where(m => m.OrganizationId == orgId && m.Role == "athlete" && m.UserId != null && m.EndedAt != null &&
+                            (m.Status == "removed" || m.Status == "left"))
+                .ToListAsync(ct);
+            var current = await context.OrganizationMembers.AsNoTracking()
+                .Where(m => m.OrganizationId == orgId && m.Role == "athlete" && m.UserId != null && Seated.Contains(m.Status))
+                .Select(m => m.UserId!.Value).ToListAsync(ct);
+            // Una fila por atleta: su última salida; quien volvió a la entidad no aparece aquí.
+            var latest = rows.Where(r => !current.Contains(r.UserId!.Value))
+                .GroupBy(r => r.UserId!.Value)
+                .Select(g => g.OrderByDescending(r => r.EndedAt).First())
+                .OrderByDescending(r => r.EndedAt)
+                .ToList();
+            var ids = latest.Select(r => r.UserId!.Value).ToList();
+            var users = await context.Users.AsNoTracking().Where(u => ids.Contains(u.UserId))
+                .Select(u => new { u.UserId, u.FirstName, u.LastName, u.Email, u.Category })
+                .ToDictionaryAsync(u => u.UserId, ct);
+            return ResponseContract<List<OrgMemberDto>>.Ok(latest.Select(m =>
+            {
+                var u = users.TryGetValue(m.UserId!.Value, out var x) ? x : null;
+                return new OrgMemberDto
+                {
+                    MemberId = m.OrganizationMemberId,
+                    UserId = m.UserId,
+                    Name = u == null ? (m.Email ?? "—") : (Name(u.FirstName, u.LastName) is { Length: > 0 } n ? n : u.Email ?? "—"),
+                    Email = u?.Email ?? m.Email,
+                    Role = m.Role,
+                    Status = m.Status,
+                    Category = u?.Category,
+                    InvitedAt = Utc(m.InvitedAt),
+                    JoinedAt = Utc(m.JoinedAt),
+                    EndedAt = Utc(m.EndedAt),
+                };
+            }).ToList());
+        }
+
         public async Task<ResponseContract<OrgMemberDto>> InviteAsync(Guid userId, Guid orgId, InviteOrgMemberDto dto, CancellationToken ct = default)
         {
             var org = await AdministeredAsync(userId, orgId, ct);
@@ -477,7 +522,7 @@ namespace BocciaCoaching.Services.Organizations
                 await DetachFromTeamsAsync(org, uid, m.Role, userId, ct);
                 await notifier.NotifyAsync(uid, userId, NotificationKinds.Team,
                     $"Ya no eres parte de {org.Name}",
-                    "Tus datos siguen siendo tuyos. Si usabas el plan de la entidad, vuelves a tu plan propio.",
+                    "Tus entrenamientos, evaluaciones y demás datos siguen siendo tuyos. La entidad conserva solo lo registrado hasta hoy. Si usabas el plan de la entidad, vuelves a tu plan propio.",
                     org.OrganizationId, ct);
             }
             return ResponseContract<bool>.Ok(true, wasActive ? "Miembro retirado: su cupo quedó libre" : "Invitación cancelada");
