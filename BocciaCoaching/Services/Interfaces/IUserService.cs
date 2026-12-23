@@ -33,6 +33,12 @@ namespace BocciaCoaching.Services.Interfaces
         Task<ResponseContract<bool>> UpdatePassword(UpdatePasswordDto updatePasswordDto);
 
         /// <summary>
+        /// Crea o cambia la contraseña del usuario confirmando su identidad con Google (en lugar de la
+        /// contraseña actual). El correo de la cuenta de Google debe ser el del usuario.
+        /// </summary>
+        Task<ResponseContract<bool>> SetPasswordWithGoogleAsync(Guid userId, string idToken, string newPassword);
+
+        /// <summary>
         /// Restablecer la contraseña de un usuario a partir de su email (recuperación de contraseña)
         /// </summary>
         /// <param name="resetPasswordDto"></param>

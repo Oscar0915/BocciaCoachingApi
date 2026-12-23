@@ -257,6 +257,24 @@ namespace BocciaCoaching.Services
             return ResponseContract<List<AtlheteInfo>>.Fail("No se encontraron atletas");
         }
 
+        public async Task<ResponseContract<bool>> SetPasswordWithGoogleAsync(Guid userId, string idToken, string newPassword)
+        {
+            var verification = await VerifyGoogleIdentity(idToken);
+            if (!verification.Success)
+                return ResponseContract<bool>.Fail(verification.Message);
+
+            var me = await _repository.GetByIdAsync(userId);
+            var email = me.Data?.Email?.Trim();
+            if (!me.Success || string.IsNullOrEmpty(email))
+                return ResponseContract<bool>.Fail("Usuario no encontrado");
+
+            if (!string.Equals(email, verification.Data.Email.Trim(), StringComparison.OrdinalIgnoreCase))
+                return ResponseContract<bool>.Fail($"Esa cuenta de Google no es la de tu usuario. Elige {email}.");
+
+            var result = await _repository.ResetPassword(new ResetPasswordDto { Email = email, NewPassword = newPassword });
+            return result.Success ? ResponseContract<bool>.Ok(true, "Contraseña guardada") : result;
+        }
+
         public async Task<ResponseContract<bool>> UpdatePassword(UpdatePasswordDto updatePasswordDto)
         {
             // Cambiar la contraseña exige identificar al usuario y conocer la actual.

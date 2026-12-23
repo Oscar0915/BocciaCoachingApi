@@ -333,4 +333,40 @@ public class UserServiceSecurityTests
         result.Success.Should().BeFalse();
         _repository.Verify(r => r.UpdatePassword(It.IsAny<UpdatePasswordDto>()), Times.Never);
     }
+
+    [Fact]
+    public async Task ChangePassword_ConGoogle_NoPideLaActual_YCierraLasSesiones()
+    {
+        var userId = Guid.NewGuid();
+        _users.Setup(u => u.SetPasswordWithGoogleAsync(userId, "token-google", "nueva-clave-1"))
+            .ReturnsAsync(ResponseContract<bool>.Ok(true));
+        _repository.Setup(r => r.GetTokenSubjectAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new TokenSubject(userId, "a@b.com", new[] { RoleIds.Coach }));
+
+        var result = await CreateService().ChangePasswordAsync(userId, new ChangePasswordDto
+        {
+            GoogleIdToken = "token-google",
+            NewPassword = "nueva-clave-1",
+            ConfirmPassword = "nueva-clave-1"
+        }, null);
+
+        result.Success.Should().BeTrue();
+        _users.Verify(u => u.SetPasswordWithGoogleAsync(userId, "token-google", "nueva-clave-1"), Times.Once);
+        _users.Verify(u => u.UpdatePassword(It.IsAny<UpdatePasswordDto>()), Times.Never);
+        _repository.Verify(r => r.RevokeAllForUserAsync(userId, "password-changed", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ChangePassword_ConGoogle_RechazaSiNoCoinciden()
+    {
+        var result = await CreateService().ChangePasswordAsync(Guid.NewGuid(), new ChangePasswordDto
+        {
+            GoogleIdToken = "token-google",
+            NewPassword = "nueva-clave-1",
+            ConfirmPassword = "otra-clave-2"
+        }, null);
+
+        result.Success.Should().BeFalse();
+        _users.Verify(u => u.SetPasswordWithGoogleAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    }
 }

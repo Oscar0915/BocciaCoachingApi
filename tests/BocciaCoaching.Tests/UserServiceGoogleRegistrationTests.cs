@@ -202,4 +202,35 @@ public class UserServiceGoogleRegistrationTests
         verifiedResult.Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(verification);
         registeredResult.Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(registration);
     }
+
+    [Fact]
+    public async Task SetPasswordWithGoogle_MismaCuenta_GuardaLaNueva()
+    {
+        var userId = Guid.NewGuid();
+        _repository.Setup(r => r.GetByIdAsync(userId))
+            .ReturnsAsync(ResponseContract<InfoBasicUserDto>.Ok(new InfoBasicUserDto { Email = "Google@Example.com" }));
+        ResetPasswordDto? sent = null;
+        _repository.Setup(r => r.ResetPassword(It.IsAny<ResetPasswordDto>()))
+            .Callback<ResetPasswordDto>(dto => sent = dto)
+            .ReturnsAsync(ResponseContract<bool>.Ok(true));
+
+        var result = await CreateService().SetPasswordWithGoogleAsync(userId, "token", "nueva-clave-1");
+
+        result.Success.Should().BeTrue();
+        sent!.Email.Should().Be("Google@Example.com");
+        sent.NewPassword.Should().Be("nueva-clave-1");
+    }
+
+    [Fact]
+    public async Task SetPasswordWithGoogle_OtraCuenta_NoCambiaNada()
+    {
+        var userId = Guid.NewGuid();
+        _repository.Setup(r => r.GetByIdAsync(userId))
+            .ReturnsAsync(ResponseContract<InfoBasicUserDto>.Ok(new InfoBasicUserDto { Email = "otro@example.com" }));
+
+        var result = await CreateService().SetPasswordWithGoogleAsync(userId, "token", "nueva-clave-1");
+
+        result.Success.Should().BeFalse();
+        _repository.Verify(r => r.ResetPassword(It.IsAny<ResetPasswordDto>()), Times.Never);
+    }
 }
