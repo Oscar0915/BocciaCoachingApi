@@ -49,8 +49,14 @@ public class PasswordResetTokenDto
 /// <summary>ES: Cambio de contraseña del usuario autenticado (el usuario sale del token).</summary>
 public class ChangePasswordDto
 {
-    [Required(ErrorMessage = "La contraseña actual es requerida")]
+    /// <summary>Contraseña actual. Puede ir vacía si se envía <see cref="GoogleIdToken"/>.</summary>
     public string CurrentPassword { get; set; } = string.Empty;
+
+    /// <summary>
+    /// ES: idToken de Firebase de un inicio con Google de la misma cuenta. Reemplaza a la contraseña
+    /// actual: así quien se registró con Google (y nunca tuvo contraseña) puede crear una.
+    /// </summary>
+    public string? GoogleIdToken { get; set; }
 
     [Required(ErrorMessage = "La nueva contraseña es requerida")]
     [MinLength(8, ErrorMessage = "La contraseña debe tener al menos 8 caracteres")]

@@ -227,13 +227,15 @@ namespace BocciaCoaching.Services.Auth
 
         public async Task<ResponseContract<AuthTokensDto>> ChangePasswordAsync(Guid userId, ChangePasswordDto request, string? ipAddress, CancellationToken cancellationToken = default)
         {
-            var result = await ChangePasswordLegacyAsync(userId, new UpdatePasswordDto
-            {
-                UserId = userId,
-                CurrentPassword = request.CurrentPassword,
-                NewPassword = request.NewPassword,
-                ConfirmPassword = request.ConfirmPassword
-            }, cancellationToken);
+            var result = string.IsNullOrWhiteSpace(request.GoogleIdToken)
+                ? await ChangePasswordLegacyAsync(userId, new UpdatePasswordDto
+                {
+                    UserId = userId,
+                    CurrentPassword = request.CurrentPassword,
+                    NewPassword = request.NewPassword,
+                    ConfirmPassword = request.ConfirmPassword
+                }, cancellationToken)
+                : await SetPasswordWithGoogleAsync(userId, request, cancellationToken);
 
             if (!result.Success)
                 return new ResponseContract<AuthTokensDto>(false, result.Message, null!) { Status = result.Status };
@@ -263,6 +265,26 @@ namespace BocciaCoaching.Services.Auth
                 await authRepository.ClearMustChangePasswordAsync(userId, cancellationToken);
             }
 
+            return result;
+        }
+
+        /// <summary>
+        /// Quien entró con Google no conoce ninguna contraseña (la cuenta se creó con una aleatoria):
+        /// confirma con Google en lugar de escribir la actual.
+        /// </summary>
+        private async Task<ResponseContract<bool>> SetPasswordWithGoogleAsync(Guid userId, ChangePasswordDto request, CancellationToken cancellationToken)
+        {
+            if (request.NewPassword != request.ConfirmPassword)
+                return ResponseContract<bool>.Invalid("Las contraseñas no coinciden.");
+            if (PasswordPolicy.Validate(request.NewPassword) is { } policyError)
+                return ResponseContract<bool>.Invalid(policyError);
+
+            var result = await userService.SetPasswordWithGoogleAsync(userId, request.GoogleIdToken!, request.NewPassword);
+            if (result.Success)
+            {
+                await authRepository.RevokeAllForUserAsync(userId, "password-changed", cancellationToken);
+                await authRepository.ClearMustChangePasswordAsync(userId, cancellationToken);
+            }
             return result;
         }
 
