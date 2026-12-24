@@ -19,6 +19,11 @@ namespace BocciaCoaching.Controllers.V1
         public async Task<ActionResult<ResponseContract<List<CompetitionDto>>>> List([FromQuery] Guid? orgId, CancellationToken ct)
             => FromResult(await service.ListAsync(User.GetUserId(), orgId, ct));
 
+        /// <summary>Competencias programadas a las que está convocado un atleta (para su macrociclo).</summary>
+        [HttpGet("athletes/{athleteId:guid}/convocations")]
+        public async Task<ActionResult<ResponseContract<List<CompetitionDto>>>> Convocations(Guid athleteId, [FromQuery] DateTime? from, [FromQuery] DateTime? to, CancellationToken ct)
+            => FromResult(await service.AthleteConvocationsAsync(User.GetUserId(), athleteId, from, to, ct));
+
         [HttpPost]
         public async Task<ActionResult<ResponseContract<CompetitionDto>>> Create(SaveCompetitionDto dto, CancellationToken ct)
             => FromResult(await service.SaveAsync(User.GetUserId(), null, dto, ct));
