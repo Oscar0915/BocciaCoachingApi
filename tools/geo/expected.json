@@ -1,7 +1,10 @@
 {
   "_comment": "Municipios por país. Al agregar un país, sumar su fila; validate.py falla si no coincide.",
   "_emptySubdivisions": [
-    "VE-W"
+    "VE-W",
+    "CN-HK",
+    "CN-MO",
+    "CN-TW"
   ],
   "AR": 3525,
   "BR": 5571,
@@ -10,5 +13,15 @@
   "MX": 2478,
   "PE": 1891,
   "VE": 335,
-  "EC": 223
+  "EC": 223,
+  "FI": 308,
+  "PT": 308,
+  "CH": 2110,
+  "PL": 2479,
+  "GB": 361,
+  "ZA": 213,
+  "AU": 544,
+  "JP": 1741,
+  "CN": 2852,
+  "CA": 5161
 }

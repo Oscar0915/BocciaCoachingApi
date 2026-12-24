@@ -11,7 +11,7 @@ python3 tools/geo/validate.py
 Revisa todo el catálogo y sale con error si algo falla:
 
 - Códigos de país, subdivisión y municipio únicos.
-- Formato de códigos: CO 5 dígitos, BR 7, AR 8; el resto `XX` + 3 a 6 dígitos y el mismo largo dentro del país.
+- Formato de códigos: CO 5 dígitos, BR 7, AR 8; el resto `XX` + 3 a 7 dígitos y el mismo largo dentro del país.
 - Todo código de municipio lo reconoce la app (`geo_service.dart`).
 - Cada municipio apunta a una subdivisión existente del país correcto.
 - No hay nombres repetidos dentro de una subdivisión; los homónimos llevan paréntesis.
