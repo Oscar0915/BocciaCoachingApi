@@ -304,6 +304,8 @@ builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IAdminTeamService,
 builder.Services.AddScoped<BocciaCoaching.Services.BackOffice.IAnnouncementService, BocciaCoaching.Services.BackOffice.AnnouncementService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Organizations.IOrgAnnouncementService, BocciaCoaching.Services.Organizations.OrgAnnouncementService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Competitions.ICompetitionService, BocciaCoaching.Services.Competitions.CompetitionService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Rankings.IRankingService, BocciaCoaching.Services.Rankings.RankingService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Rankings.IAdminRankingService, BocciaCoaching.Services.Rankings.AdminRankingService>();
 builder.Services.AddScoped<BocciaCoaching.Infrastructure.Audit.IAdminAuditService, BocciaCoaching.Infrastructure.Audit.AdminAuditService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Reminders.IReminderSettingsService, BocciaCoaching.Services.Reminders.ReminderSettingsService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Reminders.ReminderScanService>();

@@ -167,6 +167,10 @@ namespace BocciaCoaching.Services.Admin
                 // En las tablas de competencias queda el nombre que escribió quien la registró, sin enlace a la cuenta.
                 await context.CompetitionEntryMembers.Where(x => x.LinkedUserId == userId)
                     .ExecuteUpdateAsync(s => s.SetProperty(x => x.LinkedUserId, (Guid?)null), ct);
+                // En los rankings queda la fila que publicó la federación, sin enlace a la cuenta.
+                await context.RankingEntries.Where(x => x.LinkedUserId == userId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.LinkedUserId, (Guid?)null), ct);
+                await context.RankingClaims.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
                 await context.CompetitionMatches.Where(x => x.CandidateUserId == userId).ExecuteDeleteAsync(ct);
 
                 // 3. Sale de sus equipos (se conserva el registro para los históricos).

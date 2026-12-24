@@ -1219,6 +1219,58 @@ namespace BocciaCoaching.Services.Maintenance
                     INDEX `IX_CompetitionEntryMember_User` (`LinkedUserId`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+            // Rankings mundial y por países: publicaciones, filas y avisos "estoy en la lista".
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `RankingPublication` (
+                    `RankingPublicationId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Scope`       varchar(10) NOT NULL,
+                    `CountryCode` varchar(2) NOT NULL DEFAULT '',
+                    `Event`       varchar(20) NOT NULL,
+                    `Branch`      varchar(12) NOT NULL,
+                    `RankingDate` datetime(6) NOT NULL,
+                    `Source`      varchar(150) NOT NULL,
+                    `SourceUrl`   varchar(500) NULL,
+                    `Status`      varchar(12) NOT NULL,
+                    `PublishedAt` datetime(6) NULL,
+                    `CreatedById` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CreatedAt`   datetime(6) NOT NULL,
+                    `UpdatedAt`   datetime(6) NULL,
+                    PRIMARY KEY (`RankingPublicationId`),
+                    UNIQUE INDEX `UX_RankingPublication_List` (`Scope`, `CountryCode`, `Event`, `Branch`, `RankingDate`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `RankingEntry` (
+                    `RankingEntryId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `RankingPublicationId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Position`      int NOT NULL,
+                    `Name`          varchar(200) NOT NULL,
+                    `CountryCode`   varchar(2) NULL,
+                    `CountryText`   varchar(80) NULL,
+                    `Region`        varchar(120) NULL,
+                    `Points`        decimal(10,2) NULL,
+                    `LinkedUserId`  char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `LinkDismissed` tinyint(1) NOT NULL DEFAULT 0,
+                    `SortOrder`     int NOT NULL,
+                    PRIMARY KEY (`RankingEntryId`),
+                    INDEX `IX_RankingEntry_Publication` (`RankingPublicationId`, `Position`),
+                    INDEX `IX_RankingEntry_User` (`LinkedUserId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `RankingClaim` (
+                    `RankingClaimId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `RankingEntryId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `RankingPublicationId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `UserId`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Status`     varchar(10) NOT NULL,
+                    `CreatedAt`  datetime(6) NOT NULL,
+                    `ResolvedAt` datetime(6) NULL,
+                    PRIMARY KEY (`RankingClaimId`),
+                    INDEX `IX_RankingClaim_Status` (`Status`, `CreatedAt`),
+                    INDEX `IX_RankingClaim_User` (`UserId`, `RankingPublicationId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `CompetitionGuest` (
                     `CompetitionGuestId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
