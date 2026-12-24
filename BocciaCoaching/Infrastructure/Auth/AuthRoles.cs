@@ -15,6 +15,8 @@ public static class AuthRoles
     public const string Moderator = "Moderator";
     /// <summary>ES: Administrador de una entidad (federación, liga, club).</summary>
     public const string Entity = "Entity";
+    /// <summary>ES: Profesional del equipo biomédico de una entidad.</summary>
+    public const string Biomedical = "Biomedical";
 
     /// <summary>ES: Roles con acceso al back office (PQRS, tickets, dashboard).</summary>
     public const string BackOffice = Admin + "," + Support;
@@ -30,11 +32,12 @@ public static class AuthRoles
         if (roleId == RoleIds.Support) return Support;
         if (roleId == RoleIds.Moderator) return Moderator;
         if (roleId == RoleIds.Entity) return Entity;
+        if (roleId == RoleIds.Biomedical) return Biomedical;
         return null;
     }
 
     /// <summary>ES: Todos los roles del sistema.</summary>
-    public static readonly IReadOnlyList<string> All = new[] { Admin, Coach, Athlete, Support, Moderator, Entity };
+    public static readonly IReadOnlyList<string> All = new[] { Admin, Coach, Athlete, Support, Moderator, Entity, Biomedical };
 
     /// <summary>ES: GUID del rol a partir de su nombre (sin distinguir mayúsculas). Null si no existe.</summary>
     public static Guid? ToRoleId(string? roleName) => roleName?.Trim().ToLowerInvariant() switch
@@ -45,6 +48,7 @@ public static class AuthRoles
         "support" => RoleIds.Support,
         "moderator" or "moderador" => RoleIds.Moderator,
         "entity" or "entidad" => RoleIds.Entity,
+        "biomedical" or "biomedico" or "biomédico" => RoleIds.Biomedical,
         _ => null
     };
 

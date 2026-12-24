@@ -125,6 +125,10 @@ namespace BocciaCoaching.Data
         public DbSet<PaymentMethodSetting> PaymentMethodSettings { get; set; }
         public DbSet<Organization> Organizations { get; set; }
         public DbSet<OrganizationMember> OrganizationMembers { get; set; }
+        public DbSet<BiomedConsent> BiomedConsents { get; set; }
+        public DbSet<HealthProblem> HealthProblems { get; set; }
+        public DbSet<ClinicalNote> ClinicalNotes { get; set; }
+        public DbSet<ClinicalBackground> ClinicalBackgrounds { get; set; }
         public DbSet<MacrocycleChangeRequest> MacrocycleChangeRequests { get; set; }
         public DbSet<MacrocycleComment> MacrocycleComments { get; set; }
         public DbSet<FeedPost> FeedPosts { get; set; }

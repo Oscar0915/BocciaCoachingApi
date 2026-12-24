@@ -74,6 +74,12 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Observaciones o comentarios del atleta.</summary>
         public string? Observations { get; set; }
 
+        /// <summary>
+        /// ES: Preguntas de seguimiento que la app hace cuando un ítem sale bajo (JSON tal como lo envía:
+        /// zonas de dolor del mapa corporal, intensidad, tipo de fatiga, fuentes de estrés).
+        /// </summary>
+        public string? FollowUpJson { get; set; }
+
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
     }

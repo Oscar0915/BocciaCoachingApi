@@ -264,10 +264,19 @@ namespace BocciaCoaching.Services
             entity.Stress = answers.Stress;
             entity.Mood = answers.Mood;
             entity.Observations = answers.Observations;
+            entity.FollowUpJson = FollowUpText(answers.FollowUp);
             entity.TotalScore = evaluation.TotalScore;
             entity.AverageScore = evaluation.AverageScore;
             entity.ReadinessLevel = evaluation.Level.ToString();
             entity.VetoApplied = evaluation.VetoApplied;
+        }
+
+        /// <summary>ES: El seguimiento solo se guarda si es un objeto JSON razonable (máx. 4000 caracteres).</summary>
+        private static string? FollowUpText(System.Text.Json.JsonElement? followUp)
+        {
+            if (followUp is not { ValueKind: System.Text.Json.JsonValueKind.Object } value) return null;
+            var text = value.GetRawText();
+            return text.Length is <= 2 or > 4000 ? null : text;
         }
 
         private static ResponseDailyWellnessDto? WithFeedback(ResponseDailyWellnessDto? record)

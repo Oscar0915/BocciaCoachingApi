@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 
 namespace BocciaCoaching.Models.DTO.Wellness
 {
@@ -29,6 +30,12 @@ namespace BocciaCoaching.Models.DTO.Wellness
 
         [MaxLength(1000, ErrorMessage = "Las observaciones no pueden superar 1000 caracteres")]
         public string? Observations { get; set; }
+
+        /// <summary>
+        /// Preguntas de seguimiento (opcional): <c>painAreas</c>, <c>painIntensity</c>, <c>painNote</c>,
+        /// <c>painNature</c>, <c>painBehavior</c>, <c>fatigueType</c>, <c>stressSources</c>. Se guardan tal cual.
+        /// </summary>
+        public JsonElement? FollowUp { get; set; }
     }
 
     /// <summary>

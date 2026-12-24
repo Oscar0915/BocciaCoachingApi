@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace BocciaCoaching.Models.DTO.Wellness
 {
     /// <summary>
@@ -34,6 +37,27 @@ namespace BocciaCoaching.Models.DTO.Wellness
         public string? Observations { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
+
+        [JsonIgnore]
+        public string? FollowUpJson { get; set; }
+
+        /// <summary>Preguntas de seguimiento (zonas de dolor, tipo de fatiga, fuentes de estrés), si las hubo.</summary>
+        public JsonElement? FollowUp
+        {
+            get
+            {
+                if (string.IsNullOrWhiteSpace(FollowUpJson)) return null;
+                try
+                {
+                    using var doc = JsonDocument.Parse(FollowUpJson);
+                    return doc.RootElement.Clone();
+                }
+                catch (JsonException)
+                {
+                    return null;
+                }
+            }
+        }
 
         /// <summary>Mensajes para el atleta. Null en registros antiguos.</summary>
         public WellnessFeedbackDto? Feedback { get; set; }

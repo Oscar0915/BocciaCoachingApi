@@ -17,6 +17,9 @@ namespace BocciaCoaching.Services.Organizations
         /// <summary>ES: Cupos ocupados (miembros activos + invitaciones pendientes).</summary>
         public int CoachesUsed { get; set; }
         public int AthletesUsed { get; set; }
+        /// <summary>ES: Cupos del equipo biomédico y cuántos están ocupados.</summary>
+        public int BiomedSeats { get; set; }
+        public int BiomedUsed { get; set; }
         public DateTime? EndsAt { get; set; }
         public string? ShortName { get; set; }
         /// <summary>ES: Logo (data URL). Solo viene en las entidades que administro.</summary>
@@ -55,6 +58,8 @@ namespace BocciaCoaching.Services.Organizations
         public Guid? SubscriptionTypeId { get; set; }
         public int CoachSeats { get; set; }
         public int AthleteSeats { get; set; }
+        /// <summary>ES: Cupos del equipo biomédico (null = no cambiar).</summary>
+        public int? BiomedSeats { get; set; }
         public DateTime? EndsAt { get; set; }
         public string? Status { get; set; }
         public string? Notes { get; set; }
@@ -109,12 +114,19 @@ namespace BocciaCoaching.Services.Organizations
         public Guid? UserId { get; set; }
         public string Name { get; set; } = string.Empty;
         public string? Email { get; set; }
-        /// <summary>ES: admin | coach | athlete.</summary>
+        /// <summary>ES: admin | coach | athlete | biomed.</summary>
         public string Role { get; set; } = "athlete";
         /// <summary>ES: invited | active.</summary>
         public string Status { get; set; } = "active";
         public string? Category { get; set; }
+        /// <summary>ES: Equipos del miembro (en el equipo biomédico: los que atiende; vacío = todos).</summary>
         public List<string> Teams { get; set; } = new();
+        /// <summary>ES: Solo equipo biomédico: physio | doctor | trainer | psych.</summary>
+        public string? Specialty { get; set; }
+        public bool? ScopeAllAthletes { get; set; }
+        /// <summary>ES: Solo equipo biomédico activo: atletas que atiende y cuántos lo autorizaron.</summary>
+        public int? AthletesInScope { get; set; }
+        public int? AthletesAuthorized { get; set; }
         public DateTime InvitedAt { get; set; }
         public DateTime? JoinedAt { get; set; }
 
@@ -125,9 +137,13 @@ namespace BocciaCoaching.Services.Organizations
     public sealed class InviteOrgMemberDto
     {
         public string? Email { get; set; }
-        /// <summary>ES: coach | athlete.</summary>
+        /// <summary>ES: coach | athlete | biomed.</summary>
         public string? Role { get; set; }
         public Guid? TeamId { get; set; }
+        /// <summary>ES: Equipo biomédico: physio | doctor | trainer | psych.</summary>
+        public string? Specialty { get; set; }
+        /// <summary>ES: Equipo biomédico: equipos cuyos atletas atiende (vacío = todos los atletas).</summary>
+        public List<Guid>? TeamIds { get; set; }
     }
 
     public sealed class OrgTeamAthleteDto
@@ -197,6 +213,8 @@ namespace BocciaCoaching.Services.Organizations
         public string Status { get; set; } = "invited";
         public string? InvitedBy { get; set; }
         public string? TeamName { get; set; }
+        /// <summary>ES: Equipo biomédico: physio | doctor | trainer | psych.</summary>
+        public string? Specialty { get; set; }
         public string? PlanName { get; set; }
         public DateTime InvitedAt { get; set; }
         public DateTime? JoinedAt { get; set; }
