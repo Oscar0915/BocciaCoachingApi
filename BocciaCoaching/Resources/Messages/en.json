@@ -955,5 +955,14 @@
  "Participante quitado": "Participant removed",
  "Agrega al menos un participante.": "Add at least one participant.",
  "Resultados guardados": "Results saved",
- "Hay demasiados participantes en esta competencia.": "There are too many participants in this competition."
+ "Hay demasiados participantes en esta competencia.": "There are too many participants in this competition.",
+ "Ranking no válido.": "Invalid ranking.",
+ "Elige la rama femenina o masculina.": "Choose female or male.",
+ "Completa el país en tu perfil para ver tu ranking nacional.": "Add your country to your profile to see your national ranking.",
+ "Esa fila ya no está en el ranking.": "That row is no longer in the ranking.",
+ "En parejas y equipos aparece el país.": "Pairs and teams are listed by country.",
+ "Ese puesto ya está vinculado con una cuenta.": "That place is already linked to an account.",
+ "Solo los atletas pueden vincularse con el ranking.": "Only athletes can be linked to the ranking.",
+ "Ya apareces en este ranking.": "You already appear in this ranking.",
+ "Recibimos tu aviso. Lo confirmaremos pronto.": "We got your request. We will confirm it soon."
 }

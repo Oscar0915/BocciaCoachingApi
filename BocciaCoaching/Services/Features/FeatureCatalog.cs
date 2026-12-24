@@ -33,7 +33,7 @@ namespace BocciaCoaching.Services.Features
     public static class FeatureCatalog
     {
         /// <summary>ES: Revisión del catálogo. Súbela cada vez que agregues funcionalidades.</summary>
-        public const int Revision = 3;
+        public const int Revision = 4;
 
         public const string GroupMain = "Principal";
         public const string GroupEvaluations = "Evaluaciones";
@@ -78,6 +78,10 @@ namespace BocciaCoaching.Services.Features
             new("coach.evaluations.saremas.design", AuthRoles.Coach, GroupEvaluations, "Diseño de pruebas SAREMAS+",
                 "Pruebas SAREMAS+ propias: componentes, orden, diagonal y descripción de los niveles.", Since: 2),
 
+            // Revisión 4 (diciembre 2026)
+            new("coach.ranking", AuthRoles.Coach, GroupAnalysis, "Ranking",
+                "Ranking mundial y nacional, con los puestos de sus atletas.", Since: 4),
+
             // ── Deportista ─────────────────────────────────────────────
             new("athlete.dashboard", AuthRoles.Athlete, GroupMain, "Inicio",
                 "Resumen personal, próximas sesiones y efectividad.", IsCore: true),
@@ -95,6 +99,10 @@ namespace BocciaCoaching.Services.Features
             // Revisión 3 (diciembre 2026)
             new("athlete.achievements", AuthRoles.Athlete, GroupMain, "Mis logros",
                 "Medallas y torneos (local, regional, nacional, internacional) con el entrenador a cargo.", Since: 3),
+
+            // Revisión 4 (diciembre 2026)
+            new("athlete.ranking", AuthRoles.Athlete, GroupAnalysis, "Ranking",
+                "Ranking mundial y de su país, y el puesto en el que está.", Since: 4),
         ];
 
         private static readonly Dictionary<string, FeatureDefinition> ByKey =

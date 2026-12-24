@@ -108,6 +108,30 @@ namespace BocciaCoaching.Services.I18n
             };
         }
 
+        // ── Ranking ───────────────────────────────────────────────────
+
+        public static string RankingTitle(string lang, bool world) => lang switch
+        {
+            "en" => world ? "The world ranking was updated" : "Your national ranking was updated",
+            "pt" => world ? "O ranking mundial foi atualizado" : "Seu ranking nacional foi atualizado",
+            _ => world ? "Se actualizó el ranking mundial" : "Se actualizó tu ranking nacional",
+        };
+
+        /// <summary>ES: "Estás en el puesto 14 de 47 en BC3 femenina. Subiste 3 puestos."</summary>
+        public static string RankingBody(string lang, int position, int total, int? movement, string category, bool female)
+        {
+            var n = Math.Abs(movement ?? 0);
+            return lang switch
+            {
+                "en" => $"You are number {position} of {total} in {category} {(female ? "female" : "male")}." +
+                        (n == 0 ? "" : $" You moved {(movement > 0 ? "up" : "down")} {n} {(n == 1 ? "place" : "places")}."),
+                "pt" => $"Você está na posição {position} de {total} em {category} {(female ? "feminino" : "masculino")}." +
+                        (n == 0 ? "" : $" Você {(movement > 0 ? "subiu" : "desceu")} {n} {(n == 1 ? "posição" : "posições")}."),
+                _ => $"Estás en el puesto {position} de {total} en {category} {(female ? "femenina" : "masculina")}." +
+                     (n == 0 ? "" : $" {(movement > 0 ? "Subiste" : "Bajaste")} {n} {(n == 1 ? "puesto" : "puestos")}."),
+            };
+        }
+
         // ── Competencias ──────────────────────────────────────────────
 
         public static string ConvocationTitle(string lang, string competition) => lang switch
