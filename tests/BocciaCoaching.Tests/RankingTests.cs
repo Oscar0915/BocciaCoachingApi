@@ -208,4 +208,54 @@ public class RankingTests
         board.Entries.Single(e => e.Mine).Name.Should().Be("Chile");
         board.CanClaim.Should().BeFalse();
     }
+
+    private const string WorldJson = """
+        {"id":80,"name":"2026 - 31st December","date":"2026-11-30T15:13:36.73Z","published":"2026-11-30T20:07:58Z","updated":"2026-12-08T14:55:39.58Z",
+         "grouped":[
+          {"key":"BC3 Individuals","value":[
+            {"name":"Ye Jin Choi","license":"1","country":"South Korea","ioc":"KOR","total":153,"classification":3,"gender":2,"points":[],"position":1},
+            {"name":"Mariana Rios","license":"2","country":"Colombia","ioc":"COL","total":22.5,"classification":3,"gender":2,"points":[],"position":27},
+            {"name":"Daniel Michel","license":"3","country":"Australia","ioc":"AUS","total":131,"classification":3,"gender":1,"points":[],"position":1},
+            {"name":"Alguien De Kosovo","license":"4","country":"Kosovo","ioc":"KOS","total":1,"classification":3,"gender":1,"points":[],"position":2}]},
+          {"key":"Teams","value":[{"name":"Greece","license":"5","country":"Greece","ioc":"GRE","total":10,"classification":7,"gender":0,"points":[],"position":1}]},
+          {"key":"Otra","value":[{"name":"X","country":"Peru","ioc":"PER","total":1,"classification":99,"gender":0,"position":1}]}]}
+        """;
+
+    [Fact]
+    public async Task Trae_el_mundial_de_World_Boccia_en_borrador_sin_repetirlo_y_lo_publica_junto()
+    {
+        var c = Setup();
+        var client = new Mock<IWorldBocciaClient>();
+        client.Setup(x => x.CurrentAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() =>
+            System.Text.Json.JsonSerializer.Deserialize<WorldBocciaRanking>(WorldJson, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+        var service = new WorldBocciaImportService(c.Db, client.Object, c.Back, Microsoft.Extensions.Logging.Abstractions.NullLogger<WorldBocciaImportService>.Instance);
+
+        var first = await service.ImportAsync(Admin);
+        first.Success.Should().BeTrue(first.Message);
+        first.Data.RankingDate.Should().Be(new DateTime(2026, 12, 8));
+        first.Data.Lists.Select(l => $"{l.Event}/{l.Branch}/{l.Result}").Should().BeEquivalentTo("bc3/femenina/created", "bc3/masculina/created", "equipos/unica/created");
+        first.Data.Drafts.Should().Be(3);
+        (await c.App.BoardAsync(Mariana, true, "world", "bc3", "femenina")).Data.RankingDate.Should().BeNull("sigue en borrador");
+
+        var again = await service.ImportAsync(Admin);
+        again.Data.Lists.Should().OnlyContain(l => l.Result == "exists");
+        c.Db.RankingPublications.Count().Should().Be(3);
+
+        (await service.PublishAsync(Admin, new PublishWorldRankingDto { RankingDate = new DateTime(2026, 12, 8) })).Data.Should().Be(3);
+        var board = (await c.App.BoardAsync(Mariana, true, "world", "bc3", "femenina")).Data;
+        board.Entries.Select(e => e.Position).Should().Equal(1, 27);
+        (await c.App.BoardAsync(Mariana, true, "world", "bc3", "masculina")).Data.Entries[1].CountryName.Should().Be("Kosovo");
+        (await c.App.BoardAsync(Mariana, true, "world", "equipos", null)).Data.Entries[0].Name.Should().Be("Grecia");
+    }
+
+    [Fact]
+    public async Task Si_World_Boccia_no_responde_lo_dice_y_no_guarda_nada()
+    {
+        var c = Setup();
+        var client = new Mock<IWorldBocciaClient>();
+        client.Setup(x => x.CurrentAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException("503"));
+        var service = new WorldBocciaImportService(c.Db, client.Object, c.Back, Microsoft.Extensions.Logging.Abstractions.NullLogger<WorldBocciaImportService>.Instance);
+        (await service.ImportAsync(Admin)).Success.Should().BeFalse();
+        c.Db.RankingPublications.Should().BeEmpty();
+    }
 }

@@ -11,7 +11,7 @@ namespace BocciaCoaching.Controllers.V1.Admin
     [Route("api/v1/admin/rankings")]
     [Tags("Back office · Ranking")]
     [Authorize(Roles = AuthRoles.Admin)]
-    public sealed class AdminRankingsController(IAdminRankingService service) : ApiControllerBase
+    public sealed class AdminRankingsController(IAdminRankingService service, IWorldBocciaImportService worldBoccia) : ApiControllerBase
     {
         [HttpGet]
         public async Task<ActionResult<ResponseContract<List<RankingPublicationDto>>>> List([FromQuery] RankingListQuery query, CancellationToken ct)
@@ -34,6 +34,16 @@ namespace BocciaCoaching.Controllers.V1.Admin
         [HttpGet("{id:guid}")]
         public async Task<ActionResult<ResponseContract<AdminRankingDetailDto>>> Get(Guid id, CancellationToken ct)
             => FromResult(await service.GetAsync(id, ct));
+
+        /// <summary>Trae el ranking mundial vigente de World Boccia: las 11 listas quedan en borrador.</summary>
+        [HttpPost("world-boccia")]
+        public async Task<ActionResult<ResponseContract<RankingImportDto>>> ImportWorld(CancellationToken ct)
+            => FromResult(await worldBoccia.ImportAsync(User.GetUserId(), ct));
+
+        /// <summary>Publica juntos los borradores del mundial de una fecha.</summary>
+        [HttpPost("world-boccia/publish")]
+        public async Task<ActionResult<ResponseContract<int>>> PublishWorld(PublishWorldRankingDto dto, CancellationToken ct)
+            => FromResult(await worldBoccia.PublishAsync(User.GetUserId(), dto, ct));
 
         /// <summary>Crea un borrador con sus filas.</summary>
         [HttpPost]
