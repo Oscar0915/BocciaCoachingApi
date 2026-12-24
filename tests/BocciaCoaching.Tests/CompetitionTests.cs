@@ -364,4 +364,109 @@ public class CompetitionTests
         (await c.Service.SuggestParticipantsAsync(Coach, id, "Sar", "bc3")).Data.Should().BeEmpty();
         (await c.Service.SuggestParticipantsAsync(OtherCoach, id, "Nic", "bc3")).Success.Should().BeFalse();
     }
+
+    [Theory]
+    [InlineData("Juan", "Pérez", "Juan Carlos", "Pérez Gómez", true)]
+    [InlineData("juan", "perez", "Juan", "Pérez", true)]
+    [InlineData("María", "de la Cruz", "María José", "Cruz Díaz", true)]
+    [InlineData("Juan", "Pérez", "Juana", "Pérez", false)]
+    [InlineData("Juan", "Pérez", "Juan", "Gómez", false)]
+    [InlineData("Juan Pablo", "Pérez", "Juan", "Pérez", false)]
+    public void Coincidencia_por_nombre(string first, string last, string accFirst, string accLast, bool expected)
+        => CompetitionService.NameMatches(first, last, accFirst, accLast).Should().Be(expected);
+
+    [Fact]
+    public async Task Convocado_sin_cuenta_se_une_solo_al_registrarse_con_su_correo()
+    {
+        var c = Setup();
+        var comp = (await c.Service.SaveAsync(Coach, null, new SaveCompetitionDto
+        {
+            Name = "Copa Departamental", Level = "regional", StartDate = DateTime.UtcNow.Date.AddDays(40),
+        })).Data!;
+        var added = await c.Service.AddGuestAsync(Coach, comp.CompetitionId, new SaveCompetitionGuestDto
+        {
+            FirstName = "Laura", LastName = "Gómez Ruiz", Category = "bc2", Email = "Laura.Gomez@Correo.com",
+        });
+        added.Success.Should().BeTrue(added.Message);
+        added.Data!.Guests.Should().ContainSingle(g => g.Email == "laura.gomez@correo.com" && g.Category == "BC2");
+        (await c.Service.AddGuestAsync(Coach, comp.CompetitionId, new SaveCompetitionGuestDto { FirstName = "laura", LastName = "gomez ruiz" }))
+            .Success.Should().BeFalse("ya está en la convocatoria");
+        (await c.Service.AddGuestAsync(OtherCoach, comp.CompetitionId, new SaveCompetitionGuestDto { FirstName = "Ana", LastName = "Paz" }))
+            .Success.Should().BeFalse("no gestiona la competencia");
+        (await c.Service.AddGuestAsync(Coach, comp.CompetitionId, new SaveCompetitionGuestDto { FirstName = "Ana", LastName = "Paz", Email = "juan@x.com" }))
+            .Success.Should().BeFalse("ese correo ya tiene cuenta");
+
+        // Crea su cuenta con ese correo.
+        var laura = Guid.NewGuid();
+        c.Db.Users.Add(new User { UserId = laura, FirstName = "Laura", LastName = "Gómez Ruiz", Email = "laura.gomez@correo.com", CreatedAt = DateTime.UtcNow });
+        c.Db.UserRoles.Add(new UserRol { Id = Guid.NewGuid(), UserId = laura, RolId = RoleIds.Athlete, DateCreation = DateTime.UtcNow });
+        c.Db.SaveChanges();
+        await c.Service.OnAccountCreatedAsync("laura.gomez@correo.com");
+
+        c.Db.CompetitionAthletes.Should().ContainSingle(a => a.CompetitionId == comp.CompetitionId && a.AthleteId == laura);
+        var list = (await c.Service.ListAsync(Coach, null)).Data!.Single();
+        list.Guests.Should().BeEmpty();
+        list.Athletes.Should().ContainSingle(a => a.AthleteId == laura);
+        c.Notifier.Verify(n => n.NotifyAsync(laura, Coach, It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+            comp.CompetitionId, It.IsAny<CancellationToken>(), It.IsAny<string?>()), Times.Once);
+        c.Notifier.Verify(n => n.NotifyAsync(Coach, laura, It.IsAny<string>(), "Laura Gómez Ruiz ya tiene cuenta", It.IsAny<string>(),
+            comp.CompetitionId, It.IsAny<CancellationToken>(), It.IsAny<string?>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Por_nombre_se_sugiere_y_al_confirmar_el_puesto_pasa_al_palmares()
+    {
+        var c = Setup();
+        var comp = (await c.Service.SaveAsync(Coach, null, new SaveCompetitionDto
+        {
+            Name = "Juegos Departamentales", Level = "regional", StartDate = DateTime.UtcNow.Date.AddDays(-30),
+        })).Data!;
+        // En la tabla se escribió a mano a «Andrés Mejia» (sin cuenta) y se guardaron los resultados.
+        var entry = await c.Service.SaveEntryAsync(Coach, comp.CompetitionId, null, new SaveCompetitionEntryDto
+        {
+            Event = "bc1", Branch = "masculina", Delegation = "Córdoba", Position = 3,
+            Members = { new SaveEntryMemberDto { FirstName = "Andrés", LastName = "Mejia" } },
+        });
+        entry.Success.Should().BeTrue(entry.Message);
+        (await c.Service.AddGuestAsync(Coach, (await c.Service.SaveAsync(Coach, null, new SaveCompetitionDto
+        {
+            Name = "Copa futura", Level = "local", StartDate = DateTime.UtcNow.Date.AddDays(10),
+        })).Data!.CompetitionId, new SaveCompetitionGuestDto { FirstName = "Andrés", LastName = "Mejia", Category = "BC1" })).Success.Should().BeTrue();
+        (await c.Service.PublishEntriesAsync(Coach, comp.CompetitionId)).Success.Should().BeTrue();
+
+        // Crea su cuenta (con otro correo) y entra al equipo del entrenador.
+        var andres = Guid.NewGuid();
+        c.Db.Users.Add(new User { UserId = andres, FirstName = "Andrés Felipe", LastName = "Mejia Torres", Category = "BC1", Email = "afm@correo.com", CreatedAt = DateTime.UtcNow });
+        c.Db.UserRoles.Add(new UserRol { Id = Guid.NewGuid(), UserId = andres, RolId = RoleIds.Athlete, DateCreation = DateTime.UtcNow });
+        c.Db.TeamsUsers.Add(new TeamUser { IdTeamUser = Guid.NewGuid(), TeamId = c.Db.Teams.Single(t => t.CoachId == Coach).TeamId, UserId = andres, Status = true, DateCreation = DateTime.UtcNow });
+        c.Db.SaveChanges();
+        await c.Service.OnAccountCreatedAsync("afm@correo.com");
+
+        // No se une solo: queda la sugerencia y el aviso al entrenador.
+        c.Db.CompetitionEntryMembers.Single().LinkedUserId.Should().BeNull();
+        c.Notifier.Verify(n => n.NotifyAsync(Coach, andres, It.IsAny<string>(), "Andrés Mejia podría tener cuenta", It.IsAny<string>(),
+            comp.CompetitionId, It.IsAny<CancellationToken>(), It.IsAny<string?>()), Times.Once);
+        var matches = (await c.Service.MatchesAsync(Coach, comp.CompetitionId)).Data!;
+        var m = matches.Should().ContainSingle().Subject;
+        m.SourceKind.Should().Be("member");
+        m.Position.Should().Be(3);
+        m.SameCategory.Should().BeTrue();
+        m.CandidateFirstName.Should().Be("Andrés Felipe");
+        (await c.Service.ListAsync(OtherCoach, null)).Data!.Should().BeEmpty();
+        (await c.Service.MatchesAsync(OtherCoach, comp.CompetitionId)).Success.Should().BeFalse();
+
+        var linked = await c.Service.DecideMatchAsync(Coach, comp.CompetitionId, m.MatchId, true);
+        linked.Success.Should().BeTrue(linked.Message);
+        linked.Data.Should().BeEmpty();
+        c.Db.CompetitionEntryMembers.Single().LinkedUserId.Should().Be(andres);
+        c.Db.AthleteAchievements.Should().ContainSingle(a => a.AthleteId == andres && a.Position == 3 && a.Category == "BC1");
+
+        // En la otra competencia era un convocado sin cuenta: «No es» y no vuelve a aparecer.
+        var future = c.Db.Competitions.Single(x => x.Name == "Copa futura").CompetitionId;
+        var other = (await c.Service.MatchesAsync(Coach, future)).Data!.Should().ContainSingle().Subject;
+        other.SourceKind.Should().Be("guest");
+        (await c.Service.DecideMatchAsync(Coach, future, other.MatchId, false)).Data.Should().BeEmpty();
+        (await c.Service.MatchesAsync(Coach, future)).Data.Should().BeEmpty();
+        c.Db.CompetitionGuests.Single().LinkedUserId.Should().BeNull();
+    }
 }

@@ -130,6 +130,34 @@ namespace BocciaCoaching.Services.I18n
             };
         }
 
+        public static string GuestLinkedTitle(string lang, string athlete) => lang switch
+        {
+            "en" => $"{athlete} now has an account",
+            "pt" => $"{athlete} já tem conta",
+            _ => $"{athlete} ya tiene cuenta",
+        };
+
+        public static string GuestLinkedBody(string lang, string athlete, string competition) => lang switch
+        {
+            "en" => $"{athlete} joined {competition} with the email you entered. You can now include it in their training plan.",
+            "pt" => $"{athlete} entrou em {competition} com o e-mail que você informou. Já pode incluí-la no macrociclo.",
+            _ => $"{athlete} quedó en {competition} con el correo que escribiste. Ya puedes incluirla en su macrociclo.",
+        };
+
+        public static string PossibleAccountTitle(string lang, string name) => lang switch
+        {
+            "en" => $"{name} may have an account",
+            "pt" => $"{name} pode ter conta",
+            _ => $"{name} podría tener cuenta",
+        };
+
+        public static string PossibleAccountBody(string lang, string competition) => lang switch
+        {
+            "en" => $"A new account has the same name. Check whether it is the same person in {competition}.",
+            "pt" => $"Uma conta nova tem o mesmo nome. Confira se é a mesma pessoa em {competition}.",
+            _ => $"Hay una cuenta nueva con el mismo nombre. Revisa si es la misma persona en {competition}.",
+        };
+
         public static string CompetitionCancelledTitle(string lang) => lang switch
         {
             "en" => "Competition cancelled",

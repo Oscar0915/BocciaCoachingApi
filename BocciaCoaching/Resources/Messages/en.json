@@ -955,5 +955,19 @@
  "Participante quitado": "Participant removed",
  "Agrega al menos un participante.": "Add at least one participant.",
  "Resultados guardados": "Results saved",
- "Hay demasiados participantes en esta competencia.": "There are too many participants in this competition."
+ "Hay demasiados participantes en esta competencia.": "There are too many participants in this competition.",
+ "Escribe el nombre y el apellido.": "Enter the first and last name.",
+ "Categoría no válida (BC1, BC2, BC3 o BC4).": "Invalid class (BC1, BC2, BC3 or BC4).",
+ "Ese correo ya tiene cuenta. Invítalo a tu equipo y convócalo desde «Mis atletas».": "That email already has an account. Invite them to your team and call them up from “My athletes”.",
+ "Hay demasiados atletas sin cuenta en esta competencia.": "There are too many athletes without an account in this competition.",
+ "Ese correo ya está en la convocatoria.": "That email is already in the call-up.",
+ "Atleta sin cuenta agregado": "Athlete without an account added",
+ "Ese atleta ya no está en la convocatoria.": "That athlete is no longer in the call-up.",
+ "Quitado de la convocatoria": "Removed from the call-up",
+ "Esa sugerencia ya no está.": "That suggestion is no longer available.",
+ "Sugerencia descartada": "Suggestion dismissed",
+ "Esa cuenta ya no está disponible.": "That account is no longer available.",
+ "Ese participante ya no está en la tabla.": "That participant is no longer in the table.",
+ "Esa cuenta ya está en esta categoría.": "That account is already in this class.",
+ "Vinculado": "Linked"
 }
