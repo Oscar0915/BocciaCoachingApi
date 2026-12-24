@@ -207,4 +207,25 @@ public class CompetitionTests
         c.Db.AthleteAchievements.Single(a => a.AthleteId == Nicol).Category.Should().Be("BC3");
         c.Db.AthleteAchievements.Single(a => a.AthleteId == Juan).Category.Should().BeNull();
     }
+
+    [Fact]
+    public async Task La_sede_sale_del_catalogo_de_division_politica()
+    {
+        var c = Setup();
+        var comp = await c.Service.SaveAsync(Coach, null, new SaveCompetitionDto
+        {
+            Name = "Copa Córdoba", Level = "regional", PlaceCode = "23001", StartDate = DateTime.UtcNow.Date.AddDays(15),
+        });
+        comp.Success.Should().BeTrue(comp.Message);
+        comp.Data!.PlaceCode.Should().Be("23001");
+        comp.Data.Location.Should().Contain("Montería");
+
+        // Un código que no existe no se guarda; el texto escrito a mano de antes se conserva.
+        var old = await c.Service.SaveAsync(Coach, null, new SaveCompetitionDto
+        {
+            Name = "Torneo viejo", Level = "local", PlaceCode = "XX999", Location = "Coliseo de Cereté", StartDate = DateTime.UtcNow.Date.AddDays(15),
+        });
+        old.Data!.PlaceCode.Should().BeNull();
+        old.Data.Location.Should().Be("Coliseo de Cereté");
+    }
 }

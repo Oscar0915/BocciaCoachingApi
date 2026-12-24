@@ -1185,6 +1185,8 @@ namespace BocciaCoaching.Services.Maintenance
                     INDEX `IX_CompetitionAthlete_AthleteId` (`AthleteId`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+            // Sede del catálogo de división política (municipio, departamento o país).
+            await EnsureColumnAsync("Competition", "PlaceCode", "varchar(10) NULL", ct);
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `ReminderLog` (
                     `ReminderLogId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
