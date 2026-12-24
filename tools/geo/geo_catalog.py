@@ -7,8 +7,8 @@ Formato de códigos de municipio:
   * CO: DIVIPOLA, 5 dígitos (23001)
   * BR: IBGE, 7 dígitos (3550308)
   * AR: INDEC, 8 dígitos (82084270)
-  * Resto: prefijo ISO alfa-2 + código oficial de 3 a 6 dígitos (CL13101, PE150122,
-    VE0101, MX19039). El prefijo evita choques entre países con códigos del mismo largo.
+  * Resto: prefijo ISO alfa-2 + código oficial de 3 a 7 dígitos (CL13101, PE150122,
+    VE0101, MX19039, CA2466023). El prefijo evita choques entre países con códigos del mismo largo.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ EXPECTED_PATH = Path(__file__).resolve().parent / "expected.json"
 LEGACY_CODE_RULES = {"CO": re.compile(r"^\d{5}$"), "BR": re.compile(r"^\d{7}$"), "AR": re.compile(r"^\d{8}$")}
 
 # Debe coincidir con la expresión de la app (lib/core/services/geo_service.dart).
-APP_MUNICIPALITY_REGEX = re.compile(r"^(\d{5}(\d{2,3})?|[A-Z]{2}\d{3,6})$")
+APP_MUNICIPALITY_REGEX = re.compile(r"^(\d{5}(\d{2,3})?|[A-Z]{2}\d{3,7})$")
 
 VERSION_REGEX = re.compile(r"^\d{4}-\d{2}\.\d+$")
 
@@ -54,7 +54,7 @@ def municipality_code(country: str, official: str) -> str:
     """Código del catálogo para un municipio nuevo: prefijo del país + código oficial."""
     if country in LEGACY_CODE_RULES:
         raise ValueError(f"{country} usa códigos heredados sin prefijo")
-    if not re.fullmatch(r"\d{3,6}", official):
+    if not re.fullmatch(r"\d{3,7}", official):
         raise ValueError(f"Código oficial inválido para {country}: {official!r}")
     return f"{country}{official}"
 
@@ -238,7 +238,7 @@ def validate(cat: Catalog, expected: dict | None = None) -> Report:
             continue
         cc = s["country"]
         by_country[cc].append(m)
-        rule = LEGACY_CODE_RULES.get(cc) or re.compile(rf"^{cc}\d{{3,6}}$")
+        rule = LEGACY_CODE_RULES.get(cc) or re.compile(rf"^{cc}\d{{3,7}}$")
         if not rule.match(code):
             err(f"{code}: formato inválido para {cc}")
         if not APP_MUNICIPALITY_REGEX.match(code):

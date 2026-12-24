@@ -6,7 +6,7 @@ using Xunit;
 namespace BocciaCoaching.Tests;
 
 /// <summary>
-/// ES: Tabla única de la división política de Latinoamérica. Al agregar un país con
+/// ES: Tabla única de la división política (Latinoamérica y sedes de competencias de 2027). Al agregar un país con
 /// tools/geo/build.py basta con sumar una fila en cada tabla (total, código y ciudad).
 /// </summary>
 public class GeoCatalogLatamTests
@@ -14,7 +14,7 @@ public class GeoCatalogLatamTests
     private static IGeoCatalog Geo => GeoCatalog.Current;
 
     /// <summary>ES: Misma expresión que usa la app (lib/core/services/geo_service.dart).</summary>
-    private static readonly Regex AppMunicipalityCode = new(@"^(\d{5}(\d{2,3})?|[A-Z]{2}\d{3,6})$");
+    private static readonly Regex AppMunicipalityCode = new(@"^(\d{5}(\d{2,3})?|[A-Z]{2}\d{3,7})$");
 
     private static readonly Dictionary<string, Regex> LegacyCodes = new()
     {
@@ -32,6 +32,17 @@ public class GeoCatalogLatamTests
     [InlineData("VE", 335, "Municipio")]
     [InlineData("MX", 2478, "Municipio")]
     [InlineData("EC", 223, "Cantón")]
+    // Sedes de competencias de World Boccia en 2027.
+    [InlineData("CA", 5161, "Municipio")]
+    [InlineData("GB", 361, "Autoridad local")]
+    [InlineData("FI", 308, "Municipio")]
+    [InlineData("PT", 308, "Municipio")]
+    [InlineData("ZA", 213, "Municipio")]
+    [InlineData("PL", 2479, "Gmina")]
+    [InlineData("CH", 2110, "Municipio")]
+    [InlineData("CN", 2852, "Condado")]
+    [InlineData("AU", 544, "Municipio")]
+    [InlineData("JP", 1741, "Municipio")]
     public void Pais_TieneSusMunicipios(string country, int total, string label)
     {
         var c = Geo.Country(country);
@@ -50,6 +61,16 @@ public class GeoCatalogLatamTests
     [InlineData("VE0101", "Libertador (Caracas)", "VE-A")]
     [InlineData("MX19039", "Monterrey", "MX-NLE")]
     [InlineData("EC1701", "Quito", "EC-P")]
+    [InlineData("CA2466023", "Montréal", "CA-QC")]
+    [InlineData("GB108012", "Liverpool", "GB-ENG")]
+    [InlineData("FI091", "Helsinki", "FI-18")]
+    [InlineData("PT1313", "Póvoa de Varzim", "PT-13")]
+    [InlineData("ZA1001", "City of Cape Town", "ZA-WC")]
+    [InlineData("PL306401", "Poznań", "PL-30")]
+    [InlineData("CH6621", "Genève", "CH-GE")]
+    [InlineData("CN110101", "Dongcheng", "CN-BJ")]
+    [InlineData("AU89399", "Unincorporated ACT (Canberra)", "AU-ACT")]
+    [InlineData("JP13101", "Chiyoda", "JP-13")]
     public void Municipio_SeResuelvePorCodigo(string code, string name, string subdivision)
     {
         var place = Geo.Place(code);
@@ -66,6 +87,10 @@ public class GeoCatalogLatamTests
     [InlineData("VE", "VE-A", "Caracas", "VE0101")]
     [InlineData("MX", "MX-ROO", "Cancún", "MX23005")]
     [InlineData("EC", "EC-S", "Macas", "EC1401")]
+    [InlineData("CA", "CA-QC", "Montreal", "CA2466023")]
+    [InlineData("GB", "GB-ENG", "Liverpool", "GB108012")]
+    [InlineData("PT", "PT-13", "Povoa de Varzim", "PT1313")]
+    [InlineData("CH", "CH-GE", "Geneve", "CH6621")]
     public void Municipio_SeEncuentraPorNombreOCiudad(string country, string subdivision, string text, string code)
     {
         Geo.MatchMunicipality(country, subdivision, text)?.Code.Should().Be(code);
@@ -100,7 +125,7 @@ public class GeoCatalogLatamTests
             country.MunicipalityLabel.Should().NotBeNullOrWhiteSpace($"{country.Code} necesita municipalityLabel");
             var rule = LegacyCodes.TryGetValue(country.Code, out var legacy)
                 ? legacy
-                : new Regex($"^{country.Code}\\d{{3,6}}$");
+                : new Regex($"^{country.Code}\\d{{3,7}}$");
             var total = 0;
 
             foreach (var sub in Geo.SubdivisionsOf(country.Code))

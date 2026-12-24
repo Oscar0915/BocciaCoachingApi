@@ -202,6 +202,12 @@ namespace BocciaCoaching.Services.Geo
             // Ecuador.
             ["tsachilas"] = "EC-SD", ["santo domingo de los colorados"] = "EC-SD", ["islas galapagos"] = "EC-W",
             ["zamora"] = "EC-Z", ["morona"] = "EC-S",
+            // Sedes de competencias de 2027: nombres en español y anteriores del catálogo.
+            ["inglaterra"] = "GB-ENG", ["escocia"] = "GB-SCT", ["gales"] = "GB-WLS", ["irlanda del norte"] = "GB-NIR",
+            ["australia oeste"] = "AU-WA", ["australia sur"] = "AU-SA", ["territorio noroeste"] = "AU-NT",
+            ["azores"] = "PT-20", ["acores"] = "PT-20", ["madeira"] = "PT-30",
+            ["ginebra"] = "CH-GE", ["zurich"] = "CH-ZH", ["berna"] = "CH-BE",
+            ["pekin"] = "CN-BJ", ["beijing"] = "CN-BJ", ["shanghai"] = "CN-SH", ["tokio"] = "JP-13", ["tokyo"] = "JP-13",
         };
 
         private static IGeoCatalog? _current;
