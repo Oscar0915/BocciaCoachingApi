@@ -1187,6 +1187,38 @@ namespace BocciaCoaching.Services.Maintenance
                 """, ct);
             // Sede del catálogo de división política (municipio, departamento o país).
             await EnsureColumnAsync("Competition", "PlaceCode", "varchar(10) NULL", ct);
+            // Tabla de participantes por categoría, con sus puestos.
+            await EnsureColumnAsync("Competition", "ResultsPending", "tinyint(1) NOT NULL DEFAULT 0", ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `CompetitionEntry` (
+                    `CompetitionEntryId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CompetitionId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Event`         varchar(20) NOT NULL,
+                    `Branch`        varchar(12) NOT NULL,
+                    `Delegation`    varchar(150) NOT NULL,
+                    `Position`      int NULL,
+                    `CreatedAt`     datetime(6) NOT NULL,
+                    `UpdatedAt`     datetime(6) NULL,
+                    PRIMARY KEY (`CompetitionEntryId`),
+                    INDEX `IX_CompetitionEntry_Competition` (`CompetitionId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `CompetitionEntryMember` (
+                    `CompetitionEntryMemberId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CompetitionEntryId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CompetitionId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `LinkedUserId`  char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `FirstName`     varchar(100) NOT NULL,
+                    `LastName`      varchar(100) NOT NULL,
+                    `SortOrder`     int NOT NULL,
+                    `AchievementId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    PRIMARY KEY (`CompetitionEntryMemberId`),
+                    INDEX `IX_CompetitionEntryMember_Entry` (`CompetitionEntryId`),
+                    INDEX `IX_CompetitionEntryMember_Competition` (`CompetitionId`),
+                    INDEX `IX_CompetitionEntryMember_User` (`LinkedUserId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `ReminderLog` (
                     `ReminderLogId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
