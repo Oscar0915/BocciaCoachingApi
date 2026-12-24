@@ -37,7 +37,7 @@ public class CompetitionTests
         User(Coach, "Oscar", RoleIds.Coach);
         User(OtherCoach, "Pedro", RoleIds.Coach);
         User(Nicol, "Nicol", RoleIds.Athlete);
-        db.Users.Single(u => u.UserId == Nicol).Language = "en";
+        db.Users.Local.Single(u => u.UserId == Nicol).Language = "en";
         User(Juan, "Juan", RoleIds.Athlete);
         User(Ajena, "Sara", RoleIds.Athlete);
         User(LigaAdmin, "Lina", RoleIds.Coach);
@@ -149,9 +149,62 @@ public class CompetitionTests
         cancelled.Success.Should().BeTrue();
         cancelled.Data!.Status.Should().Be("cancelled");
         c.Notifier.Verify(n => n.NotifyAsync(Nicol, LigaAdmin, NotificationKinds.General,
-            "Competencia cancelada", It.IsAny<string>(), comp.CompetitionId, It.IsAny<CancellationToken>(), CompetitionService.Target), Times.Once);
+            "Competition cancelled", It.IsAny<string>(), comp.CompetitionId, It.IsAny<CancellationToken>(), CompetitionService.Target), Times.Once);
 
         // El entrenador de siempre no gestiona la de la entidad.
         (await c.Service.CancelAsync(Coach, comp.CompetitionId)).Success.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Las_categorias_se_guardan_como_lista()
+    {
+        CompetitionService.NormalizeCategories("bc3, BC1").Should().Be("BC1,BC3");
+        CompetitionService.NormalizeCategories("Todas").Should().Be("BC1,BC2,BC3,BC4");
+        CompetitionService.NormalizeCategories("BC2").Should().Be("BC2");
+        CompetitionService.NormalizeCategories("  ").Should().BeNull();
+        CompetitionService.NormalizeCategories("Abierta").Should().Be("Abierta");
+    }
+
+    [Fact]
+    public async Task Convocatorias_del_atleta_para_el_macro_y_categoria_del_palmares()
+    {
+        var c = Setup();
+        c.Db.Users.Single(u => u.UserId == Nicol).Category = "BC3";
+        c.Db.SaveChanges();
+        var start = DateTime.UtcNow.Date.AddDays(30);
+        var nacional = (await c.Service.SaveAsync(Coach, null, new SaveCompetitionDto
+        {
+            Name = "Nacional", Level = "nacional", Category = "BC1,BC3", StartDate = start, EndDate = start.AddDays(4),
+        })).Data!;
+        nacional.Category.Should().Be("BC1,BC3");
+        var liga = (await c.Service.SaveAsync(LigaAdmin, null, new SaveCompetitionDto
+        {
+            Name = "Copa Liga", Level = "regional", Category = "todas", StartDate = start.AddDays(60), OrganizationId = Liga,
+        })).Data!;
+        var lejana = (await c.Service.SaveAsync(Coach, null, new SaveCompetitionDto
+        {
+            Name = "Lejana", Level = "local", StartDate = start.AddDays(400),
+        })).Data!;
+        await c.Service.ConvokeAsync(Coach, nacional.CompetitionId, new ConvokeAthletesDto { AthleteIds = { Nicol, Juan } });
+        await c.Service.ConvokeAsync(LigaAdmin, liga.CompetitionId, new ConvokeAthletesDto { AthleteIds = { Nicol } });
+        await c.Service.ConvokeAsync(Coach, lejana.CompetitionId, new ConvokeAthletesDto { AthleteIds = { Nicol } });
+
+        // El entrenador ve también la convocatoria de la entidad, dentro de las fechas del macro.
+        var conv = await c.Service.AthleteConvocationsAsync(Coach, Nicol, start.AddDays(-10), start.AddDays(200));
+        conv.Success.Should().BeTrue(conv.Message);
+        conv.Data!.Select(x => x.Name).Should().Equal("Nacional", "Copa Liga");
+
+        // Una cancelada ya no aparece; otro entrenador no puede verlas.
+        await c.Service.CancelAsync(LigaAdmin, liga.CompetitionId);
+        (await c.Service.AthleteConvocationsAsync(LigaAdmin, Nicol, null, null)).Data!.Select(x => x.Name).Should().Equal("Nacional", "Lejana");
+        (await c.Service.AthleteConvocationsAsync(OtherCoach, Nicol, null, null)).Success.Should().BeFalse();
+
+        // En el palmarés queda la categoría de cada atleta dentro de las de la competencia.
+        await c.Service.SaveResultsAsync(Coach, nacional.CompetitionId, new SaveCompetitionResultsDto
+        {
+            Results = { new CompetitionResultDto { AthleteId = Nicol, Medal = "oro" }, new CompetitionResultDto { AthleteId = Juan, Medal = "participacion" } },
+        });
+        c.Db.AthleteAchievements.Single(a => a.AthleteId == Nicol).Category.Should().Be("BC3");
+        c.Db.AthleteAchievements.Single(a => a.AthleteId == Juan).Category.Should().BeNull();
     }
 }

@@ -99,12 +99,37 @@ namespace BocciaCoaching.Services.Competitions
         Task<ResponseContract<CompetitionDto>> RemoveAthleteAsync(Guid userId, Guid competitionId, Guid athleteId, CancellationToken ct = default);
         Task<ResponseContract<CompetitionDto>> SaveResultsAsync(Guid userId, Guid competitionId, SaveCompetitionResultsDto dto, CancellationToken ct = default);
         Task<ResponseContract<List<MyCompetitionDto>>> MineAsync(Guid athleteId, CancellationToken ct = default);
+        Task<ResponseContract<List<CompetitionDto>>> AthleteConvocationsAsync(Guid userId, Guid athleteId, DateTime? from, DateTime? to, CancellationToken ct = default);
     }
 
     public sealed class CompetitionService(ApplicationDbContext context, INotifier notifier) : ICompetitionService
     {
         public static readonly string[] Levels = { "local", "regional", "nacional", "internacional" };
         public static readonly string[] Medals = { "oro", "plata", "bronce", "participacion" };
+
+        /// <summary>ES: Clasificaciones de boccia; una competencia puede ser de una, de varias o de todas.</summary>
+        public static readonly string[] Classes = { "BC1", "BC2", "BC3", "BC4" };
+
+        /// <summary>
+        /// ES: Lleva las categorías a una lista ordenada y sin repetir ("BC1,BC3"); "todas" son las cuatro.
+        /// Texto que no son clasificaciones (registros anteriores escritos a mano) se guarda tal cual.
+        /// </summary>
+        public static string? NormalizeCategories(string? raw)
+        {
+            var v = raw?.Trim();
+            if (string.IsNullOrEmpty(v)) return null;
+            if (v.Equals("todas", StringComparison.OrdinalIgnoreCase) || v.Equals("all", StringComparison.OrdinalIgnoreCase))
+                return string.Join(",", Classes);
+            var parts = v.Split(new[] { ',', ';', '/', '·', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(x => x.ToUpperInvariant()).ToList();
+            if (parts.Count == 0 || parts.Any(x => !Classes.Contains(x))) return Clip(v, 20);
+            return string.Join(",", Classes.Where(parts.Contains));
+        }
+
+        /// <summary>ES: Categorías de la competencia como lista (vacía si no se indicó o es texto libre).</summary>
+        public static List<string> CategoryList(string? category) =>
+            (category ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(Classes.Contains).ToList();
 
         /// <summary>ES: Pantalla de la app a la que lleva la notificación.</summary>
         public const string Target = "competitions";
@@ -161,7 +186,7 @@ namespace BocciaCoaching.Services.Competitions
 
             c.Name = name;
             c.Level = level;
-            c.Category = Clip(dto.Category, 20);
+            c.Category = NormalizeCategories(dto.Category);
             c.Modality = Clip(dto.Modality, 20);
             c.Location = Clip(dto.Location, 150);
             c.StartDate = dto.StartDate.Date;
@@ -265,6 +290,12 @@ namespace BocciaCoaching.Services.Competitions
                 return ResponseContract<CompetitionDto>.Invalid("Solo se registran resultados de los atletas convocados.");
 
             var coachId = c.OrganizationId == null ? c.CreatedById : (Guid?)null;
+            var compCategories = CategoryList(c.Category);
+            var resultIds = results.Select(r => r.AthleteId).ToList();
+            var athleteCategories = await context.Users.AsNoTracking()
+                .Where(u => resultIds.Contains(u.UserId))
+                .Select(u => new { u.UserId, u.Category })
+                .ToDictionaryAsync(u => u.UserId, u => u.Category, ct);
             var byName = await ByNameAsync(c, ct);
             var languages = await LanguagesAsync(results.Select(r => r.AthleteId).ToList(), ct);
             foreach (var r in results)
@@ -292,7 +323,7 @@ namespace BocciaCoaching.Services.Competitions
                 achievement.EventDate = c.StartDate;
                 achievement.Level = c.Level;
                 achievement.Location = c.Location;
-                achievement.Category = c.Category;
+                achievement.Category = CategoryFor(c.Category, compCategories, athleteCategories.GetValueOrDefault(r.AthleteId));
                 achievement.Modality = c.Modality;
                 achievement.Medal = medal;
                 achievement.Position = r.Position;
@@ -340,7 +371,54 @@ namespace BocciaCoaching.Services.Competitions
             return ResponseContract<List<MyCompetitionDto>>.Ok(items);
         }
 
+        /// <summary>
+        /// ES: Competencias programadas a las que está convocado el atleta (de su entrenador o de su
+        /// entidad), para llevarlas como eventos al crear su macrociclo. Las ve quien lo entrena o
+        /// administra su entidad.
+        /// </summary>
+        public async Task<ResponseContract<List<CompetitionDto>>> AthleteConvocationsAsync(Guid userId, Guid athleteId, DateTime? from, DateTime? to, CancellationToken ct = default)
+        {
+            if (!await CanSeeAthleteAsync(userId, athleteId, ct))
+                return ResponseContract<List<CompetitionDto>>.Forbidden("Solo quien entrena al atleta ve sus convocatorias.");
+            var ids = context.CompetitionAthletes.AsNoTracking().Where(a => a.AthleteId == athleteId).Select(a => a.CompetitionId);
+            var query = context.Competitions.AsNoTracking().Where(c => ids.Contains(c.CompetitionId) && c.Status == "scheduled");
+            if (from is { } f) query = query.Where(c => (c.EndDate ?? c.StartDate) >= f.Date);
+            if (to is { } t) query = query.Where(c => c.StartDate <= t.Date);
+            var rows = await query.OrderBy(c => c.StartDate).Take(100).ToListAsync(ct);
+            var items = new List<CompetitionDto>();
+            foreach (var c in rows) items.Add(await ToDtoAsync(c, ct));
+            return ResponseContract<List<CompetitionDto>>.Ok(items);
+        }
+
         // ── Permisos y ayudas ─────────────────────────────────────────
+
+        /// <summary>ES: Categoría del palmarés: la del atleta si la competencia la incluye; si es de una sola, esa.</summary>
+        private static string? CategoryFor(string? raw, List<string> compCategories, string? athleteCategory)
+        {
+            if (compCategories.Count == 0) return raw;
+            var own = athleteCategory?.Trim().ToUpperInvariant();
+            if (own != null && compCategories.Contains(own)) return own;
+            return compCategories.Count == 1 ? compCategories[0] : null;
+        }
+
+        /// <summary>ES: Lo entrena (dueño o entrenador de un equipo activo suyo), administra su entidad, o es Admin.</summary>
+        private async Task<bool> CanSeeAthleteAsync(Guid userId, Guid athleteId, CancellationToken ct)
+        {
+            if (userId == athleteId) return true;
+            if (await context.TeamsUsers.AsNoTracking()
+                    .Where(m => m.UserId == athleteId && m.Status)
+                    .AnyAsync(m => context.Teams.Any(t => t.TeamId == m.TeamId && t.CoachId == userId) ||
+                                   context.TeamsUsers.Any(x => x.TeamId == m.TeamId && x.UserId == userId && x.Status &&
+                                                               x.User!.UserRoles!.Any(ur => ur.RolId == RoleIds.Coach)), ct))
+                return true;
+            var orgs = context.OrganizationMembers.AsNoTracking()
+                .Where(m => m.UserId == athleteId && m.Role == "athlete" && m.Status == "active")
+                .Select(m => m.OrganizationId);
+            if (await context.OrganizationMembers.AsNoTracking().AnyAsync(m =>
+                    orgs.Contains(m.OrganizationId) && m.UserId == userId && m.Role == "admin" && m.Status == "active", ct))
+                return true;
+            return await context.UserRoles.AsNoTracking().AnyAsync(r => r.UserId == userId && r.RolId == RoleIds.Admin, ct);
+        }
 
         /// <summary>ES: La gestiona quien la creó (entrenador), el administrador de su entidad, o el Admin.</summary>
         private async Task<bool> ManagesAsync(Guid userId, Competition c, CancellationToken ct)

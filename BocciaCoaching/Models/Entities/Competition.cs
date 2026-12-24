@@ -21,7 +21,7 @@ namespace BocciaCoaching.Models.Entities
         [MaxLength(20)]
         public string Level { get; set; } = "local";
 
-        /// <summary>ES: Clasificación (BC1, BC2…), si la competencia es de una sola.</summary>
+        /// <summary>ES: Categorías de la competencia, separadas por coma ("BC1,BC3"); las cuatro = todas; null = sin indicar.</summary>
         [MaxLength(20)]
         public string? Category { get; set; }
 
