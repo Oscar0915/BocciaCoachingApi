@@ -128,7 +128,9 @@ builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("Emai
 // Configurar StripeSettings
 builder.Services.Configure<StripeSettings>(builder.Configuration.GetSection("StripeSettings"));
 
-builder.Services.AddControllers()
+builder.Services.AddControllers(options =>
+        // Mensajes en el idioma de la app (cabecera X-App-Language).
+        options.Filters.Add<BocciaCoaching.Infrastructure.Api.LocalizeMessageFilter>())
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;

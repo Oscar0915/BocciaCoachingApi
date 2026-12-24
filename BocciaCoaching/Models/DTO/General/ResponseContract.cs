@@ -7,7 +7,7 @@ namespace BocciaCoaching.Models.DTO.General;
 /// <see cref="Status"/> indica el resultado semántico y se usa para elegir el código HTTP;
 /// no forma parte del JSON, así que el contrato que recibe el frontend no cambia.
 /// </summary>
-public class ResponseContract<T>
+public class ResponseContract<T> : ILocalizableMessage
 {
     public bool Success { get; set; }
     public string Message { get; set; }
@@ -74,4 +74,13 @@ public class ResponseContract<T>
 
     public static ResponseContract<T> Error(string message = "Ocurrió un error inesperado")
         => new(false, message, default!, ResultStatus.Error);
+}
+
+/// <summary>
+/// ES: Respuesta con un mensaje para la persona; el filtro de idioma lo traduce según la cabecera
+/// <c>X-App-Language</c> que manda la app.
+/// </summary>
+public interface ILocalizableMessage
+{
+    string Message { get; set; }
 }
