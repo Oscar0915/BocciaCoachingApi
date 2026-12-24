@@ -31,6 +31,7 @@ namespace BocciaCoaching.Services.Statistics
         private const int SaremasMaxPerThrow = 5;
         private const int StaleEvaluationDays = 60;
         private static readonly CultureInfo Es = new("es-CO");
+        private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         private sealed record Session(Guid AthleteId, DateTime Date, string Status, int Duration, DateTime? Start, DateTime? End,
             int PausedSeconds, int? Rpe, int? PlannedRpe, Guid Id)
@@ -221,18 +222,26 @@ namespace BocciaCoaching.Services.Statistics
                 // ── Alertas ──
                 foreach (var a in dto.Athletes)
                 {
-                    void Add(string level, string message) =>
-                        dto.Alerts.Add(new OverviewAlertDto { Level = level, AthleteId = a.AthleteId, AthleteName = a.Name, Message = message });
+                    void Add(string level, string message, string code, Dictionary<string, string>? args = null) =>
+                        dto.Alerts.Add(new OverviewAlertDto
+                        {
+                            Level = level, AthleteId = a.AthleteId, AthleteName = a.Name, Message = message,
+                            Code = code, Args = args ?? new(),
+                        });
                     if (a.WellnessRed7 >= 2)
-                        Add("red", $"marcó riesgo en bienestar {a.WellnessRed7} de los últimos 7 días.");
+                        Add("red", $"marcó riesgo en bienestar {a.WellnessRed7} de los últimos 7 días.", "wellnessRisk",
+                            new() { ["n"] = a.WellnessRed7.ToString(Inv) });
                     if (a.Acwr is > 1.5)
-                        Add("red", $"tiene una carga de la última semana {Fmt(a.Acwr.Value)} veces su promedio de 4 semanas: pico de carga.");
+                        Add("red", $"tiene una carga de la última semana {Fmt(a.Acwr.Value)} veces su promedio de 4 semanas: pico de carga.", "loadPeak",
+                            new() { ["x"] = Math.Round(a.Acwr.Value, 1).ToString(Inv) });
                     if (a.SessionsDue >= 3 && a.Compliance is < 60)
-                        Add("yellow", $"cumplió el {Fmt(a.Compliance!.Value, 0)} % de sus sesiones del período.");
+                        Add("yellow", $"cumplió el {Fmt(a.Compliance!.Value, 0)} % de sus sesiones del período.", "lowCompliance",
+                            new() { ["p"] = Math.Round(a.Compliance!.Value).ToString(Inv) });
                     if (a.LastEvaluation == null)
-                        Add("yellow", "aún no tiene evaluaciones.");
+                        Add("yellow", "aún no tiene evaluaciones.", "noEvaluations");
                     else if ((today - a.LastEvaluation.Value.Date).TotalDays > StaleEvaluationDays)
-                        Add("yellow", $"lleva {(int)(today - a.LastEvaluation.Value.Date).TotalDays} días sin evaluación.");
+                        Add("yellow", $"lleva {(int)(today - a.LastEvaluation.Value.Date).TotalDays} días sin evaluación.", "staleEvaluation",
+                            new() { ["d"] = ((int)(today - a.LastEvaluation.Value.Date).TotalDays).ToString(Inv) });
                 }
 
                 // ── Mejorados: cambio dentro del período (o frente a la última previa) ──
@@ -261,6 +270,12 @@ namespace BocciaCoaching.Services.Statistics
                     {
                         Level = "green", AthleteId = x.AthleteId, AthleteName = x.Name,
                         Message = $"mejoró {Fmt(best.Item2)} pts en {best.Item1} en el período.",
+                        Code = "improved",
+                        Args = new()
+                        {
+                            ["pts"] = Math.Round(best.Item2, 1).ToString(Inv),
+                            ["test"] = best.Item1 == "fuerza" ? "strength" : "direction",
+                        },
                     });
                 }
                 dto.Alerts = dto.Alerts

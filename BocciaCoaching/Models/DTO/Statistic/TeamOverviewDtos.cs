@@ -53,6 +53,10 @@ namespace BocciaCoaching.Models.DTO.Statistic
         public string AthleteName { get; set; } = string.Empty;
         /// <summary>ES: Texto sin el nombre del atleta (la app lo antepone en negrita).</summary>
         public string Message { get; set; } = string.Empty;
+        /// <summary>ES: Código de la alerta para que la app la traduzca (wellnessRisk, loadPeak, lowCompliance, noEvaluations, staleEvaluation, improved).</summary>
+        public string Code { get; set; } = string.Empty;
+        /// <summary>ES: Valores de la alerta en formato neutro (punto decimal), según el código.</summary>
+        public Dictionary<string, string> Args { get; set; } = new();
     }
 
     public class OverviewAthleteDto
