@@ -171,6 +171,7 @@ namespace BocciaCoaching.Services.Admin
                 await context.RankingEntries.Where(x => x.LinkedUserId == userId)
                     .ExecuteUpdateAsync(s => s.SetProperty(x => x.LinkedUserId, (Guid?)null), ct);
                 await context.RankingClaims.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+                await context.CompetitionMatches.Where(x => x.CandidateUserId == userId).ExecuteDeleteAsync(ct);
 
                 // 3. Sale de sus equipos (se conserva el registro para los históricos).
                 await context.TeamsUsers.Where(x => x.UserId == userId && x.Status)

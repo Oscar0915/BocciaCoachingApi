@@ -77,6 +77,12 @@ namespace BocciaCoaching.Services.Competitions
         /// <summary>ES: Hay cambios en los participantes sin pasar al palmarés.</summary>
         public bool ResultsPending { get; set; }
         public List<CompetitionAthleteItemDto> Athletes { get; set; } = new();
+
+        /// <summary>ES: Convocados que aún no tienen cuenta (solo para quien gestiona).</summary>
+        public List<CompetitionGuestDto> Guests { get; set; } = new();
+
+        /// <summary>ES: Posibles cuentas por revisar (solo para quien gestiona).</summary>
+        public int PendingMatches { get; set; }
     }
 
     /// <summary>ES: Lo que ve el atleta: la competencia a la que lo convocaron y su resultado.</summary>
@@ -494,6 +500,20 @@ namespace BocciaCoaching.Services.Competitions
                     })
                 .OrderBy(a => a.Name)
                 .ToListAsync(ct);
+            var guests = await context.CompetitionGuests.AsNoTracking()
+                .Where(g => g.CompetitionId == c.CompetitionId && g.LinkedUserId == null)
+                .OrderBy(g => g.FirstName).ThenBy(g => g.LastName)
+                .Select(g => new CompetitionGuestDto
+                {
+                    GuestId = g.CompetitionGuestId,
+                    FirstName = g.FirstName,
+                    LastName = g.LastName,
+                    Category = g.Category,
+                    Email = g.Email,
+                })
+                .ToListAsync(ct);
+            var pending = await context.CompetitionMatches.AsNoTracking()
+                .CountAsync(m => m.CompetitionId == c.CompetitionId && m.Status == "pending", ct);
             return new CompetitionDto
             {
                 CompetitionId = c.CompetitionId,
@@ -510,6 +530,8 @@ namespace BocciaCoaching.Services.Competitions
                 OrganizationId = c.OrganizationId,
                 ResultsPending = c.ResultsPending,
                 Athletes = athletes,
+                Guests = guests,
+                PendingMatches = pending,
             };
         }
 

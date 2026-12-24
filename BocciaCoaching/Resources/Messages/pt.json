@@ -964,5 +964,19 @@
  "Ese puesto ya está vinculado con una cuenta.": "Essa posição já está vinculada a uma conta.",
  "Solo los atletas pueden vincularse con el ranking.": "Somente atletas podem ser vinculados ao ranking.",
  "Ya apareces en este ranking.": "Você já aparece neste ranking.",
- "Recibimos tu aviso. Lo confirmaremos pronto.": "Recebemos seu aviso. Vamos confirmar em breve."
+ "Recibimos tu aviso. Lo confirmaremos pronto.": "Recebemos seu aviso. Vamos confirmar em breve.",
+ "Escribe el nombre y el apellido.": "Escreva o nome e o sobrenome.",
+ "Categoría no válida (BC1, BC2, BC3 o BC4).": "Categoria inválida (BC1, BC2, BC3 ou BC4).",
+ "Ese correo ya tiene cuenta. Invítalo a tu equipo y convócalo desde «Mis atletas».": "Esse e-mail já tem conta. Convide para sua equipe e convoque em «Meus atletas».",
+ "Hay demasiados atletas sin cuenta en esta competencia.": "Há atletas sem conta demais nesta competição.",
+ "Ese correo ya está en la convocatoria.": "Esse e-mail já está na convocação.",
+ "Atleta sin cuenta agregado": "Atleta sem conta adicionado",
+ "Ese atleta ya no está en la convocatoria.": "Esse atleta não está mais na convocação.",
+ "Quitado de la convocatoria": "Removido da convocação",
+ "Esa sugerencia ya no está.": "Essa sugestão não está mais disponível.",
+ "Sugerencia descartada": "Sugestão descartada",
+ "Esa cuenta ya no está disponible.": "Essa conta não está mais disponível.",
+ "Ese participante ya no está en la tabla.": "Esse participante não está mais na tabela.",
+ "Esa cuenta ya está en esta categoría.": "Essa conta já está nesta categoria.",
+ "Vinculado": "Vinculado"
 }

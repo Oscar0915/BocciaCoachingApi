@@ -27,14 +27,19 @@ namespace BocciaCoaching.Services
             INotificationService notificationService,
             IFirebaseAuthenticationService firebaseAuthenticationService,
             ITeamInvitationService teamInvitations,
-            IOrganizationService? organizations = null)
+            IOrganizationService? organizations = null,
+            BocciaCoaching.Services.Competitions.ICompetitionService? competitions = null)
         {
+            _competitions = competitions;
             _repository = repository;
             _notificationService = notificationService;
             _firebaseAuthenticationService = firebaseAuthenticationService;
             _teamInvitations = teamInvitations;
             _organizations = organizations;
         }
+
+        /// <summary>ES: Para unir las convocatorias hechas antes de que el atleta tuviera cuenta.</summary>
+        private readonly BocciaCoaching.Services.Competitions.ICompetitionService? _competitions;
 
         /// <summary>
         /// ES: Rol con que se puede crear una cuenta: entrenador o atleta; equipo biomédico solo si una
@@ -78,6 +83,9 @@ namespace BocciaCoaching.Services
             // Equipo biomédico: entra directo a la entidad que lo invitó.
             if (result.Success && userDto.Rol == RoleIds.Biomedical && _organizations != null)
                 await _organizations.ClaimBiomedInvitationsAsync(userDto.Email);
+            // Competencias a las que lo convocaron sin cuenta (por correo) o donde podría estar (por nombre).
+            if (result.Success && _competitions != null)
+                await _competitions.OnAccountCreatedAsync(userDto.Email);
             return result;
         }
 
@@ -153,6 +161,8 @@ namespace BocciaCoaching.Services
                 await _teamInvitations.ClaimForNewAccountAsync(verification.Data.Email, request.InviteToken);
             if (result.Success && request.Rol == RoleIds.Biomedical && _organizations != null)
                 await _organizations.ClaimBiomedInvitationsAsync(verification.Data.Email);
+            if (result.Success && _competitions != null)
+                await _competitions.OnAccountCreatedAsync(verification.Data.Email);
             return result;
         }
 

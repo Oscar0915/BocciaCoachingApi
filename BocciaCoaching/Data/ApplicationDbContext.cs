@@ -160,6 +160,8 @@ namespace BocciaCoaching.Data
         public DbSet<RankingPublication> RankingPublications { get; set; }
         public DbSet<RankingEntry> RankingEntries { get; set; }
         public DbSet<RankingClaim> RankingClaims { get; set; }
+        public DbSet<CompetitionGuest> CompetitionGuests { get; set; }
+        public DbSet<CompetitionMatch> CompetitionMatches { get; set; }
         public DbSet<ReportTemplate> ReportTemplates { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
