@@ -31,6 +31,9 @@ namespace BocciaCoaching.Models.Entities
 
         public int AthleteSeats { get; set; }
 
+        /// <summary>ES: Cupos del equipo biomédico (fisioterapeutas, médicos, preparadores físicos, psicólogos).</summary>
+        public int BiomedSeats { get; set; }
+
         /// <summary>ES: Fin del paquete (null = sin vencimiento).</summary>
         public DateTime? EndsAt { get; set; }
 
@@ -147,9 +150,19 @@ namespace BocciaCoaching.Models.Entities
         [MaxLength(200)]
         public string? Email { get; set; }
 
-        /// <summary>ES: admin | coach | athlete.</summary>
+        /// <summary>ES: admin | coach | athlete | biomed (equipo biomédico).</summary>
         [MaxLength(10)]
         public string Role { get; set; } = "athlete";
+
+        /// <summary>ES: Solo equipo biomédico: physio | doctor | trainer | psych.</summary>
+        [MaxLength(12)]
+        public string? Specialty { get; set; }
+
+        /// <summary>
+        /// ES: Solo equipo biomédico: equipos de la entidad cuyos atletas atiende (JSON con ids).
+        /// Null = todos los atletas de la entidad.
+        /// </summary>
+        public string? TeamScopeJson { get; set; }
 
         /// <summary>ES: invited | active | declined | cancelled | left | removed.</summary>
         [MaxLength(10)]

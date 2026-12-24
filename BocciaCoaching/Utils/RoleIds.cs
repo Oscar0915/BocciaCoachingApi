@@ -20,6 +20,9 @@ namespace BocciaCoaching.Utils
 
         /// <summary>ES: Administrador de una entidad (federación, liga, club).</summary>
         public static readonly Guid Entity = new("00000000-0000-0000-0000-000000000006");
+
+        /// <summary>ES: Profesional del equipo biomédico de una entidad (fisioterapeuta, médico, preparador físico, psicólogo).</summary>
+        public static readonly Guid Biomedical = new("00000000-0000-0000-0000-000000000007");
     }
 }
 

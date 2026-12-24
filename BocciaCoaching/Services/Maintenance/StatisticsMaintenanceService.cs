@@ -1483,7 +1483,107 @@ namespace BocciaCoaching.Services.Maintenance
             }
             foreach (var table in new[] { "MacrocycleEvent", "TeamMacrocycleEvent", "AthleteAchievement" })
                 await EnsureColumnAsync(table, "PlaceCode", "varchar(10) NULL", ct);
+            await EnsureBiomedicalAsync(ct);
             return created;
+        }
+
+        /// <summary>
+        /// ES: Equipo biomédico de las entidades: rol, cupos, especialidad y alcance del miembro,
+        /// autorizaciones del atleta, problemas de salud, notas clínicas, antecedentes y el seguimiento
+        /// (zonas de dolor) del cuestionario de bienestar.
+        /// </summary>
+        private async Task EnsureBiomedicalAsync(CancellationToken ct)
+        {
+            await context.Database.ExecuteSqlRawAsync(
+                "INSERT IGNORE INTO `Rol` (`RolId`, `Description`) VALUES ('00000000-0000-0000-0000-000000000007', 'Equipo biomédico')", ct);
+            // Las entidades que ya existían arrancan con 5 cupos; el back office los ajusta.
+            await EnsureColumnAsync("Organization", "BiomedSeats", "int NOT NULL DEFAULT 5", ct);
+            await EnsureColumnAsync("OrganizationMember", "Specialty", "varchar(12) NULL", ct);
+            await EnsureColumnAsync("OrganizationMember", "TeamScopeJson", "text NULL", ct);
+            await EnsureColumnAsync("DailyWellness", "FollowUpJson", "text NULL", ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `BiomedConsent` (
+                    `BiomedConsentId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `OrganizationId`  char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AthleteId`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `ProfessionalId`  char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Status`          varchar(10) NOT NULL,
+                    `DecidedAt`       datetime(6) NOT NULL,
+                    `CreatedAt`       datetime(6) NOT NULL,
+                    PRIMARY KEY (`BiomedConsentId`),
+                    UNIQUE INDEX `UX_BiomedConsent` (`OrganizationId`, `AthleteId`, `ProfessionalId`),
+                    INDEX `IX_BiomedConsent_Professional` (`ProfessionalId`, `Status`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `HealthProblem` (
+                    `HealthProblemId`   char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `OrganizationId`    char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AthleteId`         char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `CreatedById`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Specialty`         varchar(12) NOT NULL,
+                    `Kind`              varchar(10) NOT NULL,
+                    `Region`            varchar(30) NULL,
+                    `Side`              varchar(10) NULL,
+                    `Tissue`            varchar(20) NULL,
+                    `Mechanism`         varchar(20) NULL,
+                    `Diagnosis`         varchar(200) NOT NULL,
+                    `Onset`             varchar(10) NOT NULL,
+                    `Context`           varchar(12) NOT NULL,
+                    `AdaptiveEquipment` tinyint(1) NOT NULL DEFAULT 0,
+                    `StartDate`         datetime(6) NOT NULL,
+                    `ExpectedReturn`    datetime(6) NULL,
+                    `Availability`      varchar(12) NOT NULL,
+                    `Restriction`       varchar(300) NULL,
+                    `UnavailableSince`  datetime(6) NULL,
+                    `TimeLossDays`      int NOT NULL DEFAULT 0,
+                    `Status`            varchar(10) NOT NULL,
+                    `ClosedAt`          datetime(6) NULL,
+                    `ClosedById`        char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `CreatedAt`         datetime(6) NOT NULL,
+                    `UpdatedAt`         datetime(6) NULL,
+                    PRIMARY KEY (`HealthProblemId`),
+                    INDEX `IX_HealthProblem_Athlete` (`AthleteId`, `Status`),
+                    INDEX `IX_HealthProblem_Org` (`OrganizationId`, `Status`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `ClinicalNote` (
+                    `ClinicalNoteId`  char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `OrganizationId`  char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AthleteId`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AuthorId`        char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Specialty`       varchar(12) NOT NULL,
+                    `Type`            varchar(10) NOT NULL,
+                    `HealthProblemId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    `Subjective`      text NULL,
+                    `Objective`       text NULL,
+                    `Plan`            text NULL,
+                    `NextControl`     datetime(6) NULL,
+                    `Visibility`      varchar(10) NOT NULL,
+                    `CreatedAt`       datetime(6) NOT NULL,
+                    `UpdatedAt`       datetime(6) NULL,
+                    PRIMARY KEY (`ClinicalNoteId`),
+                    INDEX `IX_ClinicalNote_Athlete` (`OrganizationId`, `AthleteId`, `CreatedAt`),
+                    INDEX `IX_ClinicalNote_Problem` (`HealthProblemId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `ClinicalBackground` (
+                    `ClinicalBackgroundId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `OrganizationId`  char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `AthleteId`       char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `Conditions`      text NULL,
+                    `Surgeries`       text NULL,
+                    `Allergies`       text NULL,
+                    `Medications`     text NULL,
+                    `Notes`           text NULL,
+                    `UpdatedById`     char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+                    `UpdatedAt`       datetime(6) NOT NULL,
+                    PRIMARY KEY (`ClinicalBackgroundId`),
+                    UNIQUE INDEX `UX_ClinicalBackground` (`OrganizationId`, `AthleteId`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
         }
 
         private async Task EnsureColumnAsync(string table, string column, string definition, CancellationToken ct)

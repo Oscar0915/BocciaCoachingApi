@@ -1,7 +1,9 @@
 using BocciaCoaching.Data;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.Entities;
+using System.Text.Json;
 using BocciaCoaching.Services.BackOffice;
+using BocciaCoaching.Services.Biomedical;
 using BocciaCoaching.Services.Notifications;
 using BocciaCoaching.Services.Planning;
 using BocciaCoaching.Utils;
@@ -65,8 +67,11 @@ namespace BocciaCoaching.Services.Organizations
         ApplicationDbContext context,
         INotifier notifier,
         BackOfficeNotifier mail,
-        IConfiguration configuration) : IOrganizationService
+        IConfiguration configuration,
+        IBiomedService? biomedService = null) : IOrganizationService
     {
+        private readonly IBiomedService biomed = biomedService ?? new BiomedService(context, notifier);
+
         public const string TargetInvitation = "org-invitation";
         public const string TargetHome = "organization";
         private static readonly string[] Kinds = ["federacion", "liga", "club", "otra"];
@@ -76,7 +81,16 @@ namespace BocciaCoaching.Services.Organizations
         private static string Name(string? first, string? last) => $"{first} {last}".Trim();
         private static DateTime Utc(DateTime d) => DateTime.SpecifyKind(d, DateTimeKind.Utc);
         private static DateTime? Utc(DateTime? d) => d is { } v ? Utc(v) : null;
-        private static string RoleLabel(string role) => role switch { "coach" => "entrenador", "admin" => "administrador", _ => "atleta" };
+        private static string RoleLabel(string role) => role switch
+        {
+            "coach" => "entrenador", "admin" => "administrador", "biomed" => "equipo biomédico", _ => "atleta",
+        };
+
+        /// <summary>ES: Rol de la app que debe tener la cuenta para aceptar (el equipo biomédico lo recibe al aceptar).</summary>
+        private static Guid? RequiredRoleId(string role) => role switch
+        {
+            "coach" => RoleIds.Coach, "athlete" => RoleIds.Athlete, _ => null,
+        };
         private static bool IsCurrent(Organization o) => o.Status == "active" && (o.EndsAt == null || o.EndsAt > DateTime.UtcNow);
 
         private string WebLink()
@@ -111,9 +125,11 @@ namespace BocciaCoaching.Services.Organizations
             var plan = o.SubscriptionTypeId is { } pid
                 ? await context.SubscriptionTypes.AsNoTracking().Where(t => t.SubscriptionTypeId == pid).Select(t => t.Name).FirstOrDefaultAsync(ct)
                 : null;
-            return Fill(new OrganizationSummaryDto(), o, plan,
+            var dto = Fill(new OrganizationSummaryDto(), o, plan,
                 seats.FirstOrDefault(s => s.Key == "coach")?.Count ?? 0,
                 seats.FirstOrDefault(s => s.Key == "athlete")?.Count ?? 0);
+            dto.BiomedUsed = seats.FirstOrDefault(s => s.Key == "biomed")?.Count ?? 0;
+            return dto;
         }
 
         private static T Fill<T>(T dto, Organization o, string? plan, int coaches, int athletes) where T : OrganizationSummaryDto
@@ -126,6 +142,7 @@ namespace BocciaCoaching.Services.Organizations
             dto.PlanName = plan;
             dto.CoachSeats = o.CoachSeats;
             dto.AthleteSeats = o.AthleteSeats;
+            dto.BiomedSeats = o.BiomedSeats;
             dto.CoachesUsed = coaches;
             dto.AthletesUsed = athletes;
             dto.EndsAt = Utc(o.EndsAt);
@@ -187,6 +204,7 @@ namespace BocciaCoaching.Services.Organizations
             if (o == null) return ResponseContract<OrganizationDetailDto>.NotFound("La entidad no existe.");
             var s = await SummaryAsync(o, ct);
             var dto = Fill(new OrganizationDetailDto(), o, s.PlanName, s.CoachesUsed, s.AthletesUsed);
+            dto.BiomedUsed = s.BiomedUsed;
             dto.Notes = o.Notes;
             dto.Teams = await context.Teams.CountAsync(t => t.OrganizationId == id && t.Status != false, ct);
             dto.Admins = await context.OrganizationMembers.AsNoTracking()
@@ -207,7 +225,7 @@ namespace BocciaCoaching.Services.Organizations
             var name = Clean(dto.Name, 120);
             if (name == null || name.Length < 3) return "Escribe el nombre de la entidad (mínimo 3 letras).";
             if (!Kinds.Contains((dto.Kind ?? "").Trim().ToLowerInvariant())) return "Elige el tipo de entidad.";
-            if (dto.CoachSeats is < 0 or > 1000 || dto.AthleteSeats is < 0 or > 5000) return "Revisa los cupos.";
+            if (dto.CoachSeats is < 0 or > 1000 || dto.AthleteSeats is < 0 or > 5000 || dto.BiomedSeats is < 0 or > 200) return "Revisa los cupos.";
             if (dto.SubscriptionTypeId is { } pid &&
                 !await context.SubscriptionTypes.AnyAsync(t => t.SubscriptionTypeId == pid && t.IsActive, ct))
                 return "El plan no existe o está inactivo.";
@@ -223,6 +241,7 @@ namespace BocciaCoaching.Services.Organizations
             o.SubscriptionTypeId = dto.SubscriptionTypeId;
             o.CoachSeats = dto.CoachSeats;
             o.AthleteSeats = dto.AthleteSeats;
+            if (dto.BiomedSeats is { } biomedSeats) o.BiomedSeats = biomedSeats;
             o.EndsAt = dto.EndsAt?.ToUniversalTime();
             o.Status = dto.Status ?? o.Status;
             o.Notes = Clean(dto.Notes, 1000);
@@ -239,7 +258,7 @@ namespace BocciaCoaching.Services.Organizations
                 if (admin == null)
                     return ResponseContract<OrganizationDetailDto>.Invalid("No hay una cuenta con ese correo. Créala primero en Usuarios.");
             }
-            var org = new Organization { OrganizationId = Guid.NewGuid(), CreatedAt = DateTime.UtcNow, Status = "active" };
+            var org = new Organization { OrganizationId = Guid.NewGuid(), CreatedAt = DateTime.UtcNow, Status = "active", BiomedSeats = 5 };
             Apply(org, dto);
             context.Organizations.Add(org);
             await context.SaveChangesAsync(ct);
@@ -371,6 +390,17 @@ namespace BocciaCoaching.Services.Organizations
                 .ToListAsync(ct);
             var teamsBy = teamRows.Concat(owned).GroupBy(t => t.UserId)
                 .ToDictionary(g => g.Key, g => g.Select(x => x.Name ?? "—").Distinct().ToList());
+            var teamNames = await context.Teams.AsNoTracking().Where(t => t.OrganizationId == orgId)
+                .ToDictionaryAsync(t => t.TeamId, t => t.NameTeam ?? "—", ct);
+            var granted = (await context.BiomedConsents.AsNoTracking()
+                    .Where(c => c.OrganizationId == orgId && c.Status == "granted")
+                    .Select(c => new { c.ProfessionalId, c.AthleteId })
+                    .ToListAsync(ct))
+                .GroupBy(c => c.ProfessionalId)
+                .ToDictionary(g => g.Key, g => g.Select(c => c.AthleteId).ToList());
+            var inScope = new Dictionary<Guid, List<Guid>>();
+            foreach (var m in rows.Where(r => r.Role == "biomed" && r.Status == "active"))
+                inScope[m.OrganizationMemberId] = await biomed.AthletesInScopeAsync(m, ct);
 
             return ResponseContract<List<OrgMemberDto>>.Ok(rows.Select(m =>
             {
@@ -384,11 +414,26 @@ namespace BocciaCoaching.Services.Organizations
                     Role = m.Role,
                     Status = m.Status,
                     Category = m.Role == "athlete" ? u?.Category : null,
-                    Teams = m.UserId is { } uid && teamsBy.TryGetValue(uid, out var t) ? t : new(),
+                    Teams = m.Role == "biomed"
+                        ? ScopeIds(m.TeamScopeJson).Select(id => teamNames.TryGetValue(id, out var tn) ? tn : "—").ToList()
+                        : m.UserId is { } uid && teamsBy.TryGetValue(uid, out var t) ? t : new(),
+                    Specialty = m.Role == "biomed" ? m.Specialty ?? "physio" : null,
+                    ScopeAllAthletes = m.Role == "biomed" ? ScopeIds(m.TeamScopeJson).Count == 0 : null,
+                    AthletesInScope = inScope.TryGetValue(m.OrganizationMemberId, out var sc) ? sc.Count : null,
+                    AthletesAuthorized = inScope.TryGetValue(m.OrganizationMemberId, out var sc2) && m.UserId is { } pro
+                        ? (granted.TryGetValue(pro, out var g) ? g.Count(sc2.Contains) : 0)
+                        : null,
                     InvitedAt = Utc(m.InvitedAt),
                     JoinedAt = Utc(m.JoinedAt),
                 };
             }).ToList());
+        }
+
+        private static List<Guid> ScopeIds(string? json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return new();
+            try { return JsonSerializer.Deserialize<List<Guid>>(json) ?? new(); }
+            catch (JsonException) { return new(); }
         }
 
         /// <summary>
@@ -442,27 +487,42 @@ namespace BocciaCoaching.Services.Organizations
             if (!IsCurrent(org))
                 return ResponseContract<OrgMemberDto>.Invalid("El paquete de la entidad no está vigente. Escríbenos para renovarlo.");
             var role = (dto.Role ?? "").Trim().ToLowerInvariant();
-            if (role is not ("coach" or "athlete")) return ResponseContract<OrgMemberDto>.Invalid("Elige si invitas a un entrenador o a un atleta.");
+            if (role is not ("coach" or "athlete" or "biomed"))
+                return ResponseContract<OrgMemberDto>.Invalid("Elige si invitas a un entrenador, a un atleta o a alguien del equipo biomédico.");
+            string? specialty = null;
+            string? scopeJson = null;
+            if (role == "biomed")
+            {
+                specialty = (dto.Specialty ?? "").Trim().ToLowerInvariant();
+                if (!BiomedCatalog.Specialties.Contains(specialty))
+                    return ResponseContract<OrgMemberDto>.Invalid("Elige la especialidad: fisioterapeuta, médico, preparador físico o psicólogo.");
+                var scope = (dto.TeamIds ?? new()).Distinct().ToList();
+                if (scope.Count > 0)
+                {
+                    var valid = await context.Teams.CountAsync(t => scope.Contains(t.TeamId) && t.OrganizationId == orgId && t.Status != false, ct);
+                    if (valid != scope.Count) return ResponseContract<OrgMemberDto>.Invalid("Alguno de los equipos no es de la entidad.");
+                    scopeJson = JsonSerializer.Serialize(scope);
+                }
+            }
             var email = CleanEmail(dto.Email);
             if (email == null) return ResponseContract<OrgMemberDto>.Invalid("Escribe un correo válido.");
 
-            var seats = role == "coach" ? org.CoachSeats : org.AthleteSeats;
+            var seats = role switch { "coach" => org.CoachSeats, "biomed" => org.BiomedSeats, _ => org.AthleteSeats };
             var used = await context.OrganizationMembers.CountAsync(m => m.OrganizationId == orgId && m.Role == role && Seated.Contains(m.Status), ct);
             if (used >= seats)
                 return ResponseContract<OrgMemberDto>.Conflict($"No quedan cupos de {RoleLabel(role)}. Libera uno o escríbenos para ampliar el paquete.");
 
             var user = await context.Users.AsNoTracking()
                 .FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == email && u.DeletedAt == null, ct);
+            // El equipo biomédico es aparte: un entrenador de la entidad también puede ser su preparador físico.
             if (await context.OrganizationMembers.AnyAsync(m => m.OrganizationId == orgId && m.Role != "admin" && Seated.Contains(m.Status) &&
+                    (role == "biomed" ? m.Role == "biomed" : m.Role != "biomed") &&
                     (m.Email == email || (user != null && m.UserId == user.UserId)), ct))
                 return ResponseContract<OrgMemberDto>.Conflict("Esa persona ya es miembro o tiene una invitación pendiente.");
-            if (user != null)
-            {
-                var roleId = role == "coach" ? RoleIds.Coach : RoleIds.Athlete;
-                if (!await context.UserRoles.AnyAsync(r => r.UserId == user.UserId && r.RolId == roleId, ct))
-                    return ResponseContract<OrgMemberDto>.Invalid($"Esa cuenta no es de {RoleLabel(role)}. Invítala con el rol que tiene en la app.");
-            }
-            if (dto.TeamId is { } teamId && !await context.Teams.AnyAsync(t => t.TeamId == teamId && t.OrganizationId == orgId && t.Status != false, ct))
+            if (user != null && RequiredRoleId(role) is { } roleId &&
+                !await context.UserRoles.AnyAsync(r => r.UserId == user.UserId && r.RolId == roleId, ct))
+                return ResponseContract<OrgMemberDto>.Invalid($"Esa cuenta no es de {RoleLabel(role)}. Invítala con el rol que tiene en la app.");
+            if (role != "biomed" && dto.TeamId is { } teamId && !await context.Teams.AnyAsync(t => t.TeamId == teamId && t.OrganizationId == orgId && t.Status != false, ct))
                 return ResponseContract<OrgMemberDto>.Invalid("Ese equipo no es de la entidad.");
 
             var member = new OrganizationMember
@@ -473,7 +533,9 @@ namespace BocciaCoaching.Services.Organizations
                 Email = email,
                 Role = role,
                 Status = "invited",
-                TeamId = dto.TeamId,
+                TeamId = role == "biomed" ? null : dto.TeamId,
+                Specialty = specialty,
+                TeamScopeJson = scopeJson,
                 InvitedById = userId,
                 InvitedAt = DateTime.UtcNow,
             };
@@ -489,6 +551,7 @@ namespace BocciaCoaching.Services.Organizations
                 Email = email,
                 Role = role,
                 Status = "invited",
+                Specialty = specialty,
                 InvitedAt = Utc(member.InvitedAt),
             }, "Invitación enviada");
         }
@@ -501,7 +564,9 @@ namespace BocciaCoaching.Services.Organizations
             if (user != null)
                 await notifier.NotifyAsync(user.UserId, inviterId, NotificationKinds.Team,
                     $"{org.Name} te invita",
-                    $"Te invitaron como {RoleLabel(member.Role)}. Al aceptar usas su plan y la entidad podrá ver tu rendimiento.",
+                    member.Role == "biomed"
+                        ? $"Te invitaron al equipo biomédico como {BiomedCatalog.SpecialtyLabel(member.Specialty)}. Al aceptar podrás acompañar la salud de los atletas que te autoricen."
+                        : $"Te invitaron como {RoleLabel(member.Role)}. Al aceptar usas su plan y la entidad podrá ver tu rendimiento.",
                     member.OrganizationMemberId, ct, TargetInvitation);
         }
 
@@ -531,6 +596,7 @@ namespace BocciaCoaching.Services.Organizations
             if (wasActive && m.UserId is { } uid)
             {
                 await DetachFromTeamsAsync(org, uid, m.Role, userId, ct);
+                if (m.Role == "biomed") await DropBiomedRoleIfLastAsync(uid, ct);
                 await notifier.NotifyAsync(uid, userId, NotificationKinds.Team,
                     $"Ya no eres parte de {org.Name}",
                     "Tus entrenamientos, evaluaciones y demás datos siguen siendo tuyos. La entidad conserva solo lo registrado hasta hoy. Si usabas el plan de la entidad, vuelves a tu plan propio.",
@@ -542,6 +608,8 @@ namespace BocciaCoaching.Services.Organizations
         /// <summary>ES: Al salir de la entidad: deja sus equipos (atleta) o deja de estar a cargo de ellos (entrenador).</summary>
         private async Task DetachFromTeamsAsync(Organization org, Guid memberUserId, string role, Guid fallbackOwnerId, CancellationToken ct)
         {
+            // El equipo biomédico no hace parte de los equipos (un entrenador que también lo sea los conserva).
+            if (role == "biomed") return;
             var teamIds = await context.Teams.Where(t => t.OrganizationId == org.OrganizationId).Select(t => t.TeamId).ToListAsync(ct);
             var rows = await context.TeamsUsers.Where(tu => tu.UserId == memberUserId && tu.Status && teamIds.Contains(tu.TeamId)).ToListAsync(ct);
             foreach (var r in rows) r.Status = false;
@@ -594,14 +662,14 @@ namespace BocciaCoaching.Services.Organizations
                     TeamName = r.m.TeamId is { } tid
                         ? await context.Teams.AsNoTracking().Where(t => t.TeamId == tid).Select(t => t.NameTeam).FirstOrDefaultAsync(ct)
                         : null,
-                    PlanName = r.o.SubscriptionTypeId is { } pid && IsCurrent(r.o)
+                    Specialty = r.m.Specialty,
+                    PlanName = r.m.Role != "biomed" && r.o.SubscriptionTypeId is { } pid && IsCurrent(r.o)
                         ? await context.SubscriptionTypes.AsNoTracking().Where(t => t.SubscriptionTypeId == pid).Select(t => t.Name).FirstOrDefaultAsync(ct)
                         : null,
                 };
                 if (r.m.Status == "invited")
                 {
-                    var roleId = r.m.Role == "coach" ? RoleIds.Coach : RoleIds.Athlete;
-                    if (!roles.Contains(roleId))
+                    if (RequiredRoleId(r.m.Role) is { } roleId && !roles.Contains(roleId))
                         item.CannotAcceptReason = $"La invitación es para una cuenta de {RoleLabel(r.m.Role)} y la tuya no lo es.";
                     else if (!IsCurrent(r.o))
                         item.CannotAcceptReason = "El paquete de la entidad no está vigente.";
@@ -627,8 +695,7 @@ namespace BocciaCoaching.Services.Organizations
             if (m == null) return ResponseContract<MyOrganizationsDto>.NotFound("La invitación ya no está disponible.");
             var org = await context.Organizations.FirstAsync(o => o.OrganizationId == m.OrganizationId, ct);
             if (!IsCurrent(org)) return ResponseContract<MyOrganizationsDto>.Invalid("El paquete de la entidad no está vigente.");
-            var roleId = m.Role == "coach" ? RoleIds.Coach : RoleIds.Athlete;
-            if (!await context.UserRoles.AnyAsync(r => r.UserId == userId && r.RolId == roleId, ct))
+            if (RequiredRoleId(m.Role) is { } roleId && !await context.UserRoles.AnyAsync(r => r.UserId == userId && r.RolId == roleId, ct))
                 return ResponseContract<MyOrganizationsDto>.Invalid($"La invitación es para una cuenta de {RoleLabel(m.Role)}.");
             if (await context.OrganizationMembers.AnyAsync(x => x.OrganizationId == org.OrganizationId && x.UserId == userId &&
                     x.Role == m.Role && x.Status == "active", ct))
@@ -642,6 +709,22 @@ namespace BocciaCoaching.Services.Organizations
             m.Status = "active";
             m.JoinedAt = DateTime.UtcNow;
             await context.SaveChangesAsync(ct);
+            if (m.Role == "biomed")
+            {
+                // Recibe el rol de la app con la interfaz del equipo biomédico y se pide permiso a los atletas.
+                if (!await context.UserRoles.AnyAsync(r => r.UserId == userId && r.RolId == RoleIds.Biomedical, ct))
+                {
+                    context.UserRoles.Add(new UserRol { Id = Guid.NewGuid(), UserId = userId, RolId = RoleIds.Biomedical, DateCreation = DateTime.UtcNow });
+                    await context.SaveChangesAsync(ct);
+                }
+                await biomed.NotifyAthletesOfProfessionalAsync(m, org.Name, ct);
+                var who = await context.Users.AsNoTracking().Where(u => u.UserId == userId)
+                    .Select(u => (u.FirstName + " " + u.LastName).Trim()).FirstOrDefaultAsync(ct);
+                if (m.InvitedById is { } by)
+                    await notifier.NotifyAsync(by, userId, NotificationKinds.Team, $"{who} aceptó la invitación",
+                        $"Ya es parte del equipo biomédico de {org.Name}.", org.OrganizationId, ct, TargetHome);
+                return await MyOrganizationsAsync(userId, ct);
+            }
             await VerifyByOrganizationAsync(userId, m.InvitedById ?? userId, m.Role, org, ct);
 
             // Entra al equipo elegido en la invitación.
@@ -660,6 +743,13 @@ namespace BocciaCoaching.Services.Organizations
                     else await JoinTeamAsync(teamId, userId, ct);
                 }
             }
+
+            if (m.Role == "athlete" && await context.OrganizationMembers.AnyAsync(x =>
+                    x.OrganizationId == org.OrganizationId && x.Role == "biomed" && x.Status == "active", ct))
+                await notifier.NotifyAsync(userId, m.InvitedById ?? userId, NotificationKinds.Team,
+                    $"El equipo biomédico de {org.Name}",
+                    "Sus profesionales quieren acompañar tu salud. Decide a quién autorizas para ver tu bienestar y llevar tu historia clínica.",
+                    org.OrganizationId, ct, BiomedService.TargetConsent);
 
             var me = await context.Users.AsNoTracking().Where(u => u.UserId == userId)
                 .Select(u => (u.FirstName + " " + u.LastName).Trim()).FirstOrDefaultAsync(ct);
@@ -691,6 +781,7 @@ namespace BocciaCoaching.Services.Organizations
             foreach (var m in rows) { m.Status = "left"; m.EndedAt = DateTime.UtcNow; }
             await context.SaveChangesAsync(ct);
             foreach (var m in rows) await DetachFromTeamsAsync(org, userId, m.Role, userId, ct);
+            if (rows.Any(m => m.Role == "biomed")) await DropBiomedRoleIfLastAsync(userId, ct);
 
             var me = await context.Users.AsNoTracking().Where(u => u.UserId == userId)
                 .Select(u => (u.FirstName + " " + u.LastName).Trim()).FirstOrDefaultAsync(ct);
@@ -724,6 +815,13 @@ namespace BocciaCoaching.Services.Organizations
                 "¡Tu perfil está verificado!",
                 $"{org.Name} avaló tu perfil. Ya aparece la insignia de verificado junto a tu nombre.",
                 org.OrganizationId, ct, "verification");
+        }
+
+        /// <summary>ES: Sin otra membresía activa en un equipo biomédico, la cuenta pierde ese rol de la app.</summary>
+        private async Task DropBiomedRoleIfLastAsync(Guid userId, CancellationToken ct)
+        {
+            if (await context.OrganizationMembers.AnyAsync(x => x.UserId == userId && x.Role == "biomed" && x.Status == "active", ct)) return;
+            await context.UserRoles.Where(r => r.UserId == userId && r.RolId == RoleIds.Biomedical).ExecuteDeleteAsync(ct);
         }
 
         private async Task JoinTeamAsync(Guid teamId, Guid userId, CancellationToken ct)

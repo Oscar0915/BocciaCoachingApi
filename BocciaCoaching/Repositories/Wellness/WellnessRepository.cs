@@ -32,6 +32,7 @@ namespace BocciaCoaching.Repositories.Wellness
             ReadinessLevel = w.ReadinessLevel,
             VetoApplied = w.VetoApplied,
             Observations = w.Observations,
+            FollowUpJson = w.FollowUpJson,
             CreatedAt = w.CreatedAt,
             UpdatedAt = w.UpdatedAt
         };
