@@ -23,6 +23,11 @@ namespace BocciaCoaching.Models.DTO.Planning
 
         /// <summary>ES: Componente al que conviene dar más peso (propulsion | saremas | 2x1 | escenarios).</summary>
         public string? ComponentKey { get; set; }
+
+        /// <summary>ES: Código de la alerta para que la app la traduzca; Args trae sus valores en formato neutro
+        /// (números con punto, fechas yyyy-MM-dd, distancias short|medium|long, lados right|left).</summary>
+        public string Code { get; set; } = string.Empty;
+        public Dictionary<string, string> Args { get; set; } = new();
     }
 
     /// <summary>ES: Bienestar más reciente del atleta (cuestionario McLean).</summary>
@@ -133,6 +138,8 @@ namespace BocciaCoaching.Services.Planning
                     Severity = "info",
                     Category = "datos",
                     Title = "Sin bienestar reciente",
+                    Code = last == null ? "wellnessNone" : "wellnessOld",
+                    Args = last == null ? new() : new() { ["date"] = D(last.AssessmentDate) },
                     Message = last == null
                         ? "El atleta no ha respondido el cuestionario de bienestar en las últimas 4 semanas."
                         : $"El último cuestionario de bienestar es del {last.AssessmentDate:dd/MM}.",
@@ -167,6 +174,8 @@ namespace BocciaCoaching.Services.Planning
                             Severity = "critical",
                             Category = "salud",
                             Title = "Bienestar en rojo",
+                            Code = "wellnessRed",
+                            Args = new() { ["days"] = daysAgo.ToString(Inv), ["score"] = last.TotalScore.ToString(Inv) },
                             Message = $"Respondió {when} con {last.TotalScore}/25: no está en condiciones de una sesión exigente.",
                             Suggestion = "Baja el volumen cerca de un 40 %, evita trabajo de alta intensidad y prioriza técnica suave o una sesión regenerativa.",
                         });
@@ -178,13 +187,15 @@ namespace BocciaCoaching.Services.Planning
                             Severity = "warning",
                             Category = "salud",
                             Title = "Bienestar en amarillo",
+                            Code = "wellnessYellow",
+                            Args = new() { ["days"] = daysAgo.ToString(Inv), ["score"] = last.TotalScore.ToString(Inv) },
                             Message = $"Respondió {when} con {last.TotalScore}/25.",
                             Suggestion = "Baja el volumen cerca de un 15 % y vigila la fatiga durante la sesión.",
                         });
                         break;
                 }
 
-                void Item(int value, string title, string message, string suggestion)
+                void Item(string code, int value, string title, string message, string suggestion)
                 {
                     if (value is > 0 and <= 2)
                         result.Alerts.Add(new PlanningAlertDto
@@ -194,18 +205,20 @@ namespace BocciaCoaching.Services.Planning
                             Title = title,
                             Message = message,
                             Suggestion = suggestion,
+                            Code = code,
+                            Args = new() { ["value"] = value.ToString(Inv), ["days"] = daysAgo.ToString(Inv) },
                         });
                 }
 
-                Item(last.MusclePain, "Dolor muscular", $"Reportó dolor muscular ({last.MusclePain}/5) {when}.",
+                Item("itemMusclePain", last.MusclePain, "Dolor muscular", $"Reportó dolor muscular ({last.MusclePain}/5) {when}.",
                     "Reduce la propulsión a distancia larga y las series largas; consulta si el dolor es localizado.");
-                Item(last.Fatigue, "Fatiga alta", $"Reportó fatiga ({last.Fatigue}/5) {when}.",
+                Item("itemFatigue", last.Fatigue, "Fatiga alta", $"Reportó fatiga ({last.Fatigue}/5) {when}.",
                     "Pausas más largas entre tandas y menos lanzamientos seguidos.");
-                Item(last.Sleep, "Durmió mal", $"Calidad de sueño {last.Sleep}/5 {when}.",
+                Item("itemSleep", last.Sleep, "Durmió mal", $"Calidad de sueño {last.Sleep}/5 {when}.",
                     "Empieza con una activación más larga y deja lo de mayor precisión para la mitad de la sesión.");
-                Item(last.Stress, "Estrés alto", $"Estrés {last.Stress}/5 {when}.",
+                Item("itemStress", last.Stress, "Estrés alto", $"Estrés {last.Stress}/5 {when}.",
                     "Incluye trabajo psicológico (respiración, rutina pre-lanzamiento) y evita escenarios de mucha presión.");
-                Item(last.Mood, "Estado de ánimo bajo", $"Estado de ánimo {last.Mood}/5 {when}.",
+                Item("itemMood", last.Mood, "Estado de ánimo bajo", $"Estado de ánimo {last.Mood}/5 {when}.",
                     "Propón ejercicios con metas alcanzables y retroalimentación positiva.");
             }
 
@@ -223,6 +236,8 @@ namespace BocciaCoaching.Services.Planning
                         Severity = "warning",
                         Category = "salud",
                         Title = "El bienestar viene bajando",
+                        Code = "wellnessTrend",
+                        Args = new() { ["recent"] = N(recent.Average()), ["before"] = N(before.Average()) },
                         Message = $"Promedio de la última semana {recent.Average():0.#}/25 contra {before.Average():0.#}/25 de las anteriores.",
                         Suggestion = "Puede haber carga acumulada: considera una semana o sesión de descarga.",
                     });
@@ -253,6 +268,7 @@ namespace BocciaCoaching.Services.Planning
                     Severity = "info",
                     Category = "datos",
                     Title = "Sin evaluaciones",
+                    Code = "noEvaluations",
                     Message = "El atleta no tiene evaluaciones terminadas de fuerza, dirección ni SAREMAS+.",
                     Suggestion = "Evalúalo para que el plan refuerce lo que más necesita.",
                 });
@@ -264,6 +280,8 @@ namespace BocciaCoaching.Services.Planning
                     Severity = "info",
                     Category = "datos",
                     Title = "Evaluaciones desactualizadas",
+                    Code = "staleEvaluations",
+                    Args = new() { ["date"] = D(lastEval.Value) },
                     Message = $"La última evaluación es del {lastEval:dd/MM/yyyy}.",
                     Suggestion = "Programa una evaluación para medir el progreso del mesociclo.",
                 });
@@ -282,6 +300,12 @@ namespace BocciaCoaching.Services.Planning
                         Category = "evaluacion",
                         ComponentKey = "propulsion",
                         Title = $"Fuerza: distancia {dist.Item1} baja",
+                        Code = "strengthDistance",
+                        Args = new()
+                        {
+                            ["date"] = D(s.EvaluationDate), ["pct"] = N(dist.Item2, "0"),
+                            ["dist"] = Dist(dist.Item1), ["general"] = N(s.Effectiveness, "0"),
+                        },
                         Message = $"En la prueba de fuerza del {s.EvaluationDate:dd/MM} logró {dist.Item2:0}% de efectividad a distancia {dist.Item1} (general {s.Effectiveness:0}%).",
                         Suggestion = $"Da más peso a la propulsión y monta los ejercicios a distancia {dist.Item1}.",
                     });
@@ -304,6 +328,12 @@ namespace BocciaCoaching.Services.Planning
                         Category = "evaluacion",
                         ComponentKey = "saremas",
                         Title = $"Dirección: se desvía a la {side.Item1}",
+                        Code = "directionSide",
+                        Args = new()
+                        {
+                            ["date"] = D(d.EvaluationDate), ["pct"] = N(side.Item2, "0"),
+                            ["side"] = side.Item1 == "derecha" ? "right" : "left",
+                        },
                         Message = $"En la prueba de dirección del {d.EvaluationDate:dd/MM} el {side.Item2:0}% de los fallos se fueron a la {side.Item1}.",
                         Suggestion = "Incluye ejercicios de precisión (SAREMAS+) con referencias de línea y corrige la alineación del lanzamiento.",
                     });
@@ -319,6 +349,8 @@ namespace BocciaCoaching.Services.Planning
                         Category = "evaluacion",
                         ComponentKey = "saremas",
                         Title = $"Dirección: distancia {dist.Item1} baja",
+                        Code = "directionDistance",
+                        Args = new() { ["pct"] = N(dist.Item2, "0"), ["dist"] = Dist(dist.Item1) },
                         Message = $"Logró {dist.Item2:0}% de efectividad en dirección a distancia {dist.Item1}.",
                         Suggestion = $"Trabaja precisión a distancia {dist.Item1} en SAREMAS+.",
                     });
@@ -341,6 +373,8 @@ namespace BocciaCoaching.Services.Planning
                     Category = "evaluacion",
                     ComponentKey = "saremas",
                     Title = $"SAREMAS+: {c.Component} bajo",
+                    Code = "saremasComponent",
+                    Args = new() { ["component"] = c.Component, ["avg"] = N(c.Average, "0.0"), ["throws"] = c.Throws.ToString(Inv) },
                     Message = $"Promedio de {c.Average:0.0}/5 en {c.Throws} lanzamientos evaluados.",
                     Suggestion = $"Incluye ejercicios de {c.Component} en la parte principal de la sesión.",
                 });
@@ -356,6 +390,8 @@ namespace BocciaCoaching.Services.Planning
                         Category = "evaluacion",
                         ComponentKey = "saremas",
                         Title = "SAREMAS+ bajó",
+                        Code = "saremasDrop",
+                        Args = new() { ["from"] = N(a, "0.0"), ["to"] = N(b, "0.0") },
                         Message = $"El promedio pasó de {a:0.0} a {b:0.0} sobre 5 en la última evaluación.",
                         Suggestion = "Revisa la técnica con video y baja la exigencia hasta recuperar la precisión.",
                     });
@@ -367,6 +403,11 @@ namespace BocciaCoaching.Services.Planning
                 .Select(g => g.Key)
                 .ToList();
         }
+
+        private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+        private static string N(double v, string f = "0.#") => v.ToString(f, Inv);
+        private static string D(DateTime d) => d.ToString("yyyy-MM-dd", Inv);
+        private static string Dist(string es) => es switch { "corta" => "short", "media" => "medium", _ => "long" };
 
         /// <summary>ES: Avisa si la efectividad cayó 10 puntos o más entre las dos últimas pruebas.</summary>
         private static void Trend(PlanningAlertsDto result, List<(DateTime Date, double Value)> list, string name, string key)
@@ -381,6 +422,8 @@ namespace BocciaCoaching.Services.Planning
                 Category = "evaluacion",
                 ComponentKey = key,
                 Title = $"La {name} bajó",
+                Code = "trend",
+                Args = new() { ["test"] = key == "propulsion" ? "strength" : "direction", ["from"] = N(prev, "0"), ["to"] = N(last, "0") },
                 Message = $"La efectividad en {name} pasó de {prev:0}% a {last:0}% entre las dos últimas pruebas.",
                 Suggestion = "Revisa si coincide con fatiga o un cambio técnico antes de subir la carga.",
             });
