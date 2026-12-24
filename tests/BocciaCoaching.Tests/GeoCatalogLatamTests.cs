@@ -43,6 +43,7 @@ public class GeoCatalogLatamTests
     [InlineData("CN", 2852, "Condado")]
     [InlineData("AU", 544, "Municipio")]
     [InlineData("JP", 1741, "Municipio")]
+    [InlineData("IN", 790, "Distrito")]
     public void Pais_TieneSusMunicipios(string country, int total, string label)
     {
         var c = Geo.Country(country);
@@ -71,6 +72,7 @@ public class GeoCatalogLatamTests
     [InlineData("CN110101", "Dongcheng", "CN-BJ")]
     [InlineData("AU89399", "Unincorporated ACT (Canberra)", "AU-ACT")]
     [InlineData("JP13101", "Chiyoda", "JP-13")]
+    [InlineData("IN438", "Ahmedabad", "IN-GJ")]
     public void Municipio_SeResuelvePorCodigo(string code, string name, string subdivision)
     {
         var place = Geo.Place(code);
