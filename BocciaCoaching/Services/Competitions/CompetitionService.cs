@@ -73,6 +73,9 @@ namespace BocciaCoaching.Services.Competitions
         public string? Notes { get; set; }
         public string Status { get; set; } = "scheduled";
         public Guid? OrganizationId { get; set; }
+
+        /// <summary>ES: Hay cambios en los participantes sin pasar al palmarés.</summary>
+        public bool ResultsPending { get; set; }
         public List<CompetitionAthleteItemDto> Athletes { get; set; } = new();
     }
 
@@ -94,7 +97,7 @@ namespace BocciaCoaching.Services.Competitions
         public int? Position { get; set; }
     }
 
-    public interface ICompetitionService
+    public partial interface ICompetitionService
     {
         Task<ResponseContract<List<CompetitionDto>>> ListAsync(Guid userId, Guid? orgId, CancellationToken ct = default);
         Task<ResponseContract<CompetitionDto>> SaveAsync(Guid userId, Guid? competitionId, SaveCompetitionDto dto, CancellationToken ct = default);
@@ -106,7 +109,7 @@ namespace BocciaCoaching.Services.Competitions
         Task<ResponseContract<List<CompetitionDto>>> AthleteConvocationsAsync(Guid userId, Guid athleteId, DateTime? from, DateTime? to, CancellationToken ct = default);
     }
 
-    public sealed class CompetitionService(ApplicationDbContext context, INotifier notifier) : ICompetitionService
+    public sealed partial class CompetitionService(ApplicationDbContext context, INotifier notifier) : ICompetitionService
     {
         public static readonly string[] Levels = { "local", "regional", "nacional", "internacional" };
         public static readonly string[] Medals = { "oro", "plata", "bronce", "participacion" };
@@ -284,6 +287,8 @@ namespace BocciaCoaching.Services.Competitions
             if (c == null) return ResponseContract<CompetitionDto>.NotFound("No existe esa competencia.");
             if (!await ManagesAsync(userId, c, ct)) return ResponseContract<CompetitionDto>.Forbidden(NoAccess);
             if (c.Status == "cancelled") return ResponseContract<CompetitionDto>.Invalid("La competencia está cancelada.");
+            if (await context.CompetitionEntries.AnyAsync(e => e.CompetitionId == c.CompetitionId, ct))
+                return ResponseContract<CompetitionDto>.Invalid("Esta competencia ya tiene participantes por categoría. Actualiza la app para corregir los resultados.");
             var results = dto.Results ?? new();
             if (results.Count == 0) return ResponseContract<CompetitionDto>.Invalid("Registra al menos un resultado.");
             if (results.Any(r => !Medals.Contains((r.Medal ?? "").Trim().ToLowerInvariant())))
@@ -503,6 +508,7 @@ namespace BocciaCoaching.Services.Competitions
                 Notes = c.Notes,
                 Status = c.Status,
                 OrganizationId = c.OrganizationId,
+                ResultsPending = c.ResultsPending,
                 Athletes = athletes,
             };
         }

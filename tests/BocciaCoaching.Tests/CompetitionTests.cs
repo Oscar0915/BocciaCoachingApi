@@ -228,4 +228,140 @@ public class CompetitionTests
         old.Data!.PlaceCode.Should().BeNull();
         old.Data.Location.Should().Be("Coliseo de Cereté");
     }
+
+    private static SaveCompetitionEntryDto Individual(string first, string last, string delegation, int? position, Guid? user = null, string ev = "bc3", string branch = "unica") => new()
+    {
+        Event = ev, Branch = branch, Delegation = delegation, Position = position,
+        Members = { new SaveEntryMemberDto { UserId = user, FirstName = first, LastName = last } },
+    };
+
+    private static async Task<Guid> NuevaAsync(Ctx c) => (await c.Service.SaveAsync(Coach, null, new SaveCompetitionDto
+    {
+        Name = "Nacional", Level = "nacional", StartDate = DateTime.UtcNow.Date.AddDays(-3),
+    })).Data!.CompetitionId;
+
+    [Fact]
+    public async Task Los_participantes_de_otras_delegaciones_no_reciben_palmares()
+    {
+        var c = Setup();
+        var id = await NuevaAsync(c);
+        await c.Service.ConvokeAsync(Coach, id, new ConvokeAthletesDto { AthleteIds = { Nicol } });
+        (await c.Service.SaveEntryAsync(Coach, id, null, Individual("Sara", "X", "Antioquia", 1, Ajena))).Success.Should().BeTrue();
+        (await c.Service.SaveEntryAsync(Coach, id, null, Individual("Nicol", "X", "Córdoba", 2, Nicol))).Success.Should().BeTrue();
+        (await c.Service.SaveEntryAsync(Coach, id, null, Individual("Pedro", "Sin Cuenta", "Bogotá", 3))).Success.Should().BeTrue();
+
+        // Antes de guardar los resultados, el atleta no ve la tabla.
+        (await c.Service.BoardAsync(Nicol, id)).Success.Should().BeFalse();
+
+        var done = await c.Service.PublishEntriesAsync(Coach, id);
+        done.Success.Should().BeTrue(done.Message);
+        done.Data!.Competition.Status.Should().Be("done");
+        done.Data.Competition.ResultsPending.Should().BeFalse();
+        done.Data.Entries.Select(e => e.Mine).Should().Equal(false, true, false);
+
+        var logro = await c.Db.AthleteAchievements.SingleAsync();
+        logro.AthleteId.Should().Be(Nicol);
+        logro.Medal.Should().Be("plata");
+        logro.Category.Should().Be("BC3");
+        logro.Modality.Should().Be("individual");
+
+        // El convocado ve la tabla sin los identificadores de los demás; Sara, que no fue convocada, no.
+        var vista = await c.Service.BoardAsync(Nicol, id);
+        vista.Success.Should().BeTrue(vista.Message);
+        vista.Data!.CanEdit.Should().BeFalse();
+        vista.Data.Entries.SelectMany(e => e.Members).Should().OnlyContain(m => m.UserId == null);
+        (await c.Service.BoardAsync(Ajena, id)).Success.Should().BeFalse();
+        (await c.Service.SaveEntryAsync(OtherCoach, id, null, Individual("Otro", "X", "Valle", 4))).Success.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Individual_y_pareja_son_dos_logros_y_corregir_no_duplica()
+    {
+        var c = Setup();
+        var id = await NuevaAsync(c);
+        await c.Service.ConvokeAsync(Coach, id, new ConvokeAthletesDto { AthleteIds = { Nicol } });
+        await c.Service.SaveEntryAsync(Coach, id, null, Individual("Nicol", "X", "Córdoba", 5, Nicol));
+        // Juan es del entrenador, pero no lo convocó: al competir queda en la competencia.
+        (await c.Service.SaveEntryAsync(Coach, id, null, new SaveCompetitionEntryDto
+        {
+            Event = "parejas_bc3", Delegation = "Córdoba", Position = 1,
+            Members =
+            {
+                new SaveEntryMemberDto { UserId = Nicol, FirstName = "Nicol", LastName = "X" },
+                new SaveEntryMemberDto { UserId = Juan, FirstName = "Juan", LastName = "X" },
+            },
+        })).Success.Should().BeTrue();
+        await c.Service.PublishEntriesAsync(Coach, id);
+        (await c.Db.AthleteAchievements.CountAsync(a => a.AthleteId == Nicol)).Should().Be(2);
+        (await c.Db.AthleteAchievements.SingleAsync(a => a.AthleteId == Juan)).Modality.Should().Be("parejas");
+        (await c.Service.MineAsync(Nicol)).Data![0].Medal.Should().Be("oro");
+        (await c.Service.MineAsync(Juan)).Data.Should().HaveCount(1);
+
+        // Corregir el puesto actualiza el logro y solo avisa a quien le cambió.
+        c.Notifier.Invocations.Clear();
+        var board = (await c.Service.BoardAsync(Coach, id)).Data!;
+        var single = board.Entries.Single(e => e.Event == "bc3");
+        await c.Service.SaveEntryAsync(Coach, id, single.EntryId, Individual("Nicol", "X", "Córdoba", 4, Nicol));
+        (await c.Service.PublishEntriesAsync(Coach, id)).Success.Should().BeTrue();
+        (await c.Db.AthleteAchievements.CountAsync()).Should().Be(3);
+        c.Notifier.Invocations.Should().HaveCount(1);
+
+        // Quitar la pareja borra sus logros y deja el individual como mejor resultado.
+        var pair = board.Entries.Single(e => e.Event == "parejas_bc3");
+        (await c.Service.RemoveEntryAsync(Coach, id, pair.EntryId)).Data!.Competition.ResultsPending.Should().BeTrue();
+        (await c.Db.AthleteAchievements.SingleAsync()).AthleteId.Should().Be(Nicol);
+        (await c.Service.MineAsync(Nicol)).Data![0].Position.Should().Be(4);
+    }
+
+    [Fact]
+    public async Task Un_resultado_anterior_a_la_tabla_se_reutiliza()
+    {
+        var c = Setup();
+        var id = await NuevaAsync(c);
+        await c.Service.ConvokeAsync(Coach, id, new ConvokeAthletesDto { AthleteIds = { Nicol } });
+        var viejo = new SaveCompetitionResultsDto { Results = { new CompetitionResultDto { AthleteId = Nicol, Medal = "oro", Position = 1 } } };
+        await c.Service.SaveResultsAsync(Coach, id, viejo);
+        await c.Service.SaveEntryAsync(Coach, id, null, Individual("Nicol", "X", "Córdoba", 2, Nicol));
+        await c.Service.PublishEntriesAsync(Coach, id);
+        (await c.Db.AthleteAchievements.SingleAsync()).Medal.Should().Be("plata");
+        // Una app sin actualizar ya no puede pisar la tabla.
+        (await c.Service.SaveResultsAsync(Coach, id, viejo)).Success.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Valida_puestos_repetidos_personas_y_tamano()
+    {
+        var c = Setup();
+        var id = await NuevaAsync(c);
+        (await c.Service.SaveEntryAsync(Coach, id, null, Individual("Nicol", "X", "Córdoba", 1, Nicol, branch: "femenina"))).Success.Should().BeTrue();
+        (await c.Service.SaveEntryAsync(Coach, id, null, Individual("Nicol", "X", "Córdoba", 7, Nicol, branch: "femenina"))).Success.Should().BeFalse();
+        (await c.Service.SaveEntryAsync(Coach, id, null, Individual("Ana", "Gil", "Valle", 1, branch: "femenina"))).Success.Should().BeFalse();
+        // El primer puesto de la otra rama es aparte, y del 4.º en adelante puede haber empates.
+        (await c.Service.SaveEntryAsync(Coach, id, null, Individual("Juan", "X", "Córdoba", 1, Juan, branch: "masculina"))).Success.Should().BeTrue();
+        (await c.Service.SaveEntryAsync(Coach, id, null, Individual("Ana", "Gil", "Valle", 5, branch: "femenina"))).Success.Should().BeTrue();
+        (await c.Service.SaveEntryAsync(Coach, id, null, Individual("Eva", "Paz", "Tolima", 5, branch: "femenina"))).Success.Should().BeTrue();
+        (await c.Service.SaveEntryAsync(Coach, id, null, Individual("Eva", "Paz", "Tolima", 1, ev: "equipos"))).Success.Should().BeFalse();
+        (await c.Service.SaveEntryAsync(Coach, id, null, Individual("Eva", "", "Tolima", 6))).Success.Should().BeFalse();
+        (await c.Service.SaveEntryAsync(Coach, id, null, Individual("Eva", "Paz", " ", 6))).Success.Should().BeFalse();
+        // Un entrenador no es atleta: no se puede enlazar su cuenta.
+        (await c.Service.SaveEntryAsync(Coach, id, null, Individual("Pedro", "X", "Valle", 6, OtherCoach))).Success.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Las_sugerencias_respetan_bloqueos_y_no_repiten()
+    {
+        var c = Setup();
+        var id = await NuevaAsync(c);
+        (await c.Service.SuggestParticipantsAsync(Coach, id, "Sar", "bc3")).Data!.Single().UserId.Should().Be(Ajena);
+        // Sin texto, los propios; los que ya están en la categoría no se repiten.
+        (await c.Service.SuggestParticipantsAsync(Coach, id, "", "bc3")).Data!.Select(s => s.UserId).Should().BeEquivalentTo(new[] { Nicol, Juan });
+        await c.Service.SaveEntryAsync(Coach, id, null, Individual("Nicol", "X", "Córdoba", 1, Nicol));
+        (await c.Service.SuggestParticipantsAsync(Coach, id, "", "bc3")).Data!.Single().UserId.Should().Be(Juan);
+        // Los entrenadores no salen, y quien bloqueó al entrenador tampoco.
+        (await c.Service.SuggestParticipantsAsync(Coach, id, "Pedro", "bc3")).Data.Should().BeEmpty();
+        c.Db.UserBlocks.Add(new UserBlock { UserBlockId = Guid.NewGuid(), BlockerId = Ajena, BlockedId = Coach, CreatedAt = DateTime.UtcNow });
+        c.Db.SaveChanges();
+        (await c.Service.SuggestParticipantsAsync(Coach, id, "Sar", "bc3")).Data.Should().BeEmpty();
+        (await c.Service.SuggestParticipantsAsync(OtherCoach, id, "Nic", "bc3")).Success.Should().BeFalse();
+    }
 }

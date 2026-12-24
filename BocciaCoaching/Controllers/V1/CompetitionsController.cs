@@ -50,6 +50,33 @@ namespace BocciaCoaching.Controllers.V1
         [HttpPost("{id:guid}/results")]
         public async Task<ActionResult<ResponseContract<CompetitionDto>>> Results(Guid id, SaveCompetitionResultsDto dto, CancellationToken ct)
             => FromResult(await service.SaveResultsAsync(User.GetUserId(), id, dto, ct));
+
+        /// <summary>Participantes por categoría con sus puestos (quien la gestiona, y los convocados al terminar).</summary>
+        [HttpGet("{id:guid}/board")]
+        public async Task<ActionResult<ResponseContract<CompetitionBoardDto>>> Board(Guid id, CancellationToken ct)
+            => FromResult(await service.BoardAsync(User.GetUserId(), id, ct));
+
+        /// <summary>Personas registradas que coinciden con lo que se escribe (solo nombre, categoría y delegación).</summary>
+        [HttpGet("{id:guid}/participant-suggestions")]
+        public async Task<ActionResult<ResponseContract<List<ParticipantSuggestionDto>>>> Suggestions(Guid id, [FromQuery] string? q, [FromQuery(Name = "event")] string? eventKey, CancellationToken ct)
+            => FromResult(await service.SuggestParticipantsAsync(User.GetUserId(), id, q, eventKey, ct));
+
+        [HttpPost("{id:guid}/entries")]
+        public async Task<ActionResult<ResponseContract<CompetitionBoardDto>>> AddEntry(Guid id, SaveCompetitionEntryDto dto, CancellationToken ct)
+            => FromResult(await service.SaveEntryAsync(User.GetUserId(), id, null, dto, ct));
+
+        [HttpPut("{id:guid}/entries/{entryId:guid}")]
+        public async Task<ActionResult<ResponseContract<CompetitionBoardDto>>> UpdateEntry(Guid id, Guid entryId, SaveCompetitionEntryDto dto, CancellationToken ct)
+            => FromResult(await service.SaveEntryAsync(User.GetUserId(), id, entryId, dto, ct));
+
+        [HttpDelete("{id:guid}/entries/{entryId:guid}")]
+        public async Task<ActionResult<ResponseContract<CompetitionBoardDto>>> RemoveEntry(Guid id, Guid entryId, CancellationToken ct)
+            => FromResult(await service.RemoveEntryAsync(User.GetUserId(), id, entryId, ct));
+
+        /// <summary>Pasa los puestos de sus atletas al palmarés, les avisa y marca la competencia como realizada.</summary>
+        [HttpPost("{id:guid}/entries/publish")]
+        public async Task<ActionResult<ResponseContract<CompetitionBoardDto>>> PublishEntries(Guid id, CancellationToken ct)
+            => FromResult(await service.PublishEntriesAsync(User.GetUserId(), id, ct));
     }
 
     /// <summary>ES: Lo que ve el atleta: las competencias a las que lo convocaron y sus resultados.</summary>

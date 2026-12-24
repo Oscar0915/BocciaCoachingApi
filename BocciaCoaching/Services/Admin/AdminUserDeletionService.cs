@@ -164,6 +164,9 @@ namespace BocciaCoaching.Services.Admin
                 // 2. Firma y dispositivos de notificaciones.
                 await context.UserSignatures.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
                 await context.UserPushTokens.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+                // En las tablas de competencias queda el nombre que escribió quien la registró, sin enlace a la cuenta.
+                await context.CompetitionEntryMembers.Where(x => x.LinkedUserId == userId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.LinkedUserId, (Guid?)null), ct);
 
                 // 3. Sale de sus equipos (se conserva el registro para los históricos).
                 await context.TeamsUsers.Where(x => x.UserId == userId && x.Status)
