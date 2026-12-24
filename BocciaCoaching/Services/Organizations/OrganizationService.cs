@@ -55,6 +55,12 @@ namespace BocciaCoaching.Services.Organizations
 
         /// <summary>ES: true si el usuario administra una entidad donde el atleta es miembro activo.</summary>
         Task<bool> AdministersAthleteAsync(Guid userId, Guid athleteId, CancellationToken ct = default);
+
+        // Registro del equipo biomédico
+        /// <summary>ES: true si el correo tiene una invitación pendiente a un equipo biomédico.</summary>
+        Task<bool> HasPendingBiomedInvitationAsync(string? email, CancellationToken ct = default);
+        /// <summary>ES: Al crear la cuenta, acepta las invitaciones del equipo biomédico de ese correo.</summary>
+        Task<int> ClaimBiomedInvitationsAsync(string? email, CancellationToken ct = default);
     }
 
     /// <summary>
@@ -99,6 +105,9 @@ namespace BocciaCoaching.Services.Organizations
                 .First(v => !string.IsNullOrWhiteSpace(v))!;
             return url.EndsWith('/') ? url : url + "/";
         }
+
+        /// <summary>ES: Enlace que abre el registro con el correo y el rol del equipo biomédico ya elegidos.</summary>
+        private string BiomedRegisterLink(string email) => $"{WebLink()}?equipo=biomedico&email={Uri.EscapeDataString(email)}";
 
         private static string? CleanEmail(string? email)
         {
@@ -560,7 +569,11 @@ namespace BocciaCoaching.Services.Organizations
         {
             var inviter = await context.Users.AsNoTracking().Where(u => u.UserId == inviterId)
                 .Select(u => (u.FirstName + " " + u.LastName).Trim()).FirstOrDefaultAsync(ct);
-            await mail.OrganizationInvitationAsync(member.Email!, user?.FirstName, org.Name, RoleLabel(member.Role), inviter, WebLink(), user != null);
+            if (member.Role == "biomed")
+                await mail.BiomedInvitationAsync(member.Email!, user?.FirstName, org.Name, BiomedCatalog.SpecialtyLabel(member.Specialty),
+                    inviter, BiomedRegisterLink(member.Email!), user != null, WebLink());
+            else
+                await mail.OrganizationInvitationAsync(member.Email!, user?.FirstName, org.Name, RoleLabel(member.Role), inviter, WebLink(), user != null);
             if (user != null)
                 await notifier.NotifyAsync(user.UserId, inviterId, NotificationKinds.Team,
                     $"{org.Name} te invita",
@@ -815,6 +828,33 @@ namespace BocciaCoaching.Services.Organizations
                 "¡Tu perfil está verificado!",
                 $"{org.Name} avaló tu perfil. Ya aparece la insignia de verificado junto a tu nombre.",
                 org.OrganizationId, ct, "verification");
+        }
+
+        public async Task<bool> HasPendingBiomedInvitationAsync(string? email, CancellationToken ct = default)
+        {
+            var e = CleanEmail(email);
+            return e != null && await context.OrganizationMembers.AnyAsync(m =>
+                m.Role == "biomed" && m.Status == "invited" && m.Email == e, ct);
+        }
+
+        public async Task<int> ClaimBiomedInvitationsAsync(string? email, CancellationToken ct = default)
+        {
+            var e = CleanEmail(email);
+            if (e == null) return 0;
+            var user = await context.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == e && u.DeletedAt == null, ct);
+            if (user == null) return 0;
+            var pending = await context.OrganizationMembers.AsNoTracking()
+                .Where(m => m.Role == "biomed" && m.Status == "invited" && (m.Email == e || m.UserId == user.UserId))
+                .Select(m => m.OrganizationMemberId)
+                .ToListAsync(ct);
+            var accepted = 0;
+            foreach (var id in pending)
+            {
+                var r = await AcceptAsync(user.UserId, id, ct);
+                if (r.Success) accepted++;
+            }
+            return accepted;
         }
 
         /// <summary>ES: Sin otra membresía activa en un equipo biomédico, la cuenta pierde ese rol de la app.</summary>

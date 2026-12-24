@@ -164,4 +164,24 @@ public class BiomedTests
         seenByLaura.Problems.Single().Status.Should().Be("closed");
         (await c.Bio.AthleteAsync(Coach, c.OrgId, Nicol, Hoy)).Data!.Notes.Should().HaveCount(2);
     }
+
+    [Fact]
+    public async Task Quien_crea_la_cuenta_con_la_invitacion_entra_directo_al_equipo()
+    {
+        var c = await SetupAsync();
+        (await c.Orgs.HasPendingBiomedInvitationAsync("nueva@x.com")).Should().BeFalse();
+        (await c.Orgs.InviteAsync(LigaAdmin, c.OrgId, new InviteOrgMemberDto { Email = "nueva@x.com", Role = "biomed", Specialty = "doctor" }))
+            .Success.Should().BeTrue();
+        (await c.Orgs.HasPendingBiomedInvitationAsync(" Nueva@X.com ")).Should().BeTrue();
+
+        // La cuenta se crea solo con el rol del equipo biomédico.
+        var id = Guid.NewGuid();
+        c.Db.Users.Add(new User { UserId = id, FirstName = "Diana", LastName = "R", Email = "nueva@x.com", CreatedAt = DateTime.UtcNow });
+        c.Db.UserRoles.Add(new UserRol { Id = Guid.NewGuid(), UserId = id, RolId = RoleIds.Biomedical, DateCreation = DateTime.UtcNow });
+        await c.Db.SaveChangesAsync();
+
+        (await c.Orgs.ClaimBiomedInvitationsAsync("nueva@x.com")).Should().Be(1);
+        (await c.Bio.MyMembershipsAsync(id)).Data!.Single().Specialty.Should().Be("doctor");
+        (await c.Orgs.HasPendingBiomedInvitationAsync("nueva@x.com")).Should().BeFalse();
+    }
 }

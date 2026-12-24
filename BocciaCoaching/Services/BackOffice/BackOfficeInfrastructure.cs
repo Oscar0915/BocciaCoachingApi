@@ -219,6 +219,17 @@ namespace BocciaCoaching.Services.BackOffice
                 ? $"Entra a la app y acepta la invitación: <a href=\"{E(link)}\">{E(link)}</a>"
                 : $"Crea tu cuenta con este correo en <a href=\"{E(link)}\">{E(link)}</a> y luego acepta la invitación en la app.");
 
+        /// <summary>ES: Invitación al equipo biomédico: sin plan ni rendimiento; cada atleta decide si lo autoriza.</summary>
+        public Task BiomedInvitationAsync(string email, string? name, string organization, string specialty,
+            string? inviter, string registerLink, bool hasAccount, string appLink) => SendAsync(email, name ?? string.Empty,
+            $"{organization} te invita a su equipo biomédico",
+            string.IsNullOrWhiteSpace(name) ? "Hola," : $"Hola {E(name)},",
+            $"{(string.IsNullOrWhiteSpace(inviter) ? "La entidad" : E(inviter) + ", de")} <b>{E(organization)}</b> te invitó a su equipo biomédico como <b>{E(specialty)}</b> en Boccia Coaching.",
+            "Podrás ver el bienestar diario de sus atletas y llevar su historia clínica (lesiones, notas y antecedentes). Cada atleta decide si te autoriza; el entrenador solo ve si el atleta puede entrenar.",
+            hasAccount
+                ? $"Entra a la app y acepta la invitación en Perfil › Mis entidades: <a href=\"{E(appLink)}\">{E(appLink)}</a>"
+                : $"Crea tu cuenta con este correo como profesional de la salud: <a href=\"{E(registerLink)}\">{E(registerLink)}</a>. Al terminar quedas dentro del equipo, sin pasos extra.");
+
         public Task OrganizationAdminAddedAsync(string? email, string? name, string organization, string link) => SendAsync(email, name,
             $"Ahora administras {organization} en Boccia Coaching",
             $"Hola {E(name)},",

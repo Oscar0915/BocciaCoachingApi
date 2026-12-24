@@ -7,6 +7,7 @@ using BocciaCoaching.Models.DTO.User.Atlhete;
 using BocciaCoaching.Repositories.Interfaces;
 using BocciaCoaching.Services.Interfaces;
 using BocciaCoaching.Services.Notifications;
+using BocciaCoaching.Services.Organizations;
 using BocciaCoaching.Utils;
 using FirebaseAdmin.Auth;
 using System.Security.Cryptography;
@@ -19,26 +20,42 @@ namespace BocciaCoaching.Services
         private readonly INotificationService _notificationService;
         private readonly IFirebaseAuthenticationService _firebaseAuthenticationService;
         private readonly ITeamInvitationService _teamInvitations;
+        private readonly IOrganizationService? _organizations;
 
         public UserService(
             IUserRepository repository,
             INotificationService notificationService,
             IFirebaseAuthenticationService firebaseAuthenticationService,
-            ITeamInvitationService teamInvitations)
+            ITeamInvitationService teamInvitations,
+            IOrganizationService? organizations = null)
         {
             _repository = repository;
             _notificationService = notificationService;
             _firebaseAuthenticationService = firebaseAuthenticationService;
             _teamInvitations = teamInvitations;
+            _organizations = organizations;
+        }
+
+        /// <summary>
+        /// ES: Rol con que se puede crear una cuenta: entrenador o atleta; equipo biomédico solo si una
+        /// entidad invitó ese correo a su equipo biomédico. Devuelve el mensaje de error, si lo hay.
+        /// </summary>
+        private async Task<string?> CheckRegistrationRoleAsync(Guid rol, string? email)
+        {
+            if (rol == RoleIds.Coach || rol == RoleIds.Athlete) return null;
+            if (rol != RoleIds.Biomedical) return "El rol debe ser entrenador o atleta";
+            return _organizations != null && await _organizations.HasPendingBiomedInvitationAsync(email)
+                ? null
+                : "Ese correo no tiene una invitación al equipo biomédico. Pídele a la entidad que te invite con este correo.";
         }
 
         public async Task<ResponseContract<bool>> AddUser(InfoUserRegisterDto userDto)
         {
-            // El registro público solo permite entrenador o atleta: nadie puede auto-asignarse Admin.
-            if (userDto.Rol != RoleIds.Coach && userDto.Rol != RoleIds.Athlete)
-                return ResponseContract<bool>.Fail("El rol debe ser entrenador o atleta");
-
+            // El registro público solo permite entrenador o atleta (o equipo biomédico con invitación):
+            // nadie puede auto-asignarse Admin.
             userDto.Email = (userDto.Email ?? string.Empty).Trim();
+            if (await CheckRegistrationRoleAsync(userDto.Rol, userDto.Email) is { } roleError)
+                return ResponseContract<bool>.Fail(roleError);
             userDto.Name = (userDto.Name ?? string.Empty).Trim();
             if (!IsValidEmail(userDto.Email))
                 return ResponseContract<bool>.Fail("El correo electrónico no es válido");
@@ -49,7 +66,7 @@ namespace BocciaCoaching.Services
             if (passwordError != null)
                 return ResponseContract<bool>.Fail(passwordError);
 
-            var category = NormalizeRegistrationCategory(userDto.Category, userDto.Rol);
+            var category = NormalizeRegistrationCategory(userDto.Rol == RoleIds.Biomedical ? null : userDto.Category, userDto.Rol);
             if (!category.Success)
                 return ResponseContract<bool>.Fail(category.Message);
             userDto.Category = category.Data;
@@ -58,6 +75,9 @@ namespace BocciaCoaching.Services
             // Invitaciones a equipos que le enviaron a este correo (o la del enlace): pasan a sus notificaciones.
             if (result.Success)
                 await _teamInvitations.ClaimForNewAccountAsync(userDto.Email, userDto.InviteToken);
+            // Equipo biomédico: entra directo a la entidad que lo invitó.
+            if (result.Success && userDto.Rol == RoleIds.Biomedical && _organizations != null)
+                await _organizations.ClaimBiomedInvitationsAsync(userDto.Email);
             return result;
         }
 
@@ -104,16 +124,18 @@ namespace BocciaCoaching.Services
             if (string.IsNullOrWhiteSpace(request.Name))
                 return ResponseContract<bool>.Fail("El nombre es requerido");
 
-            if (request.Rol != RoleIds.Coach && request.Rol != RoleIds.Athlete)
+            if (request.Rol != RoleIds.Coach && request.Rol != RoleIds.Athlete && request.Rol != RoleIds.Biomedical)
                 return ResponseContract<bool>.Fail("El rol debe ser entrenador o atleta");
 
-            var category = NormalizeRegistrationCategory(request.Category, request.Rol);
+            var category = NormalizeRegistrationCategory(request.Rol == RoleIds.Biomedical ? null : request.Category, request.Rol);
             if (!category.Success)
                 return ResponseContract<bool>.Fail(category.Message);
 
             var verification = await VerifyGoogleIdentity(request.IdToken);
             if (!verification.Success)
                 return ResponseContract<bool>.Fail(verification.Message);
+            if (await CheckRegistrationRoleAsync(request.Rol, verification.Data.Email) is { } roleError)
+                return ResponseContract<bool>.Fail(roleError);
 
             var result = await _repository.AddUser(new InfoUserRegisterDto
             {
@@ -129,6 +151,8 @@ namespace BocciaCoaching.Services
             });
             if (result.Success)
                 await _teamInvitations.ClaimForNewAccountAsync(verification.Data.Email, request.InviteToken);
+            if (result.Success && request.Rol == RoleIds.Biomedical && _organizations != null)
+                await _organizations.ClaimBiomedInvitationsAsync(verification.Data.Email);
             return result;
         }
 
