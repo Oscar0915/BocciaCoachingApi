@@ -141,4 +141,70 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Logro del palmarés creado con este resultado (solo los atletas de quien la registra).</summary>
         public Guid? AchievementId { get; set; }
     }
+
+    /// <summary>
+    /// ES: Atleta convocado que todavía no tiene cuenta. Con correo se une solo al registrarse con él;
+    /// si no, por nombre, cuando quien gestiona la competencia confirma la coincidencia.
+    /// </summary>
+    [Table("CompetitionGuest")]
+    public class CompetitionGuest
+    {
+        [Key]
+        public Guid CompetitionGuestId { get; set; } = Guid.NewGuid();
+
+        public Guid CompetitionId { get; set; }
+
+        [MaxLength(100)]
+        public string FirstName { get; set; } = string.Empty;
+
+        [MaxLength(100)]
+        public string LastName { get; set; } = string.Empty;
+
+        /// <summary>ES: BC1 | BC2 | BC3 | BC4, si se indicó.</summary>
+        [MaxLength(10)]
+        public string? Category { get; set; }
+
+        /// <summary>ES: Correo del atleta (o de su acudiente), en minúsculas.</summary>
+        [MaxLength(256)]
+        public string? Email { get; set; }
+
+        public Guid CreatedById { get; set; }
+        public DateTime CreatedAt { get; set; }
+
+        /// <summary>ES: Cuenta con la que quedó unido; desde ahí es un convocado más.</summary>
+        public Guid? LinkedUserId { get; set; }
+        public DateTime? LinkedAt { get; set; }
+    }
+
+    /// <summary>
+    /// ES: Posible cuenta para alguien sin cuenta de la competencia (un convocado o un participante
+    /// escrito a mano), encontrada por el nombre. Nunca se une sola: la confirma quien gestiona.
+    /// </summary>
+    [Table("CompetitionMatch")]
+    public class CompetitionMatch
+    {
+        [Key]
+        public Guid CompetitionMatchId { get; set; } = Guid.NewGuid();
+
+        public Guid CompetitionId { get; set; }
+
+        /// <summary>ES: guest (convocado sin cuenta) | member (participante de la tabla).</summary>
+        [MaxLength(8)]
+        public string SourceKind { get; set; } = "guest";
+
+        public Guid SourceId { get; set; }
+
+        public Guid CandidateUserId { get; set; }
+
+        /// <summary>ES: Además del nombre coincide la categoría.</summary>
+        public bool SameCategory { get; set; }
+
+        /// <summary>ES: pending | linked | dismissed</summary>
+        [MaxLength(10)]
+        public string Status { get; set; } = "pending";
+
+        public DateTime CreatedAt { get; set; }
+        public Guid? DecidedById { get; set; }
+        public DateTime? DecidedAt { get; set; }
+    }
 }

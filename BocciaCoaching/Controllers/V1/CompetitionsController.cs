@@ -74,6 +74,30 @@ namespace BocciaCoaching.Controllers.V1
             => FromResult(await service.RemoveEntryAsync(User.GetUserId(), id, entryId, ct));
 
         /// <summary>Pasa los puestos de sus atletas al palmarés, les avisa y marca la competencia como realizada.</summary>
+        /// <summary>Convocar a un atleta que todavía no tiene cuenta.</summary>
+        [HttpPost("{id:guid}/guests")]
+        public async Task<ActionResult<ResponseContract<CompetitionDto>>> AddGuest(Guid id, SaveCompetitionGuestDto dto, CancellationToken ct)
+            => FromResult(await service.AddGuestAsync(User.GetUserId(), id, dto, ct));
+
+        [HttpDelete("{id:guid}/guests/{guestId:guid}")]
+        public async Task<ActionResult<ResponseContract<CompetitionDto>>> RemoveGuest(Guid id, Guid guestId, CancellationToken ct)
+            => FromResult(await service.RemoveGuestAsync(User.GetUserId(), id, guestId, ct));
+
+        /// <summary>Posibles cuentas (por el nombre) de quienes no tenían cuenta en la competencia.</summary>
+        [HttpGet("{id:guid}/matches")]
+        public async Task<ActionResult<ResponseContract<List<CompetitionMatchDto>>>> Matches(Guid id, CancellationToken ct)
+            => FromResult(await service.MatchesAsync(User.GetUserId(), id, ct));
+
+        /// <summary>«Es la misma persona»: une a quien no tenía cuenta con esa cuenta.</summary>
+        [HttpPost("{id:guid}/matches/{matchId:guid}/link")]
+        public async Task<ActionResult<ResponseContract<List<CompetitionMatchDto>>>> LinkMatch(Guid id, Guid matchId, CancellationToken ct)
+            => FromResult(await service.DecideMatchAsync(User.GetUserId(), id, matchId, true, ct));
+
+        /// <summary>«No es»: la sugerencia no vuelve a aparecer.</summary>
+        [HttpPost("{id:guid}/matches/{matchId:guid}/dismiss")]
+        public async Task<ActionResult<ResponseContract<List<CompetitionMatchDto>>>> DismissMatch(Guid id, Guid matchId, CancellationToken ct)
+            => FromResult(await service.DecideMatchAsync(User.GetUserId(), id, matchId, false, ct));
+
         [HttpPost("{id:guid}/entries/publish")]
         public async Task<ActionResult<ResponseContract<CompetitionBoardDto>>> PublishEntries(Guid id, CancellationToken ct)
             => FromResult(await service.PublishEntriesAsync(User.GetUserId(), id, ct));

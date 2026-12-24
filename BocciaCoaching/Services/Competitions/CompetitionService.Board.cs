@@ -258,6 +258,7 @@ namespace BocciaCoaching.Services.Competitions
             // Quien sigue conserva su logro; el de quien sale se borra.
             var gone = old.Where(o => o.LinkedUserId == null || !linked.Contains(o.LinkedUserId.Value)).ToList();
             await DropAchievementsAsync(c, gone, ct);
+            await DropMatchesAsync(gone.Select(m => m.CompetitionEntryMemberId).ToList(), ct);
             context.CompetitionEntryMembers.RemoveRange(gone);
             for (var i = 0; i < members.Count; i++)
             {
@@ -280,6 +281,7 @@ namespace BocciaCoaching.Services.Competitions
             c.ResultsPending = true;
             c.UpdatedAt = DateTime.UtcNow;
             await context.SaveChangesAsync(ct);
+            if (members.Any(m => m.UserId == null)) await RefreshMatchesAsync(c, ct);
             return ResponseContract<CompetitionBoardDto>.Ok(await BoardOfAsync(userId, c, true, ct), "Participante guardado");
         }
 
@@ -293,6 +295,7 @@ namespace BocciaCoaching.Services.Competitions
             if (entry == null) return ResponseContract<CompetitionBoardDto>.NotFound("No existe ese participante.");
             var members = await context.CompetitionEntryMembers.Where(m => m.CompetitionEntryId == entryId).ToListAsync(ct);
             await DropAchievementsAsync(c, members, ct);
+            await DropMatchesAsync(members.Select(m => m.CompetitionEntryMemberId).ToList(), ct);
             context.CompetitionEntryMembers.RemoveRange(members);
             context.CompetitionEntries.Remove(entry);
             c.ResultsPending = true;
@@ -455,6 +458,8 @@ namespace BocciaCoaching.Services.Competitions
                 // El atleta ve la tabla, no las notas ni los datos de gestión.
                 competition.Notes = null;
                 competition.Athletes = competition.Athletes.Where(a => a.AthleteId == userId).ToList();
+                competition.Guests = new();
+                competition.PendingMatches = 0;
             }
             return new CompetitionBoardDto
             {
