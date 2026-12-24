@@ -20,6 +20,9 @@ namespace BocciaCoaching.Services.Competitions
         public string? Category { get; set; }
         public string? Modality { get; set; }
         public string? Location { get; set; }
+
+        /// <summary>ES: Sede del catálogo de división política (municipio, departamento o país).</summary>
+        public string? PlaceCode { get; set; }
         public DateTime StartDate { get; set; }
         public DateTime? EndDate { get; set; }
         public string? Notes { get; set; }
@@ -64,6 +67,7 @@ namespace BocciaCoaching.Services.Competitions
         public string? Category { get; set; }
         public string? Modality { get; set; }
         public string? Location { get; set; }
+        public string? PlaceCode { get; set; }
         public DateTime StartDate { get; set; }
         public DateTime? EndDate { get; set; }
         public string? Notes { get; set; }
@@ -188,7 +192,9 @@ namespace BocciaCoaching.Services.Competitions
             c.Level = level;
             c.Category = NormalizeCategories(dto.Category);
             c.Modality = Clip(dto.Modality, 20);
-            c.Location = Clip(dto.Location, 150);
+            // La sede sale del catálogo; el texto queda para mostrarla (o es el escrito antes a mano).
+            c.PlaceCode = BocciaCoaching.Services.Geo.GeoCatalog.CleanCode(dto.PlaceCode);
+            c.Location = Clip(dto.Location, 150) ?? Clip(BocciaCoaching.Services.Geo.GeoCatalog.DisplayOf(c.PlaceCode), 150);
             c.StartDate = dto.StartDate.Date;
             c.EndDate = dto.EndDate?.Date;
             c.Notes = Clip(dto.Notes, 1000);
@@ -491,6 +497,7 @@ namespace BocciaCoaching.Services.Competitions
                 Category = c.Category,
                 Modality = c.Modality,
                 Location = c.Location,
+                PlaceCode = c.PlaceCode,
                 StartDate = DateTime.SpecifyKind(c.StartDate, DateTimeKind.Utc),
                 EndDate = c.EndDate is { } e ? DateTime.SpecifyKind(e, DateTimeKind.Utc) : null,
                 Notes = c.Notes,

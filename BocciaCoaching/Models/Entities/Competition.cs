@@ -33,6 +33,10 @@ namespace BocciaCoaching.Models.Entities
         [MaxLength(150)]
         public string? Location { get; set; }
 
+        /// <summary>ES: Sede en el catálogo de división política: municipio (DIVIPOLA/IBGE), ISO 3166-2 o país.</summary>
+        [MaxLength(10)]
+        public string? PlaceCode { get; set; }
+
         public DateTime StartDate { get; set; }
 
         public DateTime? EndDate { get; set; }
