@@ -306,6 +306,12 @@ builder.Services.AddScoped<BocciaCoaching.Services.Organizations.IOrgAnnouncemen
 builder.Services.AddScoped<BocciaCoaching.Services.Competitions.ICompetitionService, BocciaCoaching.Services.Competitions.CompetitionService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Rankings.IRankingService, BocciaCoaching.Services.Rankings.RankingService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Rankings.IAdminRankingService, BocciaCoaching.Services.Rankings.AdminRankingService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Rankings.IWorldBocciaImportService, BocciaCoaching.Services.Rankings.WorldBocciaImportService>();
+builder.Services.AddHttpClient<BocciaCoaching.Services.Rankings.IWorldBocciaClient, BocciaCoaching.Services.Rankings.WorldBocciaClient>(c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(40);
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("BocciaCoaching/1.0 (+https://bocciacoaching.com)");
+});
 builder.Services.AddScoped<BocciaCoaching.Infrastructure.Audit.IAdminAuditService, BocciaCoaching.Infrastructure.Audit.AdminAuditService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Reminders.IReminderSettingsService, BocciaCoaching.Services.Reminders.ReminderSettingsService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Reminders.ReminderScanService>();
