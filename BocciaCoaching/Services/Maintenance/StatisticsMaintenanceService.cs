@@ -1,5 +1,6 @@
 using BocciaCoaching.Data;
 using BocciaCoaching.Models.Entities;
+using BocciaCoaching.Repositories.Subscriptions;
 using BocciaCoaching.Utils;
 using Microsoft.EntityFrameworkCore;
 
@@ -53,6 +54,7 @@ namespace BocciaCoaching.Services.Maintenance
             await RecalculateStrengthAsync(result, ct);
             await RecalculateDirectionAsync(result, ct);
             await BackfillGeoAsync(ct);
+            await FixRegistrationDataAsync(ct);
             await ForceChangeOfLegacyDefaultPasswordAsync(ct);
 
             logger.LogInformation(
@@ -1809,6 +1811,30 @@ namespace BocciaCoaching.Services.Maintenance
             if (changed > 0)
                 logger.LogInformation("División política: {Users} usuarios y {Teams} equipos revisados, {Changed} actualizados",
                     users.Count, teams.Count, changed);
+        }
+
+        /// <summary>
+        /// ES: El registro desde la app guardaba el documento como un Guid en ceros y no guardaba la fecha de
+        /// creación. Quita ese documento y recupera la fecha solo de datos escritos en el mismo registro: la
+        /// aceptación de términos o la suscripción inicial. Sin ellos queda vacía, no se inventa. Idempotente.
+        /// </summary>
+        public async Task FixRegistrationDataAsync(CancellationToken ct = default)
+        {
+            var emptyDni = Guid.Empty.ToString();
+            var users = await context.Users
+                .Where(u => u.Dni == emptyDni || u.CreatedAt == DateTime.MinValue)
+                .ToListAsync(ct);
+            foreach (var u in users)
+            {
+                if (u.Dni == emptyDni) u.Dni = null;
+                if (u.CreatedAt != DateTime.MinValue) continue;
+                var registered = u.TermsAcceptedAt ?? await context.Subscriptions
+                    .Where(s => s.UserId == u.UserId && s.Notes == DefaultPlanAssigner.Note)
+                    .OrderBy(s => s.CreatedAt).Select(s => (DateTime?)s.CreatedAt).FirstOrDefaultAsync(ct);
+                if (registered is { } date) u.CreatedAt = date;
+            }
+            var changed = await context.SaveChangesAsync(ct);
+            if (changed > 0) logger.LogInformation("Registro de usuarios: {Changed} cuentas corregidas", changed);
         }
 
         private Task<int> BackfillAthletesAsync(CancellationToken ct) =>
