@@ -34,6 +34,7 @@ namespace BocciaCoaching.Data
 
         // Subscription entities
         public DbSet<SubscriptionType> SubscriptionTypes { get; set; }
+        public DbSet<FeatureAvailability> FeatureAvailabilities { get; set; }
         public DbSet<Subscription> Subscriptions { get; set; }
         public DbSet<Payment> Payments { get; set; }
 
