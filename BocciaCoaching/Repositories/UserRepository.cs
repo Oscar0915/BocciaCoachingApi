@@ -32,13 +32,19 @@ namespace BocciaCoaching.Repositories
                 var (place, _) = BocciaCoaching.Services.Geo.GeoCatalog.Current!.Normalize(
                     userDto.CountryCode, null, null, null, countryText: userDto.Region);
 
+                // Nombres y apellidos: como llegan por separado o, si viene un solo texto, separados.
+                var first = userDto.FirstName?.Trim();
+                var last = userDto.LastName?.Trim();
+                if (string.IsNullOrEmpty(first))
+                    (first, last) = BocciaCoaching.Utils.PersonName.Split(userDto.Name);
                 var user = new User
                 {
                     Email = userDto.Email,
                     Password = passwordHash,
                     Country = place.CountryName ?? (string.IsNullOrWhiteSpace(userDto.Region) ? DefaultRegion : userDto.Region),
                     CountryCode = place.CountryCode,
-                    FirstName = string.IsNullOrWhiteSpace(userDto.Name) ? DefaultName : userDto.Name,
+                    FirstName = string.IsNullOrEmpty(first) ? DefaultName : first,
+                    LastName = string.IsNullOrEmpty(last) ? null : last,
                     Dni = new Guid().ToString(),
                     Category = string.IsNullOrWhiteSpace(userDto.Category) ? null : userDto.Category,
                     TermsAcceptedAt = userDto.AcceptTerms ? DateTime.UtcNow : null,
