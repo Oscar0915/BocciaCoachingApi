@@ -53,6 +53,7 @@ namespace BocciaCoaching.Services.Maintenance
             await RecalculateStrengthAsync(result, ct);
             await RecalculateDirectionAsync(result, ct);
             await BackfillGeoAsync(ct);
+            await SplitLegacyNamesAsync(ct);
             await ForceChangeOfLegacyDefaultPasswordAsync(ct);
 
             logger.LogInformation(
@@ -1809,6 +1810,40 @@ namespace BocciaCoaching.Services.Maintenance
             if (changed > 0)
                 logger.LogInformation("División política: {Users} usuarios y {Teams} equipos revisados, {Changed} actualizados",
                     users.Count, teams.Count, changed);
+        }
+
+        // ── Nombres y apellidos ───────────────────────────────────────────
+
+        /// <summary>
+        /// ES: Cuentas creadas cuando el registro guardaba el nombre completo en FirstName: lo separa en
+        /// nombres y apellidos con las mismas reglas del registro (<see cref="BocciaCoaching.Utils.PersonName"/>).
+        /// Solo toca cuentas sin apellido y con más de una palabra en el nombre, así que es idempotente.
+        /// </summary>
+        private async Task SplitLegacyNamesAsync(CancellationToken ct)
+        {
+            try
+            {
+                var users = await context.Users
+                    .Where(u => u.DeletedAt == null && (u.LastName == null || u.LastName == "") &&
+                                u.FirstName != null && u.FirstName.Trim().Contains(" "))
+                    .ToListAsync(ct);
+                var changed = 0;
+                foreach (var u in users)
+                {
+                    var (first, last) = BocciaCoaching.Utils.PersonName.Split(u.FirstName);
+                    if (string.IsNullOrEmpty(first) || string.IsNullOrEmpty(last)) continue;
+                    u.FirstName = first;
+                    u.LastName = last;
+                    changed++;
+                }
+                if (changed == 0) return;
+                await context.SaveChangesAsync(ct);
+                logger.LogInformation("Nombres: {Count} cuentas separadas en nombres y apellidos", changed);
+            }
+            catch (Exception e)
+            {
+                logger.LogWarning(e, "No se pudieron separar los nombres de las cuentas anteriores");
+            }
         }
 
         private Task<int> BackfillAthletesAsync(CancellationToken ct) =>
