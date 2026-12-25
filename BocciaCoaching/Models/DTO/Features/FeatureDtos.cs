@@ -12,6 +12,18 @@ namespace BocciaCoaching.Models.DTO.Features
 
         /// <summary>ES: Revisión del catálogo en que se agregó (el back office marca como "Nueva" las posteriores al plan).</summary>
         public int Since { get; set; } = 1;
+
+        /// <summary>
+        /// ES: Disponible en la app. Si el administrador la apaga, no se ofrece en los planes y no aparece
+        /// en la app para nadie. Las fijas (<see cref="IsCore"/>) siempre están disponibles.
+        /// </summary>
+        public bool Available { get; set; } = true;
+    }
+
+    /// <summary>ES: PUT /api/v1/features/{key}/availability</summary>
+    public class FeatureAvailabilityDto
+    {
+        public bool Available { get; set; }
     }
 
     /// <summary>ES: Plan resumido, para invitar a cambiar de plan.</summary>
@@ -28,6 +40,9 @@ namespace BocciaCoaching.Models.DTO.Features
     public class UserFeatureDto : FeatureDto
     {
         public bool Enabled { get; set; }
+
+        /// <summary>ES: Apagada para toda la app: no se muestra (ni con candado).</summary>
+        public bool Hidden { get; set; }
 
         /// <summary>ES: Planes activos que la incluyen (vacío si ya la tiene o si es core).</summary>
         public List<FeaturePlanDto> AvailableIn { get; set; } = new();

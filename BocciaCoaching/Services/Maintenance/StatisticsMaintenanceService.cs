@@ -1274,6 +1274,16 @@ namespace BocciaCoaching.Services.Maintenance
                     INDEX `IX_RankingClaim_User` (`UserId`, `RankingPublicationId`)
                 ) CHARACTER SET = utf8mb4;
                 """, ct);
+            // Funcionalidades apagadas para toda la app desde el back office (sin fila = disponible).
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS `FeatureAvailability` (
+                    `FeatureKey`  varchar(80) NOT NULL,
+                    `Available`   tinyint(1) NOT NULL DEFAULT 1,
+                    `UpdatedAt`   datetime(6) NOT NULL,
+                    `UpdatedById` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL,
+                    PRIMARY KEY (`FeatureKey`)
+                ) CHARACTER SET = utf8mb4;
+                """, ct);
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS `CompetitionGuest` (
                     `CompetitionGuestId` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,

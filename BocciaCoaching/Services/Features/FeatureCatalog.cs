@@ -33,7 +33,7 @@ namespace BocciaCoaching.Services.Features
     public static class FeatureCatalog
     {
         /// <summary>ES: Revisión del catálogo. Súbela cada vez que agregues funcionalidades.</summary>
-        public const int Revision = 4;
+        public const int Revision = 5;
 
         public const string GroupMain = "Principal";
         public const string GroupEvaluations = "Evaluaciones";
@@ -82,6 +82,10 @@ namespace BocciaCoaching.Services.Features
             new("coach.ranking", AuthRoles.Coach, GroupAnalysis, "Ranking",
                 "Ranking mundial y nacional, con los puestos de sus atletas.", Since: 4),
 
+            // Revisión 5 (diciembre 2026)
+            new("coach.competitions", AuthRoles.Coach, GroupMain, "Competencias",
+                "Torneos: convocatoria (con o sin cuenta), participantes, puestos y palmarés.", Since: 5),
+
             // ── Deportista ─────────────────────────────────────────────
             new("athlete.dashboard", AuthRoles.Athlete, GroupMain, "Inicio",
                 "Resumen personal, próximas sesiones y efectividad.", IsCore: true),
@@ -103,6 +107,10 @@ namespace BocciaCoaching.Services.Features
             // Revisión 4 (diciembre 2026)
             new("athlete.ranking", AuthRoles.Athlete, GroupAnalysis, "Ranking",
                 "Ranking mundial y de su país, y el puesto en el que está.", Since: 4),
+
+            // Revisión 5 (diciembre 2026)
+            new("athlete.competitions", AuthRoles.Athlete, GroupMain, "Mis competencias",
+                "Competencias a las que lo convocaron, con fechas, sede y su resultado.", Since: 5),
         ];
 
         private static readonly Dictionary<string, FeatureDefinition> ByKey =
