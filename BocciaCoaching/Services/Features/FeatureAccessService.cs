@@ -4,13 +4,20 @@ using BocciaCoaching.Models.Entities;
 using BocciaCoaching.Data;
 using BocciaCoaching.Repositories.Interfaces;
 using BocciaCoaching.Services.Organizations;
+using Microsoft.EntityFrameworkCore;
 
 namespace BocciaCoaching.Services.Features
 {
     public interface IFeatureAccessService
     {
-        /// <summary>ES: Catálogo completo (para el back office).</summary>
-        ResponseContract<List<FeatureDto>> GetCatalog();
+        /// <summary>ES: Catálogo completo con su disponibilidad (para el back office y la app).</summary>
+        Task<ResponseContract<List<FeatureDto>>> GetCatalogAsync(CancellationToken cancellationToken);
+
+        /// <summary>
+        /// ES: Enciende o apaga una funcionalidad para toda la app (solo administradores). Apagada no se
+        /// ofrece en los planes y no aparece en la app; las fijas no se pueden apagar.
+        /// </summary>
+        Task<ResponseContract<List<FeatureDto>>> SetAvailabilityAsync(Guid adminId, string key, bool available, CancellationToken cancellationToken);
 
         /// <summary>ES: Funcionalidades de los roles del usuario, habilitadas o bloqueadas según su plan.</summary>
         Task<ResponseContract<MyFeaturesDto>> GetForUserAsync(Guid userId, IEnumerable<string> roles, CancellationToken cancellationToken);
@@ -27,8 +34,35 @@ namespace BocciaCoaching.Services.Features
     /// </summary>
     public sealed class FeatureAccessService(ISubscriptionRepository subscriptions, ApplicationDbContext context) : IFeatureAccessService
     {
-        public ResponseContract<List<FeatureDto>> GetCatalog()
-            => ResponseContract<List<FeatureDto>>.Ok(FeatureCatalog.All.Select(ToDto).ToList(), "Catálogo de funcionalidades");
+        public async Task<ResponseContract<List<FeatureDto>>> GetCatalogAsync(CancellationToken cancellationToken)
+        {
+            var off = await FeatureAvailabilityCache.OffAsync(context, cancellationToken);
+            return ResponseContract<List<FeatureDto>>.Ok(
+                FeatureCatalog.All.Select(f => ToDto(f, off)).ToList(), "Catálogo de funcionalidades");
+        }
+
+        public async Task<ResponseContract<List<FeatureDto>>> SetAvailabilityAsync(Guid adminId, string key, bool available, CancellationToken cancellationToken)
+        {
+            var feature = FeatureCatalog.Find(key);
+            if (feature is null) return ResponseContract<List<FeatureDto>>.NotFound("No existe esa funcionalidad.");
+            if (feature.IsCore && !available)
+                return ResponseContract<List<FeatureDto>>.Invalid($"\"{feature.Name}\" es fija: no se puede apagar.");
+
+            var row = await context.FeatureAvailabilities.FirstOrDefaultAsync(x => x.FeatureKey == feature.Key, cancellationToken);
+            if (row is null)
+            {
+                row = new FeatureAvailability { FeatureKey = feature.Key };
+                context.FeatureAvailabilities.Add(row);
+            }
+            row.Available = available;
+            row.UpdatedAt = DateTime.UtcNow;
+            row.UpdatedById = adminId;
+            await context.SaveChangesAsync(cancellationToken);
+            FeatureAvailabilityCache.Invalidate();
+            var catalog = await GetCatalogAsync(cancellationToken);
+            return ResponseContract<List<FeatureDto>>.Ok(catalog.Data!,
+                available ? $"\"{feature.Name}\" está disponible" : $"\"{feature.Name}\" quedó apagada en la app");
+        }
 
         public async Task<ResponseContract<MyFeaturesDto>> GetForUserAsync(Guid userId, IEnumerable<string> roles, CancellationToken cancellationToken)
         {
@@ -38,12 +72,15 @@ namespace BocciaCoaching.Services.Features
                 .Select(p => (Plan: p, Features: PlanFeatures.Parse(p.Features)))
                 .ToList();
 
+            var off = await FeatureAvailabilityCache.OffAsync(context, cancellationToken);
             var roleSet = new HashSet<string>(roles, StringComparer.OrdinalIgnoreCase);
             var features = FeatureCatalog.All
                 .Where(f => roleSet.Contains(f.Role))
                 .Select(f =>
                 {
-                    var enabled = plan is null || planFeatures.IsEnabled(f.Key);
+                    // Apagada desde el back office: no está para nadie (ni con candado).
+                    var hidden = !f.IsCore && off.Contains(f.Key);
+                    var enabled = !hidden && (plan is null || planFeatures.IsEnabled(f.Key));
                     var dto = new UserFeatureDto
                     {
                         Key = f.Key,
@@ -54,8 +91,9 @@ namespace BocciaCoaching.Services.Features
                         IsCore = f.IsCore,
                         Since = f.Since,
                         Enabled = enabled,
+                        Hidden = hidden,
                     };
-                    if (!enabled)
+                    if (!enabled && !hidden)
                     {
                         dto.AvailableIn = activePlans
                             .Where(p => p.Plan.SubscriptionTypeId != plan!.SubscriptionTypeId && p.Features.IsEnabled(f.Key))
@@ -78,7 +116,10 @@ namespace BocciaCoaching.Services.Features
 
         public async Task<bool> IsEnabledAsync(Guid userId, string featureKey, CancellationToken cancellationToken)
         {
-            if (!FeatureCatalog.Exists(featureKey)) return false;
+            var feature = FeatureCatalog.Find(featureKey);
+            if (feature is null) return false;
+            if (!feature.IsCore && (await FeatureAvailabilityCache.OffAsync(context, cancellationToken)).Contains(feature.Key))
+                return false;
             var (plan, _) = await ResolveAsync(userId);
             return plan is null || PlanFeatures.Parse(plan.Features).IsEnabled(featureKey);
         }
@@ -112,8 +153,9 @@ namespace BocciaCoaching.Services.Features
                 : (await subscriptions.GetDefaultSubscriptionTypeAsync(), null);
         }
 
-        private static FeatureDto ToDto(FeatureDefinition f) => new()
+        private static FeatureDto ToDto(FeatureDefinition f, IReadOnlySet<string> off) => new()
         {
+            Available = f.IsCore || !off.Contains(f.Key),
             Key = f.Key,
             Role = f.Role,
             Group = f.Group,
@@ -131,5 +173,39 @@ namespace BocciaCoaching.Services.Features
             AnnualPrice = p.AnnualPriceInCents.HasValue ? p.AnnualPriceInCents.Value / 100m : null,
             IsDefault = p.IsDefault,
         };
+    }
+
+    /// <summary>
+    /// ES: Funcionalidades apagadas, en memoria por unos segundos (se consulta en cada petición con
+    /// <see cref="BocciaCoaching.Infrastructure.Auth.RequireFeatureAttribute"/>). Al cambiar una se vacía.
+    /// </summary>
+    internal static class FeatureAvailabilityCache
+    {
+        private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(30);
+        private static volatile Snapshot? _current;
+
+        private sealed record Snapshot(HashSet<string> Off, DateTime At);
+
+        public static void Invalidate() => _current = null;
+
+        public static async Task<IReadOnlySet<string>> OffAsync(ApplicationDbContext context, CancellationToken ct)
+        {
+            var snap = _current;
+            if (snap is not null && DateTime.UtcNow - snap.At < Ttl) return snap.Off;
+            HashSet<string> off;
+            try
+            {
+                off = new HashSet<string>(
+                    await context.FeatureAvailabilities.AsNoTracking().Where(x => !x.Available).Select(x => x.FeatureKey).ToListAsync(ct),
+                    StringComparer.OrdinalIgnoreCase);
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                // Sin la tabla (aún no creada) o sin base: nada apagado.
+                off = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            }
+            _current = new Snapshot(off, DateTime.UtcNow);
+            return off;
+        }
     }
 }

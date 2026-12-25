@@ -145,3 +145,15 @@ public async Task<...> CreateEvaluation(...)
 **La hoja "Mejora tu plan":**
 - Muestra la funcionalidad y los planes que la incluyen, con su precio.
 - El botón **"Solicitar cambio de plan"** crea un ticket de soporte (categoría *Suscripción*) que el equipo atiende desde el back office.
+
+## Funcionalidades disponibles (back office → Funciones por rol)
+
+Antes de armar los planes, el administrador decide qué funcionalidades del catálogo están
+**disponibles** en la app (`PUT /api/v1/features/{key}/availability` con `{ "available": false }`,
+solo rol Admin; se guarda en la tabla `FeatureAvailability`, sin fila = disponible).
+
+- Una funcionalidad **apagada** no se ofrece en ningún plan, la API la rechaza (`[RequireFeature]`)
+  y en `GET /api/v1/features/me` llega con `hidden: true`: la app no la muestra (ni con candado).
+- Las fijas (`isCore`) no se pueden apagar.
+- `GET /api/v1/features/catalog` incluye `available` en cada funcionalidad.
+- La disponibilidad se lee en memoria por 30 s; al cambiarla se renueva.
