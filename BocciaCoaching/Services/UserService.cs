@@ -149,6 +149,8 @@ namespace BocciaCoaching.Services
             {
                 Email = verification.Data.Email,
                 Name = request.Name.Trim(),
+                FirstName = request.FirstName,
+                LastName = request.LastName,
                 Region = request.Region,
                 CountryCode = request.CountryCode,
                 Rol = request.Rol,
