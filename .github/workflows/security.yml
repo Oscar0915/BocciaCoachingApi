@@ -2,7 +2,7 @@ name: Seguridad y pruebas
 
 on:
   push:
-    branches: [master]
+    branches: [master, "ci/ranking"]
   pull_request:
   schedule:
     - cron: "17 11 * * 1" # lunes, para enterarse de vulnerabilidades nuevas
