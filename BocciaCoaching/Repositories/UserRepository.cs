@@ -45,9 +45,9 @@ namespace BocciaCoaching.Repositories
                     CountryCode = place.CountryCode,
                     FirstName = string.IsNullOrEmpty(first) ? DefaultName : first,
                     LastName = string.IsNullOrEmpty(last) ? null : last,
-                    Dni = new Guid().ToString(),
                     Category = string.IsNullOrWhiteSpace(userDto.Category) ? null : userDto.Category,
                     TermsAcceptedAt = userDto.AcceptTerms ? DateTime.UtcNow : null,
+                    CreatedAt = DateTime.UtcNow,
                 };
 
                 await context.Users.AddAsync(user);
@@ -320,7 +320,7 @@ namespace BocciaCoaching.Repositories
                     Address = atlheteInfoSave.Address,
                     Seniority = atlheteInfoSave.Seniority,
                     Status = atlheteInfoSave.Status,
-                    CreatedAt = DateTime.Now,
+                    CreatedAt = DateTime.UtcNow,
                     Password = passwordHash,
                     MustChangePassword = true,
                 };

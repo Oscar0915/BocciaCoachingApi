@@ -67,7 +67,7 @@ namespace BocciaCoaching.Repositories.Admin
             var total = await users.CountAsync(cancellationToken);
 
             var page = await users
-                .OrderByDescending(u => u.CreatedAt)
+                .OrderByDescending(u => u.CreatedAt).ThenBy(u => u.UserId)
                 .Skip(query.Skip)
                 .Take(query.PageSize)
                 .Select(u => new
