@@ -36,7 +36,7 @@ namespace BocciaCoaching.Models.Entities
         /// </summary>
         public double? AverageScore { get; set; }
 
-        /// <summary>ES: Modalidad de mano: una | ambas (null = una mano, evaluaciones anteriores).</summary>
+        /// <summary>ES: Modalidad de mano: una | ambas (dos lanzamientos por zona) | elegir (la mano se elige en cada lanzamiento) (null = una mano, evaluaciones anteriores).</summary>
         [System.ComponentModel.DataAnnotations.MaxLength(10)]
         public string? HandMode { get; set; }
 

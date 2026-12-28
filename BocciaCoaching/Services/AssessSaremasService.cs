@@ -53,7 +53,7 @@ namespace BocciaCoaching.Services
         {
             try
             {
-                var (handMode, hand, handError) = EvaluationHands.ValidateSetup(dto.HandMode, dto.Hand);
+                var (handMode, hand, handError) = EvaluationHands.ValidateSetup(dto.HandMode, dto.Hand, allowPerThrow: true);
                 if (handError != null)
                     return ResponseContract<ResponseAddSaremasDto>.Fail(handError);
                 dto.HandMode = handMode;
