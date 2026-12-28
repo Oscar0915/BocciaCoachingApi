@@ -105,12 +105,17 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                 if (isUpdate)
                 {
                     var hand = dto.Hand ?? string.Empty;
+                    var mode = await _context.SaremasEvaluations.AsNoTracking()
+                        .Where(e => e.SaremasEvaluationId == dto.SaremasEvalId)
+                        .Select(e => e.HandMode)
+                        .FirstOrDefaultAsync();
+                    var perThrow = BocciaCoaching.Utils.EvaluationHands.IsPerThrow(mode);
                     var existing = await _context.SaremasThrows
                         .FirstOrDefaultAsync(t =>
                             t.SaremasEvalId == dto.SaremasEvalId &&
                             t.AthleteId == dto.AthleteId &&
                             t.ThrowNumber == dto.ThrowNumber &&
-                            (t.Hand ?? string.Empty) == hand);
+                            (perThrow || (t.Hand ?? string.Empty) == hand));
 
                     if (existing == null)
                     {
@@ -118,6 +123,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                         return false;
                     }
 
+                    if (perThrow) existing.Hand = dto.Hand;
                     existing.Diagonal = dto.Diagonal;
                     existing.TechnicalComponent = dto.TechnicalComponent;
                     existing.ScoreObtained = dto.ScoreObtained;

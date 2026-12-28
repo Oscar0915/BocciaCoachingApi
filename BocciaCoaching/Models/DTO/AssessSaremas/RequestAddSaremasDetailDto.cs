@@ -8,11 +8,16 @@ namespace BocciaCoaching.Models.DTO.AssessSaremas
         public int ScoreObtained { get; set; }
         public string? Observations { get; set; }
         public string? FailureTags { get; set; }
+        /// <summary>
+        /// ES: Lanzamiento activo. Las versiones instaladas de la app lo envían como texto
+        /// ("Activo", "Active", "Ativo"), por eso se lee con <see cref="ActiveFlagJsonConverter"/>.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonConverter(typeof(BocciaCoaching.Utils.ActiveFlagJsonConverter))]
         public bool Status { get; set; } = true;
         public Guid AthleteId { get; set; }
         public Guid SaremasEvalId { get; set; }
 
-        /// <summary>ES: derecha | izquierda. Obligatoria si la evaluación es con ambas manos.</summary>
+        /// <summary>ES: derecha | izquierda. Obligatoria si la evaluación es con ambas manos o se elige en cada lanzamiento.</summary>
         public string? Hand { get; set; }
 
 
