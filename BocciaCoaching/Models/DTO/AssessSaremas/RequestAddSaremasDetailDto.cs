@@ -30,6 +30,13 @@ namespace BocciaCoaching.Models.DTO.AssessSaremas
         public double? LaunchPointX { get; set; }
         public double? LaunchPointY { get; set; }
         public double? DistanceToLaunchPoint { get; set; }
+
+        /// <summary>
+        /// ES: Posición de la cancha (metros) marcada para el grupo de 6 lanzamientos al que pertenece
+        /// este. Los penales no la usan (null).
+        /// </summary>
+        public double? PositionX { get; set; }
+        public double? PositionY { get; set; }
     }
 }
 
