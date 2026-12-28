@@ -55,7 +55,7 @@ Crear un usuario:
 ```json
 POST /api/v1/admin/users
 { "firstName": "Sofía", "lastName": "Ruiz", "email": "sofia@x.com", "dni": "123", "country": "Colombia", "roles": ["Support"] }
-→ 201 { "data": { "user": { ... "mustChangePassword": true }, "temporaryPassword": "zHT6EbF5PpGc" } }
+→ 201 { "data": { "user": { ... "mustChangePassword": true }, "temporaryPassword": "<contraseña temporal>" } }
 ```
 
 **Reglas:**
