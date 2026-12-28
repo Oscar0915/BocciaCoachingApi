@@ -199,7 +199,7 @@ namespace BocciaCoaching.Services.Planning
                     .Where(t => t.AthleteId == athleteId && t.Status
                                 && t.SaremasEvaluation != null && t.SaremasEvaluation.State == "Completed")
                     .GroupBy(t => new { t.SaremasEvalId, t.SaremasEvaluation!.EvaluationDate })
-                    .Select(g => new { g.Key.SaremasEvalId, g.Key.EvaluationDate, Average = g.Average(t => (double)t.ScoreObtained) })
+                    .Select(g => new { g.Key.SaremasEvalId, g.Key.EvaluationDate, Average = g.Average(t => t.ScoreValue ?? t.ScoreObtained) })
                     .OrderByDescending(g => g.EvaluationDate)
                     .ToListAsync(ct);
 
@@ -210,7 +210,7 @@ namespace BocciaCoaching.Services.Planning
                     var rows = await context.SaremasThrows.AsNoTracking()
                         .Where(t => t.SaremasEvalId == lastId && t.AthleteId == athleteId && t.Status)
                         .GroupBy(t => t.TechnicalComponent)
-                        .Select(g => new { Name = g.Key, Average = g.Average(t => (double)t.ScoreObtained), Throws = g.Count() })
+                        .Select(g => new { Name = g.Key, Average = g.Average(t => t.ScoreValue ?? t.ScoreObtained), Throws = g.Count() })
                         .ToListAsync(ct);
                     foreach (var r in rows.Where(r => !string.IsNullOrWhiteSpace(r.Name)))
                         gestures[r.Name.Trim()] = new EffectivenessItemDto

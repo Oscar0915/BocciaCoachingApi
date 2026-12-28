@@ -47,6 +47,8 @@ namespace BocciaCoaching.Models.DTO.AssessSaremas
         public string Diagonal { get; set; } = string.Empty;
         public string TechnicalComponent { get; set; } = string.Empty;
         public int ScoreObtained { get; set; }
+        /// <summary>ES: Puntaje exacto, con decimales (null si solo se guardó el entero).</summary>
+        public double? ScoreValue { get; set; }
         public string? Observations { get; set; }
         public string? FailureTags { get; set; }
         public bool Status { get; set; }

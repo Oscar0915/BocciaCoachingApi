@@ -30,7 +30,7 @@ namespace BocciaCoaching.Services.Sharing
             var saremas = await context.SaremasThrows.AsNoTracking()
                 .Where(t => t.AthleteId == athleteId && t.Status && (teams == null || teams.Contains(t.SaremasEvaluation!.TeamId)))
                 .Select(t => new EvalRow("saremas", t.SaremasEvalId, t.SaremasEvaluation!.TeamId, t.SaremasEvaluation!.EvaluationDate, t.SaremasEvaluation.Description,
-                    t.SaremasEvaluation.Team!.NameTeam, t.ScoreObtained))
+                    t.SaremasEvaluation.Team!.NameTeam, t.ScoreValue ?? t.ScoreObtained))
                 .ToListAsync(ct);
 
             var list = strength.Concat(direction).Concat(saremas)
@@ -82,7 +82,7 @@ namespace BocciaCoaching.Services.Sharing
                     .OrderBy(t => t.ThrowNumber)
                     .Select(t => new ShareThrowDto
                     {
-                        Order = t.ThrowNumber, Score = t.ScoreObtained, Component = t.TechnicalComponent,
+                        Order = t.ThrowNumber, Score = t.ScoreValue ?? t.ScoreObtained, Component = t.TechnicalComponent,
                         Diagonal = t.Diagonal, Observations = t.Observations,
                     }).ToListAsync(ct),
             };

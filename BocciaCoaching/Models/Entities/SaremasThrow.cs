@@ -31,6 +31,16 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>Puntaje (0–5)</summary>
         public int ScoreObtained { get; set; }
 
+        /// <summary>
+        /// ES: Puntaje exacto (0-5 con decimales, p. ej. 75 % = 3,75). null en los lanzamientos anteriores
+        /// o de una app que solo envía el entero. <see cref="ScoreObtained"/> guarda siempre el redondeado.
+        /// </summary>
+        public double? ScoreValue { get; set; }
+
+        /// <summary>ES: Puntaje con el que se calculan los resultados.</summary>
+        [NotMapped]
+        public double Score => ScoreValue ?? ScoreObtained;
+
         public string? Observations { get; set; }
 
         /// <summary>Tags separados por coma: Fuerza,Dirección,Cadencia,Trayectoria</summary>

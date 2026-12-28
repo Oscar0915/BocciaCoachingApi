@@ -127,7 +127,7 @@ namespace BocciaCoaching.Services.Statistics
                 var saremasRaw = await context.SaremasThrows.AsNoTracking()
                     .Where(t => t.Status && t.SaremasEvaluation != null && t.SaremasEvaluation.TeamId == teamId && t.SaremasEvaluation.State == "Completed")
                     .GroupBy(t => new { t.AthleteId, t.SaremasEvalId, t.SaremasEvaluation!.EvaluationDate })
-                    .Select(g => new { g.Key.AthleteId, g.Key.EvaluationDate, Sum = g.Sum(t => t.ScoreObtained), Count = g.Count() })
+                    .Select(g => new { g.Key.AthleteId, g.Key.EvaluationDate, Sum = g.Sum(t => t.ScoreValue ?? t.ScoreObtained), Count = g.Count() })
                     .ToListAsync(ct);
                 var saremas = saremasRaw.Where(r => r.Count > 0)
                     .Select(r => new Point(r.AthleteId, r.EvaluationDate, r.Sum * 100.0 / (r.Count * SaremasMaxPerThrow)))

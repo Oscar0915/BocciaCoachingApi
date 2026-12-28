@@ -6,6 +6,9 @@ namespace BocciaCoaching.Models.DTO.AssessSaremas
         public string Diagonal { get; set; } = string.Empty;
         public string TechnicalComponent { get; set; } = string.Empty;
         public int ScoreObtained { get; set; }
+
+        /// <summary>ES: Puntaje exacto (0-5 con decimales). Si viene, <see cref="ScoreObtained"/> se calcula de él.</summary>
+        public double? ScoreValue { get; set; }
         public string? Observations { get; set; }
         public string? FailureTags { get; set; }
         /// <summary>
