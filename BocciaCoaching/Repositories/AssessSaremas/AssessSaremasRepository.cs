@@ -127,6 +127,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                     existing.Diagonal = dto.Diagonal;
                     existing.TechnicalComponent = dto.TechnicalComponent;
                     existing.ScoreObtained = dto.ScoreObtained;
+                    existing.ScoreValue = dto.ScoreValue;
                     existing.Observations = dto.Observations;
                     existing.FailureTags = dto.FailureTags;
                     existing.Status = dto.Status;
@@ -154,6 +155,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                         Diagonal = dto.Diagonal,
                         TechnicalComponent = dto.TechnicalComponent,
                         ScoreObtained = dto.ScoreObtained,
+                        ScoreValue = dto.ScoreValue,
                         Observations = dto.Observations,
                         FailureTags = dto.FailureTags,
                         Status = dto.Status,
@@ -246,6 +248,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                         Diagonal = t.Diagonal,
                         TechnicalComponent = t.TechnicalComponent,
                         ScoreObtained = t.ScoreObtained,
+                        ScoreValue = t.ScoreValue,
                         Observations = t.Observations,
                         FailureTags = t.FailureTags,
                         Status = t.Status,
@@ -453,6 +456,7 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                         Diagonal = t.Diagonal,
                         TechnicalComponent = t.TechnicalComponent,
                         ScoreObtained = t.ScoreObtained,
+                        ScoreValue = t.ScoreValue,
                         Observations = t.Observations,
                         FailureTags = t.FailureTags,
                         Status = t.Status,
@@ -516,8 +520,8 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                 var planCount = BocciaCoaching.Services.SaremasDesign.SaremasPlans.Count(setup?.PlanJson);
                 var maxPossible = planCount * 5 * BocciaCoaching.Utils.EvaluationHands.PerZone(setup?.HandMode);
 
-                var totalScore = throws.Sum(t => t.ScoreObtained);
-                var averageScore = throws.Average(t => (double)t.ScoreObtained);
+                var totalScore = (int)Math.Round(throws.Sum(t => t.Score), MidpointRounding.AwayFromZero);
+                var averageScore = throws.Average(t => t.Score);
 
                 // Score by diagonal
                 var scoreByDiagonal = throws
@@ -526,8 +530,8 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                         g => g.Key,
                         g => new DiagonalStatsDto
                         {
-                            Total = g.Sum(t => t.ScoreObtained),
-                            Average = g.Average(t => (double)t.ScoreObtained),
+                            Total = (int)Math.Round(g.Sum(t => t.Score), MidpointRounding.AwayFromZero),
+                            Average = g.Average(t => t.Score),
                             Count = g.Count()
                         });
 
@@ -538,8 +542,8 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                         g => g.Key,
                         g => new ComponentStatsDto
                         {
-                            Total = g.Sum(t => t.ScoreObtained),
-                            Average = g.Average(t => (double)t.ScoreObtained),
+                            Total = (int)Math.Round(g.Sum(t => t.Score), MidpointRounding.AwayFromZero),
+                            Average = g.Average(t => t.Score),
                             Count = g.Count()
                         });
 
@@ -554,8 +558,8 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                     {
                         scoreByBlock[block.ToString()] = new BlockStatsDto
                         {
-                            Total = blockThrows.Sum(t => t.ScoreObtained),
-                            Average = blockThrows.Average(t => (double)t.ScoreObtained)
+                            Total = (int)Math.Round(blockThrows.Sum(t => t.Score), MidpointRounding.AwayFromZero),
+                            Average = blockThrows.Average(t => t.Score)
                         };
                     }
                 }

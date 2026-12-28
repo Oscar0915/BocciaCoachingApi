@@ -89,8 +89,11 @@ namespace BocciaCoaching.Services
             try
             {
                 // Validar rango de puntaje
-                if (dto.ScoreObtained < 0 || dto.ScoreObtained > 5)
+                var score = dto.ScoreValue ?? dto.ScoreObtained;
+                if (!(score >= 0 && score <= 5))
                     return ResponseContract<bool>.Fail("El puntaje debe estar entre 0 y 5");
+                // El entero se conserva para las apps instaladas, que no leen decimales.
+                dto.ScoreObtained = (int)Math.Round(score, MidpointRounding.AwayFromZero);
 
                 // Validar número de tiro según el diseño de la prueba
                 var planCount = await _validations.GetPlanCountAsync(dto.SaremasEvalId);
@@ -98,7 +101,7 @@ namespace BocciaCoaching.Services
                     return ResponseContract<bool>.Fail($"El número de tiro debe estar entre 1 y {planCount}");
 
                 // Validar observaciones obligatorias si puntaje <= 2
-                if (dto.ScoreObtained <= 2 && string.IsNullOrWhiteSpace(dto.Observations))
+                if (score <= 2 && string.IsNullOrWhiteSpace(dto.Observations))
                     return ResponseContract<bool>.Fail("Las observaciones son obligatorias cuando el puntaje es ≤ 2");
 
                 // Mano del lanzamiento: la de la evaluación, o la que indica la app si es con ambas manos.
@@ -121,8 +124,8 @@ namespace BocciaCoaching.Services
                     var allThrows = await _repository.GetAllThrowsForAthleteAsync(dto.SaremasEvalId, dto.AthleteId);
                     if (allThrows.Count >= planCount * EvaluationHands.PerZone(handMode))
                     {
-                        var totalScore = allThrows.Sum(t => t.ScoreObtained);
-                        var averageScore = allThrows.Average(t => (double)t.ScoreObtained);
+                        var totalScore = (int)Math.Round(allThrows.Sum(t => t.Score), MidpointRounding.AwayFromZero);
+                        var averageScore = allThrows.Average(t => t.Score);
 
                         await _repository.UpdateEvaluationScoresAsync(dto.SaremasEvalId, totalScore, Math.Round(averageScore, 2));
 

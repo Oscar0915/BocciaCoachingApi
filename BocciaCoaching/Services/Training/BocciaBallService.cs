@@ -529,7 +529,7 @@ namespace BocciaCoaching.Services.Training
                 .Where(t => t.AthleteId == athleteId && t.Status &&
                             t.SaremasEvaluation != null && t.SaremasEvaluation.State == "Completed")
                 .GroupBy(t => new { t.SaremasEvalId, t.SaremasEvaluation!.EvaluationDate })
-                .Select(g => new { Date = g.Key.EvaluationDate, Avg = g.Average(t => (double)t.ScoreObtained) })
+                .Select(g => new { Date = g.Key.EvaluationDate, Avg = g.Average(t => t.ScoreValue ?? t.ScoreObtained) })
                 .ToListAsync(ct);
             dto.Evaluations = strength.Select(s => new BallEvalPointDto { Date = s.Date, Area = "fuerza", Percent = Math.Round(s.Pct, 1) })
                 .Concat(direction.Select(s => new BallEvalPointDto { Date = s.Date, Area = "direccion", Percent = Math.Round(s.Pct, 1) }))

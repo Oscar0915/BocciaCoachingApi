@@ -227,7 +227,7 @@ namespace BocciaCoaching.Services.TeamHome
                     {
                         var rows = await context.SaremasThrows.Where(t => t.SaremasEvalId == e.Id && t.Status)
                             .GroupBy(t => t.AthleteId)
-                            .Select(g => new { Sum = g.Sum(t => t.ScoreObtained), Count = g.Count() })
+                            .Select(g => new { Sum = g.Sum(t => t.ScoreValue ?? t.ScoreObtained), Count = g.Count() })
                             .ToListAsync(ct);
                         athletes = rows.Count;
                         avg = rows.Count == 0 ? null
@@ -270,7 +270,7 @@ namespace BocciaCoaching.Services.TeamHome
                 .Where(t => t.Status && t.SaremasEvaluation != null && t.SaremasEvaluation.TeamId == teamId &&
                             t.SaremasEvaluation.State == "Completed" && t.SaremasEvaluation.EvaluationDate >= since)
                 .GroupBy(t => new { t.AthleteId, t.SaremasEvalId, t.SaremasEvaluation!.EvaluationDate })
-                .Select(g => new { g.Key.AthleteId, g.Key.EvaluationDate, Sum = g.Sum(t => t.ScoreObtained), Count = g.Count() })
+                .Select(g => new { g.Key.AthleteId, g.Key.EvaluationDate, Sum = g.Sum(t => t.ScoreValue ?? t.ScoreObtained), Count = g.Count() })
                 .ToListAsync(ct);
             var saremas = saremasRaw
                 .Select(r => new Point(r.AthleteId, r.EvaluationDate, r.Count == 0 ? 0 : r.Sum * 100.0 / (r.Count * SaremasMaxPerThrow)))

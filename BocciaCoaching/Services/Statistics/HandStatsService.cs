@@ -184,9 +184,9 @@ namespace BocciaCoaching.Services.Statistics
                     var q = context.SaremasThrows.AsNoTracking().Where(t => ids.Contains(t.SaremasEvalId) && t.Status);
                     if (athleteId != null) q = q.Where(t => t.AthleteId == athleteId);
                     var list = await q.OrderBy(t => t.Timestamp)
-                        .Select(t => new { t.SaremasEvalId, t.AthleteId, t.ThrowNumber, t.Hand, t.ScoreObtained })
+                        .Select(t => new { t.SaremasEvalId, t.AthleteId, t.ThrowNumber, t.Hand, Score = t.ScoreValue ?? t.ScoreObtained })
                         .ToListAsync(ct);
-                    return list.Select(t => new Row(t.SaremasEvalId, t.AthleteId, t.ThrowNumber, t.Hand, null, t.ScoreObtained)).ToList();
+                    return list.Select(t => new Row(t.SaremasEvalId, t.AthleteId, t.ThrowNumber, t.Hand, null, (decimal)t.Score)).ToList();
                 }
             }
         }

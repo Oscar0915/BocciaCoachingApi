@@ -99,6 +99,40 @@ namespace BocciaCoaching.Tests
         }
 
         [Fact]
+        public async Task GuardaElPuntajeExactoYElEnteroParaLasAppsInstaladas()
+        {
+            await using var db = Db();
+            var s = Service(db);
+            var eval = await StartAsync(s, "elegir");
+            var athlete = Guid.NewGuid();
+            foreach (var (n, value) in new[] { (1, 3.75), (2, 2.05) })
+            {
+                var dto = Throw(eval, athlete, n, "derecha");
+                dto.ScoreValue = value;
+                (await s.AddThrowDetail(dto)).Success.Should().BeTrue();
+            }
+
+            var throws = await db.SaremasThrows.AsNoTracking().OrderBy(t => t.ThrowNumber).ToListAsync();
+            throws.Select(t => t.ScoreValue).Should().Equal(3.75, 2.05);
+            throws.Select(t => t.ScoreObtained).Should().Equal(4, 2);
+            (await s.GetEvaluationStatistics(eval)).Data!.AverageScore.Should().Be(2.9);
+        }
+
+        [Fact]
+        public async Task ElPuntajeExactoFueraDeRangoSeRechaza()
+        {
+            await using var db = Db();
+            var s = Service(db);
+            var eval = await StartAsync(s, "elegir");
+            foreach (var value in new[] { -0.1, 5.1, double.NaN })
+            {
+                var dto = Throw(eval, Guid.NewGuid(), 1, "derecha");
+                dto.ScoreValue = value;
+                (await s.AddThrowDetail(dto)).Success.Should().BeFalse();
+            }
+        }
+
+        [Fact]
         public async Task SinManoSeRechaza()
         {
             await using var db = Db();

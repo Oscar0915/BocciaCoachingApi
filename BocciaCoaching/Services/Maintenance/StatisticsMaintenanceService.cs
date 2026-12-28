@@ -387,6 +387,8 @@ namespace BocciaCoaching.Services.Maintenance
             // SAREMAS+: posición de la cancha marcada para cada grupo de 6 lanzamientos.
             await EnsureColumnAsync("SaremasThrow", "PositionX", "double NULL", ct);
             await EnsureColumnAsync("SaremasThrow", "PositionY", "double NULL", ct);
+            // Puntaje exacto (con decimales) del control de 0 a 100 %.
+            await EnsureColumnAsync("SaremasThrow", "ScoreValue", "double NULL", ct);
 
             // Sesión de entrenamiento: reglas del equipo (ubicación, fotos, ritmo), aciertos por tanda,
             // ubicación al iniciar y retroalimentación del atleta.

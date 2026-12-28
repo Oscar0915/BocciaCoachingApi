@@ -103,7 +103,7 @@ namespace BocciaCoaching.Services.Statistics
                         g.Key.CoachId,
                         g.Key.HandMode,
                         g.Key.HandSetup,
-                        Total = g.Sum(t => t.ScoreObtained),
+                        Total = g.Sum(t => t.ScoreValue ?? t.ScoreObtained),
                         Throws = g.Count(),
                     })
                     .ToListAsync(ct);
@@ -122,9 +122,9 @@ namespace BocciaCoaching.Services.Statistics
                     CoachName = coaches.TryGetValue(r.CoachId, out var name) ? name.Trim() : string.Empty,
                     HandMode = r.HandMode,
                     Hand = r.HandSetup,
-                    TotalScore = r.Total,
+                    TotalScore = (int)Math.Round(r.Total, MidpointRounding.AwayFromZero),
                     Throws = r.Throws,
-                    AverageScore = r.Throws == 0 ? 0 : Math.Round((double)r.Total / r.Throws, 2),
+                    AverageScore = r.Throws == 0 ? 0 : Math.Round(r.Total / r.Throws, 2),
                     MaxScore = r.Throws * SaremasMaxPerThrow,
                 }).ToList();
 
@@ -132,7 +132,7 @@ namespace BocciaCoaching.Services.Statistics
                     .Where(t => t.AthleteId == athleteId && t.Status
                                 && t.SaremasEvaluation != null && t.SaremasEvaluation.State == "Completed")
                     .GroupBy(t => t.TechnicalComponent)
-                    .Select(g => new { Component = g.Key, Average = g.Average(t => (double)t.ScoreObtained), Throws = g.Count() })
+                    .Select(g => new { Component = g.Key, Average = g.Average(t => t.ScoreValue ?? t.ScoreObtained), Throws = g.Count() })
                     .ToListAsync(ct);
 
                 // Resultado con cada mano (derecha / izquierda) de cada evaluación.
