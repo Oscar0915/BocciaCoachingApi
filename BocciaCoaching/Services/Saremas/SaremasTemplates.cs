@@ -83,7 +83,8 @@ namespace BocciaCoaching.Services.SaremasDesign
     /// <summary>ES: Diseño de pruebas SAREMAS+: prueba estándar, lectura y validación.</summary>
     public static class SaremasPlans
     {
-        public const int MaxItems = 60;
+        /// <summary>ES: Alcanza para los 14 componentes con 10 lanzamientos cada uno.</summary>
+        public const int MaxItems = 150;
         public const int Levels = 6;
         public const string StandardName = "SAREMAS+ estándar";
 
