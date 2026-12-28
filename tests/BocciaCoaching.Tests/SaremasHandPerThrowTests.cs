@@ -82,6 +82,23 @@ namespace BocciaCoaching.Tests
         }
 
         [Fact]
+        public async Task GuardaYDevuelveLaPosicionDeLaCancha()
+        {
+            await using var db = Db();
+            var s = Service(db);
+            var eval = await StartAsync(s, "elegir");
+            var athlete = Guid.NewGuid();
+            var dto = Throw(eval, athlete, 1, "derecha");
+            dto.PositionX = 3.9;
+            dto.PositionY = 7.5;
+            (await s.AddThrowDetail(dto)).Success.Should().BeTrue();
+
+            var saved = (await s.GetEvaluationDetails(eval)).Data!.Throws.Single();
+            saved.PositionX.Should().Be(3.9);
+            saved.PositionY.Should().Be(7.5);
+        }
+
+        [Fact]
         public async Task SinManoSeRechaza()
         {
             await using var db = Db();

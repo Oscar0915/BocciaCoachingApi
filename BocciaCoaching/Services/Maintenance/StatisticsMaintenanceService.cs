@@ -384,6 +384,10 @@ namespace BocciaCoaching.Services.Maintenance
             foreach (var table in new[] { "EvaluationDetailStrength", "EvaluationDetailDirection", "SaremasThrow" })
                 await EnsureColumnAsync(table, "Hand", "varchar(10) NULL", ct);
 
+            // SAREMAS+: posición de la cancha marcada para cada grupo de 6 lanzamientos.
+            await EnsureColumnAsync("SaremasThrow", "PositionX", "double NULL", ct);
+            await EnsureColumnAsync("SaremasThrow", "PositionY", "double NULL", ct);
+
             // Sesión de entrenamiento: reglas del equipo (ubicación, fotos, ritmo), aciertos por tanda,
             // ubicación al iniciar y retroalimentación del atleta.
             await context.Database.ExecuteSqlRawAsync("""

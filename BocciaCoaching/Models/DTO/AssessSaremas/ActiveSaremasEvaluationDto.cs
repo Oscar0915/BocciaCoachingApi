@@ -60,6 +60,9 @@ namespace BocciaCoaching.Models.DTO.AssessSaremas
         public double? LaunchPointX { get; set; }
         public double? LaunchPointY { get; set; }
         public double? DistanceToLaunchPoint { get; set; }
+        /// <summary>ES: Posición de la cancha marcada para su grupo de 6 lanzamientos (metros).</summary>
+        public double? PositionX { get; set; }
+        public double? PositionY { get; set; }
         public DateTime Timestamp { get; set; }
     }
 }

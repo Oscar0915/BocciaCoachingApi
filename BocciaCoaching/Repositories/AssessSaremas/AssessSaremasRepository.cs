@@ -138,6 +138,8 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                     existing.LaunchPointX = dto.LaunchPointX;
                     existing.LaunchPointY = dto.LaunchPointY;
                     existing.DistanceToLaunchPoint = dto.DistanceToLaunchPoint;
+                    existing.PositionX = dto.PositionX;
+                    existing.PositionY = dto.PositionY;
                     existing.Timestamp = DateTime.Now;
 
                     _context.SaremasThrows.Update(existing);
@@ -163,6 +165,8 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                         LaunchPointX = dto.LaunchPointX,
                         LaunchPointY = dto.LaunchPointY,
                         DistanceToLaunchPoint = dto.DistanceToLaunchPoint,
+                        PositionX = dto.PositionX,
+                        PositionY = dto.PositionY,
                         Hand = dto.Hand,
                         Timestamp = DateTime.Now
                     };
@@ -255,6 +259,8 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                         LaunchPointX = t.LaunchPointX,
                         LaunchPointY = t.LaunchPointY,
                         DistanceToLaunchPoint = t.DistanceToLaunchPoint,
+                        PositionX = t.PositionX,
+                        PositionY = t.PositionY,
                         Timestamp = t.Timestamp
                     });
                 }
@@ -460,6 +466,8 @@ namespace BocciaCoaching.Repositories.AssessSaremas
                         LaunchPointX = t.LaunchPointX,
                         LaunchPointY = t.LaunchPointY,
                         DistanceToLaunchPoint = t.DistanceToLaunchPoint,
+                        PositionX = t.PositionX,
+                        PositionY = t.PositionY,
                         Timestamp = t.Timestamp
                     });
                 }
