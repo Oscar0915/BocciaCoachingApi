@@ -275,7 +275,7 @@ namespace BocciaCoaching.Services
                 if (session == null)
                     return ResponseContract<TrainingSessionResponseDto>.Fail("Sesión no encontrada");
 
-                // Delete old photo if exists
+                // La foto anterior se borra solo cuando la nueva ya quedó guardada.
                 string? oldPath = photoNumber switch
                 {
                     1 => session.PhotoEvidence1,
@@ -285,10 +285,6 @@ namespace BocciaCoaching.Services
                     _ => null
                 };
 
-                if (!string.IsNullOrEmpty(oldPath))
-                    await _fileStorage.DeleteFileAsync(oldPath);
-
-                // Save new photo
                 var relativePath = await _fileStorage.SaveFileAsync(file, $"sessions/{sessionId}");
 
                 switch (photoNumber)
@@ -301,7 +297,12 @@ namespace BocciaCoaching.Services
 
                 var updated = await _repository.UpdateAsync(session);
                 if (!updated)
+                {
+                    await _fileStorage.DeleteFileAsync(relativePath);
                     return ResponseContract<TrainingSessionResponseDto>.Fail("Error al guardar la foto");
+                }
+                if (!string.IsNullOrEmpty(oldPath))
+                    await _fileStorage.DeleteFileAsync(oldPath);
 
                 var refreshed = await _repository.GetByIdAsync(sessionId);
                 return ResponseContract<TrainingSessionResponseDto>.Ok(MapToResponseDto(refreshed!), $"Foto {photoNumber} subida exitosamente");

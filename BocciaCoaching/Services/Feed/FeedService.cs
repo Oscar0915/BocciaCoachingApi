@@ -323,7 +323,8 @@ namespace BocciaCoaching.Services.Feed
     /// entrenadores del equipo; seguidores → quienes siguen al autor. Los seguidores también ven lo
     /// nacional y lo regional de quien siguen aunque vivan en otro lugar. El autor siempre ve lo suyo.
     /// </summary>
-    public sealed partial class FeedService(ApplicationDbContext context, INotifier notifier, IGeoCatalog geo) : IFeedService
+    public sealed partial class FeedService(
+        ApplicationDbContext context, INotifier notifier, IGeoCatalog geo, IFileStorageService storage) : IFeedService
     {
         private const int MaxImages = 4;
         private const int MaxImageBytes = 3 * 1024 * 1024;
@@ -717,6 +718,22 @@ namespace BocciaCoaching.Services.Feed
             }
             var viewer = await ViewerAsync(me, ct);
             var mentioned = await BuildMentionsAsync(viewer, text, dto.Mentions, post.FeedPostId, null, ct);
+            if (storage.IsRemote)
+            {
+                try
+                {
+                    foreach (var file in files)
+                    {
+                        file.StorageKey = await storage.SaveImageAsync(file.Data, file.ContentType, $"feed/{post.FeedPostId}", ct);
+                        file.Data = Array.Empty<byte>();
+                    }
+                }
+                catch (FileStorageException e)
+                {
+                    foreach (var saved in files.Where(f => f.StorageKey != null)) await storage.DeleteFileAsync(saved.StorageKey!);
+                    return ResponseContract<FeedPostDto>.Invalid(e.Message);
+                }
+            }
             context.FeedPosts.Add(post);
             context.FeedPostImages.AddRange(files);
             context.FeedPostTags.AddRange(TagRows(post.FeedPostId, text, now));
@@ -783,15 +800,25 @@ namespace BocciaCoaching.Services.Feed
             post.DeletedAt = DateTime.UtcNow;
             await context.SaveChangesAsync(ct);
             // Las imágenes ocupan espacio: se borran de una vez.
+            var keys = await context.FeedPostImages.Where(i => i.FeedPostId == postId && i.StorageKey != null)
+                .Select(i => i.StorageKey!).ToListAsync(ct);
             await context.FeedPostImages.Where(i => i.FeedPostId == postId).ExecuteDeleteAsync(ct);
+            foreach (var key in keys) await storage.DeleteFileAsync(key);
             return ResponseContract<bool>.Ok(true, "Publicación eliminada");
         }
 
         public async Task<(byte[] Data, string ContentType)?> ImageAsync(Guid imageId, CancellationToken ct = default)
         {
             var img = await context.FeedPostImages.AsNoTracking().Where(i => i.FeedPostImageId == imageId)
-                .Select(i => new { i.Data, i.ContentType }).FirstOrDefaultAsync(ct);
-            return img == null ? null : (img.Data, img.ContentType);
+                .Select(i => new { i.Data, i.ContentType, i.StorageKey }).FirstOrDefaultAsync(ct);
+            if (img == null) return null;
+            if (img.StorageKey == null) return (img.Data, img.ContentType);
+            var file = await storage.OpenAsync(img.StorageKey, ct);
+            if (file == null) return null;
+            await using var content = file.Content;
+            using var buffer = new MemoryStream();
+            await content.CopyToAsync(buffer, ct);
+            return (buffer.ToArray(), img.ContentType);
         }
 
         // ── Reacciones y comentarios ──
