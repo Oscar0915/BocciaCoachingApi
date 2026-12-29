@@ -1,0 +1,6 @@
+mysql: [Warning] Using a password on the command line interface can be insecure.
++--------+-------+------------------+----------------------------------------+
+| tablas | roles | planes_gratuitos | administrador                          |
++--------+-------+------------------+----------------------------------------+
+|    123 |     7 |                2 | Administrador creado: admin@prueba.com |
++--------+-------+------------------+----------------------------------------+

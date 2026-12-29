@@ -1,0 +1,30 @@
+== login-admin
+{"success":true,"message":"Inicio de sesión exitoso","data":{"userId":"5f5cbff1-03c5-11f2-80d5-2e0560586ffc","dni":null,"firstName":"Nombre","lastName":"Apellido","email":"admin@prueba.com","address":null,"country":null,"countryCode":null,"subdivisionCode":null,"municipalityCode":null,"city":null,"subdivisionName":null,"municipalityName":null,"image":null,"category":null,"seniority":null,"birthDate":null,"gender":null,"documentType":null,"phone":null,"emergencyContactName":null,"emergencyContactPhone":null,"dominantHand":null,"heightCm":null,"weightKg":null,"shirtSize":null,"jacketSize":null,"pantsSize":null,"shoeSize":null,"sizeNotes":null,"sportAssistant":null,"club":null,"status":true,"rolId":"00000000-0000-0000-0000-000000000001","createdAt":"2026-12-29T20:21:04.526233","updatedAt":null,"tokens":{"tokenType":"Bearer","accessToken":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJCb2
+== admin-antes-de-cambiar
+{"success":false,"message":"Debes cambiar tu contraseña antes de continuar.","data":null} 403
+== cambio
+{"success":true,"message":"Contraseña actualizada","data":{"tokenType":"Bearer","accessToken":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJCb2NjaWFDb2FjaGluZy5DbGllbnQiLCJpc3MiOiJCb2NjaWFDb2FjaGluZy5BcGkiLCJleHAiOjE3OTg2MTg5NTMsImlhdCI6MTc5ODU3NTc1MywibmJmIjoxNzk4NTc1NzUzLCJzdWIiOiI1ZjVjYmZmMS0wM2M1LTExZjItODBkNS0yZTA1NjA1ODZmZmMiLCJqdGkiOiI1MTdkYTYzOWNlMTQ0MzE5YmM4MTQzNmU2YzI1MjA3NSIsImVtYWlsIjoiYWRtaW5AcHJ1ZWJhLmNvbSIsInJvbGUiOiJBZG1pbiJ9.oa5qG2q50fxO27iVwaLoT-uGPlFYpwfPtkZIjNRB2jg","accessTokenExpiresAt":"2026-12-30T08:22:33.2516604Z","refreshToken":"z32t7p2gm_MrA_DcRYQoHD3YXEjOZD6JJuFPGY-kaFxfa8P3bBVB0Lwul5CUOSjVkd736RXz6TysIVJibIun9g","refreshTokenExpiresAt":"2027-01-28T20:22:33.2405461Z"}} 200
+== registro Laura
+{"success":true,"message":"Usuario creado exitosamente","data":true}
+== funciones Laura
+{"plan":"Gratis Entrenador","on":["coach.dashboard","coach.teams","coach.athletes","coach.evaluations.strength","coach.evaluations.direction","coach.planning.agenda"],"off":12}
+
+== pagos Laura
+{"ok":true,"plans":0,"local":{"currency":"COP","rate":3408.456607,"updatedAt":"2026-12-29T00:02:31Z"}}
+
+== registro Ana
+{"success":true,"message":"Usuario creado exitosamente","data":true}
+== funciones Ana
+{"plan":"Gratis Atleta","on":["athlete.dashboard","athlete.wellness.daily","athlete.calendar","athlete.competitions"],"off":5}
+
+== pagos Ana
+{"ok":true,"plans":0,"local":{"currency":"COP","rate":3408.456607,"updatedAt":"2026-12-29T00:02:31Z"}}
+
+200 admin/users {"success":true,"message":"Operación exitosa","data":{"items":[{"userId":"08df65e9-79a7-4dd2-841d-b789a35ec9a3","firstName":"Ana","lastName":"Gomez","email":"a
+200 admin/plan-payments?status=pending {"success":true,"message":"Operación exitosa","data":{"items":[],"page":1,"pageSize":20,"totalItems":0,"totalPages":0}}
+404 admin/plan-payments/methods 
+200 admin/dashboard {"success":true,"message":"Operación exitosa","data":{"totalUsers":3,"disabledUsers":0,"newUsersLast30Days":3,"activeUsersLast30Days":3,"usersByRole":{"Admin":
+200 admin/organizations {"success":true,"message":"Operación exitosa","data":{"items":[],"page":1,"pageSize":20,"totalItems":0,"totalPages":0}}
+200 admin/tickets {"success":true,"message":"Operación exitosa","data":{"items":[],"page":1,"pageSize":20,"totalItems":0,"totalPages":0}}
+200 admin/pqrs {"success":true,"message":"Operación exitosa","data":{"items":[],"page":1,"pageSize":20,"totalItems":0,"totalPages":0}}
+200 features/catalog {"success":true,"message":"Catálogo de funcionalidades","data":[{"key":"coach.dashboard","role":"Coach","group":"Principal","name":"Inicio","description":"Resu
