@@ -92,6 +92,10 @@ namespace BocciaCoaching.Models.Entities
         /// <summary>ES: Contenido en base64 (sin el prefijo data:).</summary>
         public string Data { get; set; } = string.Empty;
 
+        /// <summary>ES: Ruta en S3; null si el contenido está en la base de datos.</summary>
+        [MaxLength(200)]
+        public string? StorageKey { get; set; }
+
         public DateTime CreatedAt { get; set; }
     }
 }

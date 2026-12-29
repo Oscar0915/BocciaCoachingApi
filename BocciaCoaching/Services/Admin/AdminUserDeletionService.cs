@@ -58,7 +58,8 @@ namespace BocciaCoaching.Services.Admin
         ApplicationDbContext context,
         IAuthRepository authRepository,
         BackOfficeNotifier notifier,
-        ILogger<AdminUserDeletionService> logger) : IAdminUserDeletionService
+        ILogger<AdminUserDeletionService> logger,
+        ImageStore? imageStore = null) : IAdminUserDeletionService
     {
         private const string NotFoundMessage = "El usuario no existe.";
         private static readonly string[] PaidStatuses = { "active", "trialing", "past_due", "unpaid", "incomplete" };
@@ -125,6 +126,9 @@ namespace BocciaCoaching.Services.Admin
             var placeholderEmail = $"eliminado.{userId:N}@cuenta-eliminada.invalid";
             var randomHash = BCrypt.Net.BCrypt.HashPassword(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
             var normalizedEmail = oldEmail?.Trim().ToLowerInvariant();
+
+            var photo = await context.Users.Where(x => x.UserId == userId).Select(x => x.Image).FirstOrDefaultAsync(ct);
+            var signature = await context.UserSignatures.Where(x => x.UserId == userId).Select(x => x.StorageKey).FirstOrDefaultAsync(ct);
 
             await using (var tx = await context.Database.BeginTransactionAsync(ct))
             {
@@ -204,6 +208,8 @@ namespace BocciaCoaching.Services.Admin
 
                 await tx.CommitAsync(ct);
             }
+
+            if (imageStore != null) await imageStore.DeleteAsync(photo, signature);
 
             // 7. Cierra todas sus sesiones.
             await authRepository.RevokeAllForUserAsync(userId, "account-deleted", ct);

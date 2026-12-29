@@ -84,7 +84,7 @@ namespace BocciaCoaching.Services.BackOffice
         Task<ResponseContract<AdminTeamDetailDto>> ReassignCoachAsync(Guid actorId, Guid teamId, AdminTeamCoachDto dto, CancellationToken ct = default);
     }
 
-    public sealed class AdminTeamService(ApplicationDbContext context, INotifier notifier) : IAdminTeamService
+    public sealed class AdminTeamService(ApplicationDbContext context, INotifier notifier, ImageStore? imageStore = null) : IAdminTeamService
     {
         public async Task<ResponseContract<PagedResult<AdminTeamSummaryDto>>> SearchAsync(AdminTeamQuery query, CancellationToken ct = default)
         {
@@ -207,6 +207,7 @@ namespace BocciaCoaching.Services.BackOffice
         {
             var t = await context.Teams.FirstOrDefaultAsync(x => x.TeamId == teamId, ct);
             if (t == null) return ResponseContract<AdminTeamDetailDto>.NotFound("El equipo no existe.");
+            var previousImage = t.Image;
             var changed = new List<string>();
             if (!string.IsNullOrWhiteSpace(dto.Name) && dto.Name.Trim() != t.NameTeam)
             {
@@ -224,6 +225,7 @@ namespace BocciaCoaching.Services.BackOffice
             if (changed.Count == 0) return await GetAsync(teamId, ct);
             t.UpdatedAt = DateTime.UtcNow;
             await context.SaveChangesAsync(ct);
+            if (imageStore != null && t.Image == null) await imageStore.DeleteAsync(previousImage);
             await notifier.NotifyAsync(t.CoachId, actorId, NotificationKinds.Team,
                 $"El equipo de soporte ajustó {changed[0]} de tu equipo",
                 $"Se cambió {string.Join(" y ", changed)} de \"{t.NameTeam}\" por las normas de la comunidad. Escríbenos por PQRS si tienes dudas.",

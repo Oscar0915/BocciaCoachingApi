@@ -3,13 +3,20 @@
 Con `Storage__Bucket` definido, las imágenes nuevas se guardan en un bucket **privado** de S3 y la API
 las entrega con las mismas direcciones de siempre. La app y el back office no necesitan cambios.
 
-| Imagen | Carpeta en S3 | Dirección |
+| Imagen | Carpeta en S3 | Cómo se entrega |
 | --- | --- | --- |
 | Fotos de evidencia de sesiones y bloques | `images/sessions/` | `/images/sessions/...` |
+| Foto de perfil | `images/avatars/` | `/images/avatars/...` |
+| Foto de equipo | `images/teams/` | `/images/teams/...` |
 | Publicaciones de la comunidad | `images/feed/` | `/api/v1/feed/images/{id}` |
+| Logo de entidad | `images/private/organizations/` | Dentro de la respuesta de la API |
+| Firma del entrenador | `images/private/signatures/` | Solo a su dueño |
+| Comprobantes de pago | `images/private/receipts/` | Solo en el back office |
+| Documentos de verificación | `images/private/verifications/` | Solo en el back office; se borran al decidir |
+| Adjuntos de tickets | `images/private/tickets/` | Solo al solicitante y al personal |
 
-Siguen en la base de datos: foto de perfil, equipo, logo de entidad, firma, comprobantes de pago,
-documentos de verificación y adjuntos de tickets. Las imágenes anteriores se siguen leyendo de donde estén.
+Lo que está en `images/private/` nunca tiene dirección directa. Para guardar una imagen nueva usa
+`ImageStore`. Las imágenes anteriores no se mueven: se siguen leyendo de la base de datos o del disco.
 
 ## Permisos
 

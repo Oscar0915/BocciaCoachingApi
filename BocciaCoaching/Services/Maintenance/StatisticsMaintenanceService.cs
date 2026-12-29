@@ -1354,7 +1354,12 @@ namespace BocciaCoaching.Services.Maintenance
             // Moderación de la comunidad: rol Moderador, revisión de publicaciones e historial.
             await context.Database.ExecuteSqlRawAsync(
                 "INSERT IGNORE INTO `Rol` (`RolId`, `Description`) VALUES ('00000000-0000-0000-0000-000000000005', 'Moderador')", ct);
+            // Imágenes en S3: la ruta reemplaza al contenido guardado en la base de datos.
             await EnsureColumnAsync("FeedPostImage", "StorageKey", "varchar(200) NULL", ct);
+            await EnsureColumnAsync("UserSignature", "StorageKey", "varchar(200) NULL", ct);
+            await EnsureColumnAsync("TicketAttachment", "StorageKey", "varchar(200) NULL", ct);
+            await EnsureColumnAsync("ManualPaymentReceipt", "StorageKey", "varchar(200) NULL", ct);
+            await EnsureColumnAsync("ProfileVerificationFile", "StorageKey", "varchar(200) NULL", ct);
             await EnsureColumnAsync("FeedPost", "ModerationReason", "varchar(24) NULL", ct);
             await EnsureColumnAsync("FeedPost", "ReviewedAt", "datetime(6) NULL", ct);
             await EnsureColumnAsync("FeedPost", "ReviewedById", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);

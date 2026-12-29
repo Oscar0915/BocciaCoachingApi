@@ -198,7 +198,7 @@ namespace BocciaCoaching.Services.Payments
     /// valida. Al aprobar: se registra el <see cref="Payment"/> (aparece en Finanzas) y el plan queda activo
     /// un mes o un año; si el usuario ya tenía ese mismo plan vigente, el periodo se suma desde su vencimiento.
     /// </summary>
-    public sealed class ManualPaymentService(ApplicationDbContext context, INotifier notifier, BackOfficeNotifier mail) : IManualPaymentService
+    public sealed class ManualPaymentService(ApplicationDbContext context, INotifier notifier, BackOfficeNotifier mail, ImageStore? imageStore = null) : IManualPaymentService
     {
         private const int MaxReceiptBytes = 5 * 1024 * 1024;
         private const string Active = "active";
@@ -395,13 +395,15 @@ namespace BocciaCoaching.Services.Payments
                 Status = "pending",
                 SubmittedAt = now,
             };
+            var key = imageStore is null ? null : await imageStore.TryPutAsync(bytes!, type!, ImageStore.Receipts, ct);
             context.ManualPayments.Add(payment);
             context.ManualPaymentReceipts.Add(new ManualPaymentReceipt
             {
                 ManualPaymentId = payment.ManualPaymentId,
                 ContentType = type!,
                 SizeBytes = bytes!.Length,
-                Data = Convert.ToBase64String(bytes),
+                Data = key is null ? Convert.ToBase64String(bytes) : string.Empty,
+                StorageKey = key,
                 CreatedAt = now,
             });
             await context.SaveChangesAsync(ct);
@@ -418,7 +420,9 @@ namespace BocciaCoaching.Services.Payments
                 .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, "cancelled"), ct);
             if (changed == 0)
                 return ResponseContract<MyPlanPaymentsDto>.Invalid("Ese pago ya no está en revisión.");
+            var key = await context.ManualPaymentReceipts.Where(r => r.ManualPaymentId == id).Select(r => r.StorageKey).FirstOrDefaultAsync(ct);
             await context.ManualPaymentReceipts.Where(r => r.ManualPaymentId == id).ExecuteDeleteAsync(ct);
+            if (imageStore != null) await imageStore.DeleteAsync(key);
             return await GetMineAsync(userId, ct);
         }
 
@@ -530,11 +534,12 @@ namespace BocciaCoaching.Services.Payments
         {
             var r = await context.ManualPaymentReceipts.AsNoTracking()
                 .Where(x => x.ManualPaymentId == id)
-                .Select(x => new ReceiptContentDto { ContentType = x.ContentType, Data = x.Data })
+                .Select(x => new { x.ContentType, x.Data, x.StorageKey })
                 .FirstOrDefaultAsync(ct);
-            return r == null
+            var data = r == null ? null : await ImageStore.Base64Async(imageStore, r.StorageKey, r.Data, ct);
+            return r == null || data == null
                 ? ResponseContract<ReceiptContentDto>.NotFound("El comprobante no existe.")
-                : ResponseContract<ReceiptContentDto>.Ok(r);
+                : ResponseContract<ReceiptContentDto>.Ok(new ReceiptContentDto { ContentType = r.ContentType, Data = data });
         }
 
         public async Task<ResponseContract<AdminManualPaymentDetailDto>> AdminApproveAsync(
