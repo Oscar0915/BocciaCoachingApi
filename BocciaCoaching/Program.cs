@@ -174,6 +174,7 @@ else
     }));
     builder.Services.AddSingleton<IFileStorageService, S3FileStorageService>();
 }
+builder.Services.AddSingleton<ImageStore>();
 Console.WriteLine(string.IsNullOrWhiteSpace(storageSettings.Bucket)
     ? "🖼️ Imágenes: almacenamiento local (Storage__Bucket sin definir)."
     : $"🖼️ Imágenes: Amazon S3, bucket {storageSettings.Bucket} ({storageSettings.Region}).");
@@ -473,11 +474,13 @@ app.UseMiddleware<BocciaCoaching.Infrastructure.Audit.AdminAuditMiddleware>();
 
 app.MapHealthChecks("/health").AllowAnonymous();
 
-// Fotos de evidencia guardadas en S3, con la misma dirección que tenían en wwwroot (los archivos que
-// siguen en el disco los entrega antes UseStaticFiles). El nombre es un GUID que no se puede adivinar.
-app.MapGet("/images/sessions/{**path}", async (string path, IFileStorageService storage, HttpContext http, CancellationToken ct) =>
+// Fotos de evidencia, de perfil y de equipos guardadas en S3 (los archivos que siguen en el disco los
+// entrega antes UseStaticFiles). El nombre es un GUID que no se puede adivinar. Lo que está en
+// images/private/ (documentos, comprobantes, firmas) nunca sale por aquí.
+app.MapGet("/images/{folder:regex(^(sessions|avatars|teams)$)}/{**path}", async (string folder, string path, IFileStorageService storage, HttpContext http, CancellationToken ct) =>
 {
-    var file = await storage.OpenAsync($"images/sessions/{path}", ct);
+    if (path.Contains("..")) return Results.NotFound();
+    var file = await storage.OpenAsync($"images/{folder}/{path}", ct);
     if (file is null) return Results.NotFound();
     http.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
     http.Response.Headers.XContentTypeOptions = "nosniff";

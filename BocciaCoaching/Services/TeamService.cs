@@ -14,7 +14,8 @@ namespace BocciaCoaching.Services
     /// <see cref="ResponseContract{T}"/> con su <see cref="ResultStatus"/>; los inesperados se
     /// propagan y los maneja <c>GlobalExceptionHandler</c> (log + respuesta estándar).
     /// </summary>
-    public class TeamService(ITeamRepository teamRepository, IStatisticAssessStrength statisticAssessStrength) : ITeamService
+    public class TeamService(
+        ITeamRepository teamRepository, IStatisticAssessStrength statisticAssessStrength, ImageStore? imageStore = null) : ITeamService
     {
         public async Task<ResponseContract<Guid>> CreateTeamAsync(RequestTeamDto requestTeamDto, CancellationToken cancellationToken = default)
         {
@@ -36,6 +37,7 @@ namespace BocciaCoaching.Services
             if (NormalizeLocation(requestTeamDto) is { } geoError)
                 return ResponseContract<Guid>.Invalid(geoError);
 
+            requestTeamDto.Image = await StoreImageAsync(requestTeamDto.Image, cancellationToken);
             var teamId = await teamRepository.AddTeamAsync(requestTeamDto, cancellationToken);
             return ResponseContract<Guid>.Created(teamId, "Equipo creado exitosamente");
         }
@@ -94,7 +96,9 @@ namespace BocciaCoaching.Services
             if (NormalizeLocation(requestUpdateTeamDto) is { } geoError)
                 return ResponseContract<bool>.Invalid(geoError);
 
+            requestUpdateTeamDto.Image = await StoreImageAsync(requestUpdateTeamDto.Image, cancellationToken);
             var updated = await teamRepository.UpdateTeamAsync(requestUpdateTeamDto, cancellationToken);
+            if (!updated && imageStore != null) await imageStore.DeleteAsync(requestUpdateTeamDto.Image);
             return updated
                 ? ResponseContract<bool>.Ok(true, "Equipo actualizado correctamente")
                 : ResponseContract<bool>.NotFound("El equipo no existe.");
@@ -137,6 +141,8 @@ namespace BocciaCoaching.Services
         {
             if (string.IsNullOrWhiteSpace(image)) return (null, null);
             var raw = image.Trim();
+            // La app devolvió la ruta que recibió: la foto no cambió.
+            if (ImageStore.IsPath(raw)) return (null, null);
             if (raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                 raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 return (raw.Length <= 1000 ? raw : null, raw.Length <= 1000 ? null : "La URL de la imagen es demasiado larga.");
@@ -159,6 +165,14 @@ namespace BocciaCoaching.Services
             if (BocciaCoaching.Services.BackOffice.TicketAttachmentParser.Sniff(bytes) is null)
                 return (null, "La foto debe ser PNG, JPG o WebP.");
             return (Convert.ToBase64String(bytes), null);
+        }
+
+        /// <summary>ES: Sube a S3 la foto ya validada y devuelve su ruta; sin S3, o si es una URL, no la cambia.</summary>
+        private async Task<string?> StoreImageAsync(string? image, CancellationToken ct)
+        {
+            if (image is null || imageStore is null || image.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return image;
+            var bytes = Convert.FromBase64String(image);
+            return await imageStore.TryPutAsync(bytes, ImageUpload.DetectType(bytes)!, ImageStore.Teams, ct) ?? image;
         }
     }
 }

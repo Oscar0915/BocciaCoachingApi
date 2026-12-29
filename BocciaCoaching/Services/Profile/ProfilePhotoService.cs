@@ -13,10 +13,11 @@ namespace BocciaCoaching.Services.Profile
     }
 
     /// <summary>
-    /// ES: Foto de perfil del usuario autenticado. Se guarda en <c>User.Image</c> como base64 sin
-    /// prefijo (el mismo formato que ya usaba la app), validando que sea una imagen real.
+    /// ES: Foto de perfil del usuario autenticado. Se guarda en S3 y <c>User.Image</c>
+    /// queda con su ruta; sin S3, como base64 sin prefijo. Se valida que sea una imagen real.
     /// </summary>
-    public sealed class ProfilePhotoService(ApplicationDbContext context, ILogger<ProfilePhotoService> logger) : IProfilePhotoService
+    public sealed class ProfilePhotoService(
+        ApplicationDbContext context, ILogger<ProfilePhotoService> logger, ImageStore? imageStore = null) : IProfilePhotoService
     {
         public const int MaxBytes = 2 * 1024 * 1024;
 
@@ -50,14 +51,17 @@ namespace BocciaCoaching.Services.Profile
             if (user is null)
                 return ResponseContract<ProfilePhotoDto>.NotFound("Usuario no encontrado.");
 
-            var base64 = Convert.ToBase64String(bytes);
-            user.Image = base64;
+            var previous = user.Image;
+            var image = (imageStore is null ? null : await imageStore.TryPutAsync(bytes, contentType, ImageStore.Avatars, ct))
+                ?? Convert.ToBase64String(bytes);
+            user.Image = image;
             user.UpdatedAt = DateTime.Now;
             await context.SaveChangesAsync(ct);
+            if (imageStore != null) await imageStore.DeleteAsync(previous);
             logger.LogInformation("Foto de perfil actualizada para {UserId} ({Bytes} bytes)", userId, bytes.Length);
 
             return ResponseContract<ProfilePhotoDto>.Ok(
-                new ProfilePhotoDto { Image = base64, ContentType = contentType, SizeBytes = bytes.Length },
+                new ProfilePhotoDto { Image = image, ContentType = contentType, SizeBytes = bytes.Length },
                 "Foto de perfil actualizada");
         }
 
@@ -67,9 +71,11 @@ namespace BocciaCoaching.Services.Profile
             if (user is null)
                 return ResponseContract<bool>.NotFound("Usuario no encontrado.");
 
+            var previous = user.Image;
             user.Image = null;
             user.UpdatedAt = DateTime.Now;
             await context.SaveChangesAsync(ct);
+            if (imageStore != null) await imageStore.DeleteAsync(previous);
             return ResponseContract<bool>.Ok(true, "Foto de perfil eliminada");
         }
     }

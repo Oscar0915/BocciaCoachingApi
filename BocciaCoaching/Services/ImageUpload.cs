@@ -45,6 +45,7 @@ namespace BocciaCoaching.Services
             "image/jpeg" => ".jpg",
             "image/png" => ".png",
             "image/webp" => ".webp",
+            "application/pdf" => ".pdf",
             _ => throw new ArgumentException("Tipo de archivo no permitido"),
         };
     }

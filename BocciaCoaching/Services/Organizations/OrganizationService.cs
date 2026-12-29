@@ -74,7 +74,8 @@ namespace BocciaCoaching.Services.Organizations
         INotifier notifier,
         BackOfficeNotifier mail,
         IConfiguration configuration,
-        IBiomedService? biomedService = null) : IOrganizationService
+        IBiomedService? biomedService = null,
+        ImageStore? imageStore = null) : IOrganizationService
     {
         private readonly IBiomedService biomed = biomedService ?? new BiomedService(context, notifier);
 
@@ -347,7 +348,7 @@ namespace BocciaCoaching.Services.Organizations
             foreach (var o in orgs)
             {
                 var item = await SummaryAsync(o, ct);
-                item.Logo = LogoUrl(o.Logo);
+                item.Logo = await LogoAsync(imageStore, o.Logo, ct);
                 list.Add(item);
             }
             return ResponseContract<List<OrganizationSummaryDto>>.Ok(list);
@@ -667,7 +668,7 @@ namespace BocciaCoaching.Services.Organizations
                     Status = r.m.Status,
                     InvitedAt = Utc(r.m.InvitedAt),
                     JoinedAt = Utc(r.m.JoinedAt),
-                    OrganizationLogo = LogoUrl(r.o.Logo),
+                    OrganizationLogo = await LogoAsync(imageStore, r.o.Logo, ct),
                     OrganizationDescription = r.o.Description,
                     InvitedBy = r.m.InvitedById is { } by
                         ? await context.Users.AsNoTracking().Where(u => u.UserId == by).Select(u => (u.FirstName + " " + u.LastName).Trim()).FirstOrDefaultAsync(ct)
