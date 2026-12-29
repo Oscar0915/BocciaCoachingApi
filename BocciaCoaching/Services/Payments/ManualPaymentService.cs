@@ -42,9 +42,6 @@ namespace BocciaCoaching.Services.Payments
         public string? Description { get; set; }
         public int MonthlyPriceInCents { get; set; }
         public int AnnualPriceInCents { get; set; }
-        /// <summary>ES: Precio en pesos (null = el plan solo tiene precio en dólares).</summary>
-        public int? MonthlyPriceCopInCents { get; set; }
-        public int? AnnualPriceCopInCents { get; set; }
         /// <summary>ES: coach | athlete; null = plan sin separar.</summary>
         public string? Audience { get; set; }
         /// <summary>ES: Claves de las funcionalidades que incluye para los roles del usuario (sin las fijas ni las apagadas).</summary>
@@ -79,6 +76,10 @@ namespace BocciaCoaching.Services.Payments
         public string PriceCurrency { get; set; } = "USD";
         public List<PayablePlanDto> Plans { get; set; } = new();
         public List<PaymentMethodDto> Methods { get; set; } = new();
+        /// <summary>ES: Moneda del país del usuario, como referencia del precio en dólares.</summary>
+        public LocalCurrencyDto? LocalCurrency { get; set; }
+        /// <summary>ES: Pesos colombianos por 1 USD, para los medios que reciben en pesos. Null si no hay tasa.</summary>
+        public decimal? CopRate { get; set; }
         /// <summary>ES: Pago en revisión, si hay uno.</summary>
         public MyManualPaymentDto? Pending { get; set; }
         /// <summary>ES: Último pago decidido (aprobado o rechazado), para mostrar el resultado.</summary>
@@ -136,6 +137,9 @@ namespace BocciaCoaching.Services.Payments
         public string PlanName { get; set; } = string.Empty;
         public int PlanPriceInCents { get; set; }
         public string PlanCurrency { get; set; } = "USD";
+        /// <summary>ES: Precio del plan en la moneda del pago con la tasa del día en que se reportó. Null si pagó en dólares o no había tasa.</summary>
+        public long? ExpectedAmountInCents { get; set; }
+        public decimal? ExchangeRate { get; set; }
         public string Period { get; set; } = "monthly";
         public string Method { get; set; } = string.Empty;
         public string MethodName { get; set; } = string.Empty;
@@ -206,7 +210,8 @@ namespace BocciaCoaching.Services.Payments
     /// valida. Al aprobar: se registra el <see cref="Payment"/> (aparece en Finanzas) y el plan queda activo
     /// un mes o un año; si el usuario ya tenía ese mismo plan vigente, el periodo se suma desde su vencimiento.
     /// </summary>
-    public sealed class ManualPaymentService(ApplicationDbContext context, INotifier notifier, BackOfficeNotifier mail, ImageStore? imageStore = null) : IManualPaymentService
+    public sealed class ManualPaymentService(ApplicationDbContext context, INotifier notifier, BackOfficeNotifier mail, ImageStore? imageStore = null,
+        IExchangeRates? exchangeRates = null) : IManualPaymentService
     {
         private const int MaxReceiptBytes = 5 * 1024 * 1024;
         private const string Active = "active";
@@ -228,14 +233,9 @@ namespace BocciaCoaching.Services.Payments
             return $"{text} {currency}";
         }
 
-        private static int? AnnualPriceCop(SubscriptionType t) => t.AnnualPriceCopInCents ?? t.PriceCopInCents * 12;
-
-        /// <summary>ES: Precio del plan en la moneda del pago; si no tiene precio en pesos, en dólares.</summary>
-        private static (int Cents, string Currency) PlanPrice(SubscriptionType t, string period, string currency)
-        {
-            if (currency == "COP" && (period == "annual" ? AnnualPriceCop(t) : t.PriceCopInCents) is { } cop) return (cop, "COP");
-            return (period == "annual" ? AnnualPrice(t) : t.PriceInCents, "USD");
-        }
+        /// <summary>ES: Centavos de dólar en centavos de peso, redondeado a la centena de pesos (igual que en la app).</summary>
+        public static long InPesos(int usdCents, decimal rate) =>
+            (long)decimal.Round(usdCents / 100m * rate / 100m, 0, MidpointRounding.AwayFromZero) * 100 * 100;
 
         private Task<List<Guid>> RoleIdsAsync(Guid userId, CancellationToken ct) =>
             context.UserRoles.AsNoTracking().Where(r => r.UserId == userId).Select(r => r.RolId).ToListAsync(ct);
@@ -300,7 +300,7 @@ namespace BocciaCoaching.Services.Payments
             var audiences = roles.Select(PlanAudience.ForRole).ToList();
             var off = await FeatureAvailabilityCache.OffAsync(context, ct);
             var plans = await context.SubscriptionTypes.AsNoTracking()
-                .Where(t => t.IsActive && !t.IsDefault && (t.PriceInCents > 0 || t.PriceCopInCents > 0)
+                .Where(t => t.IsActive && !t.IsDefault && t.PriceInCents > 0
                             && (t.Audience == null || audiences.Contains(t.Audience)))
                 .OrderBy(t => t.PriceInCents)
                 .ToListAsync(ct);
@@ -319,6 +319,8 @@ namespace BocciaCoaching.Services.Payments
             var pending = mine.FirstOrDefault(p => p.Status == "pending");
             var last = mine.FirstOrDefault(p => p.Status != "pending");
 
+            var rates = exchangeRates is null ? null : await exchangeRates.GetAsync(ct);
+            var country = await context.Users.AsNoTracking().Where(u => u.UserId == userId).Select(u => u.CountryCode).FirstOrDefaultAsync(ct);
             var dto = new MyPlanPaymentsDto
             {
                 CurrentPlanId = current != null && IsVigente(current, now) ? current.SubscriptionTypeId : null,
@@ -331,12 +333,12 @@ namespace BocciaCoaching.Services.Payments
                     Description = t.Description,
                     MonthlyPriceInCents = t.PriceInCents,
                     AnnualPriceInCents = AnnualPrice(t),
-                    MonthlyPriceCopInCents = t.PriceCopInCents,
-                    AnnualPriceCopInCents = AnnualPriceCop(t),
                     Audience = t.Audience,
                     Features = IncludedFeatures(t, roles, off),
                 }).ToList(),
                 Methods = methods.Select(ToDto).ToList(),
+                LocalCurrency = LocalCurrencyDto.For(country, rates),
+                CopRate = rates?.For("COP"),
                 Pending = pending == null ? null : ToMine(pending, planNames.GetValueOrDefault(pending.SubscriptionTypeId, "—"), names),
                 // El resultado solo interesa si es posterior al pago en revisión (o no hay uno).
                 Last = last == null || (pending != null && last.SubmittedAt < pending.SubmittedAt)
@@ -435,6 +437,7 @@ namespace BocciaCoaching.Services.Payments
                 Method = method.Key,
                 AmountInCents = (long)decimal.Round(dto.Amount * 100m, 0, MidpointRounding.AwayFromZero),
                 Currency = currency,
+                ExchangeRate = currency == "USD" || exchangeRates is null ? null : (await exchangeRates.GetAsync(ct))?.For(currency),
                 PaidAt = paidAt,
                 Reference = Clean(dto.Reference, 80),
                 UserNote = Clean(dto.Note, 500),
@@ -543,8 +546,11 @@ namespace BocciaCoaching.Services.Payments
                 CurrentPlanEndDate = vigente ? Utc(current!.EndDate) : null,
                 SubscriptionTypeId = p.SubscriptionTypeId,
                 PlanName = plan?.Name ?? "—",
-                PlanPriceInCents = plan == null ? 0 : PlanPrice(plan, p.Period, p.Currency).Cents,
-                PlanCurrency = plan == null ? "USD" : PlanPrice(plan, p.Period, p.Currency).Currency,
+                PlanPriceInCents = plan == null ? 0 : (p.Period == "annual" ? AnnualPrice(plan) : plan.PriceInCents),
+                ExchangeRate = p.ExchangeRate,
+                ExpectedAmountInCents = plan == null || p.ExchangeRate is not { } rate
+                    ? null
+                    : InPesos(p.Period == "annual" ? AnnualPrice(plan) : plan.PriceInCents, rate),
                 Period = p.Period,
                 Method = p.Method,
                 MethodName = names.GetValueOrDefault(p.Method, p.Method),

@@ -12,12 +12,6 @@ namespace BocciaCoaching.Models.DTO.Subscription
         public decimal MonthlyPrice { get; set; }
         public decimal? AnnualPrice { get; set; }
 
-        /// <summary>ES: Precio mensual en pesos colombianos. Null = solo en dólares.</summary>
-        public decimal? MonthlyPriceCop { get; set; }
-
-        /// <summary>ES: Precio anual en pesos colombianos.</summary>
-        public decimal? AnnualPriceCop { get; set; }
-
         /// <summary>ES: coach | athlete | organization. Null = plan sin separar (los dos roles).</summary>
         public string? Audience { get; set; }
         public string? Features { get; set; }
@@ -39,12 +33,6 @@ namespace BocciaCoaching.Models.DTO.Subscription
         public string? Description { get; set; }
         public decimal MonthlyPrice { get; set; }
         public decimal? AnnualPrice { get; set; }
-
-        /// <summary>ES: Precio mensual en pesos colombianos. Null = solo en dólares.</summary>
-        public decimal? MonthlyPriceCop { get; set; }
-
-        /// <summary>ES: Precio anual en pesos colombianos.</summary>
-        public decimal? AnnualPriceCop { get; set; }
 
         /// <summary>ES: coach | athlete | organization. Null = plan sin separar (los dos roles).</summary>
         public string? Audience { get; set; }

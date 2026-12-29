@@ -368,6 +368,8 @@ builder.Services.AddScoped<BocciaCoaching.Services.Training.IAthleteTrainingServ
 builder.Services.AddScoped<BocciaCoaching.Services.Training.ILiveTrainingService, BocciaCoaching.Services.Training.LiveTrainingService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Training.IBocciaBallService, BocciaCoaching.Services.Training.BocciaBallService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Profile.IProfileVerificationService, BocciaCoaching.Services.Profile.ProfileVerificationService>();
+builder.Services.AddHttpClient(BocciaCoaching.Services.Payments.ExchangeRates.ClientName, c => c.Timeout = TimeSpan.FromSeconds(6));
+builder.Services.AddSingleton<BocciaCoaching.Services.Payments.IExchangeRates, BocciaCoaching.Services.Payments.ExchangeRates>();
 builder.Services.AddScoped<BocciaCoaching.Services.Payments.IManualPaymentService, BocciaCoaching.Services.Payments.ManualPaymentService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Biomedical.IBiomedService, BocciaCoaching.Services.Biomedical.BiomedService>();
 builder.Services.AddScoped<BocciaCoaching.Services.Organizations.IOrganizationService, BocciaCoaching.Services.Organizations.OrganizationService>();

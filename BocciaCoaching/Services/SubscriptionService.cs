@@ -40,8 +40,6 @@ namespace BocciaCoaching.Services
             Description = t.Description,
             MonthlyPrice = t.PriceInCents / 100m,
             AnnualPrice = t.AnnualPriceInCents.HasValue ? t.AnnualPriceInCents.Value / 100m : null,
-            MonthlyPriceCop = t.PriceCopInCents.HasValue ? t.PriceCopInCents.Value / 100m : null,
-            AnnualPriceCop = t.AnnualPriceCopInCents.HasValue ? t.AnnualPriceCopInCents.Value / 100m : null,
             Audience = t.Audience,
             Features = t.Features,
             TeamLimit = t.TeamLimit,
@@ -52,18 +50,12 @@ namespace BocciaCoaching.Services
             IsDefault = t.IsDefault
         };
 
-        private static int? Cents(decimal? value) => value is { } v && v > 0 ? (int)(v * 100) : null;
-
-        /// <summary>ES: Error de los datos por rol y en pesos del plan, o null.</summary>
+        /// <summary>ES: Error del rol del plan, o null.</summary>
         private static string? ValidatePlan(CreateSubscriptionTypeDto dto)
         {
             dto.Audience = string.IsNullOrWhiteSpace(dto.Audience) ? null : dto.Audience.Trim().ToLowerInvariant();
             if (dto.Audience is not null && !PlanAudience.IsValid(dto.Audience))
                 return "Elige para quién es el plan: entrenadores, atletas o entidades.";
-            if (dto.MonthlyPriceCop is < 0 or > PlanAudience.MaxCop || dto.AnnualPriceCop is < 0 or > PlanAudience.MaxCop)
-                return "Revisa el precio en pesos.";
-            if (dto.AnnualPriceCop > 0 && !(dto.MonthlyPriceCop > 0))
-                return "Escribe también el precio mensual en pesos.";
             return null;
         }
 
@@ -123,8 +115,6 @@ namespace BocciaCoaching.Services
                     Description = createDto.Description,
                     PriceInCents = (int)(createDto.MonthlyPrice * 100),
                     AnnualPriceInCents = createDto.AnnualPrice.HasValue ? (int)(createDto.AnnualPrice.Value * 100) : null,
-                    PriceCopInCents = Cents(createDto.MonthlyPriceCop),
-                    AnnualPriceCopInCents = Cents(createDto.AnnualPriceCop),
                     Audience = createDto.Audience,
                     Features = createDto.Features,
                     TeamLimit = createDto.TeamLimit,
@@ -179,8 +169,6 @@ namespace BocciaCoaching.Services
                 subscriptionType.Description = updateDto.Description;
                 subscriptionType.PriceInCents = (int)(updateDto.MonthlyPrice * 100);
                 subscriptionType.AnnualPriceInCents = updateDto.AnnualPrice.HasValue ? (int)(updateDto.AnnualPrice.Value * 100) : null;
-                subscriptionType.PriceCopInCents = Cents(updateDto.MonthlyPriceCop);
-                subscriptionType.AnnualPriceCopInCents = Cents(updateDto.AnnualPriceCop);
                 subscriptionType.Audience = audience;
                 subscriptionType.Features = updateDto.Features;
                 subscriptionType.TeamLimit = updateDto.TeamLimit;

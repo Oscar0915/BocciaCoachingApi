@@ -160,17 +160,4 @@ public class PlanAudienceTests
         (await Access(db).IsEnabledAsync(athlete, "athlete.statistics", default)).Should().BeTrue();
         (await new PlanSplitter(db).SplitAsync(pro.SubscriptionTypeId)).Success.Should().BeFalse();
     }
-
-    [Fact]
-    public async Task Los_precios_en_pesos_salen_con_el_anual_calculado()
-    {
-        var db = Db();
-        var plus = Plan(db, "Atleta Plus", "athlete", 499, false, "athlete.statistics");
-        plus.PriceCopInCents = 1_490_000;
-        var athlete = AddUser(db, RoleIds.Athlete);
-        await db.SaveChangesAsync();
-        var p = (await Payments(db).GetMineAsync(athlete)).Data!.Plans.Single();
-        p.MonthlyPriceCopInCents.Should().Be(1_490_000);
-        p.AnnualPriceCopInCents.Should().Be(1_490_000 * 12);
-    }
 }

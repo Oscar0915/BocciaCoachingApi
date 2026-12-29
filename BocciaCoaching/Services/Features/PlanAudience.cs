@@ -17,9 +17,6 @@ namespace BocciaCoaching.Services.Features
         public const string Athlete = "athlete";
         public const string Organization = "organization";
 
-        /// <summary>ES: Precio máximo en pesos (se guarda en centavos en un entero).</summary>
-        public const decimal MaxCop = 20_000_000m;
-
         public static bool IsValid(string? audience) => audience is Coach or Athlete or Organization;
 
         /// <summary>ES: "Coach" → "coach"; "Athlete" → "athlete".</summary>
