@@ -1,98 +1,55 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging;
-using System;
-using System.IO;
-using System.Linq;
 
 namespace BocciaCoaching.Services
 {
-    public class DiskFileStorageService : IFileStorageService
+    /// <summary>ES: Guarda las imágenes en wwwroot. Se usa en desarrollo o cuando no hay bucket configurado.</summary>
+    public class DiskFileStorageService(IWebHostEnvironment env, ILogger<DiskFileStorageService> logger) : IFileStorageService
     {
-        private readonly IWebHostEnvironment _env;
-        private readonly ILogger<DiskFileStorageService> _logger;
+        private string Root => env.WebRootPath ?? "wwwroot";
 
-        private static readonly string[] AllowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp" };
+        public bool IsRemote => false;
 
-        public DiskFileStorageService(IWebHostEnvironment env, ILogger<DiskFileStorageService> logger)
+        public async Task<string> SaveFileAsync(IFormFile file, string subFolder)
         {
-            _env = env;
-            _logger = logger;
+            var (extension, _) = await ImageUpload.ValidateAsync(file);
+            await using var input = file.OpenReadStream();
+            return await WriteAsync(input, extension, subFolder, CancellationToken.None);
         }
+
+        public async Task<string> SaveImageAsync(byte[] data, string contentType, string subFolder, CancellationToken ct = default)
+        {
+            using var input = new MemoryStream(data, writable: false);
+            return await WriteAsync(input, ImageUpload.ExtensionOf(contentType), subFolder, ct);
+        }
+
+        // Los archivos de wwwroot los entrega UseStaticFiles; aquí no hay nada más que buscar.
+        public Task<StoredFile?> OpenAsync(string relativePath, CancellationToken ct = default) =>
+            Task.FromResult<StoredFile?>(null);
 
         public Task DeleteFileAsync(string relativePath)
         {
             try
             {
-                var cleaned = relativePath.TrimStart('/', '\\');
-                var fullPath = Path.Combine(_env.WebRootPath, cleaned);
-                if (File.Exists(fullPath))
-                {
-                    File.Delete(fullPath);
-                }
+                var fullPath = Path.Combine(Root, relativePath.TrimStart('/', '\\'));
+                if (File.Exists(fullPath)) File.Delete(fullPath);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error al eliminar archivo {path}", relativePath);
+                logger.LogError(ex, "Error al eliminar archivo {path}", relativePath);
             }
 
             return Task.CompletedTask;
         }
 
-        public async Task<string> SaveFileAsync(IFormFile file, string subFolder)
+        private async Task<string> WriteAsync(Stream input, string extension, string subFolder, CancellationToken ct)
         {
-            if (file == null || file.Length == 0)
-                throw new ArgumentException("El archivo es inválido");
-
-            if (file.Length > MaxBytes)
-                throw new ArgumentException("La imagen pesa más de 5 MB.");
-
-            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-            if (!AllowedExtensions.Contains(ext))
-                throw new ArgumentException("Tipo de archivo no permitido");
-
-            // El contenido debe ser de verdad una imagen (no basta con la extensión).
-            var header = new byte[12];
-            await using (var probe = file.OpenReadStream())
-            {
-                var read = await probe.ReadAsync(header);
-                if (read < header.Length || !LooksLikeImage(header))
-                    throw new ArgumentException("El archivo no es una imagen válida (JPG, PNG o WebP).");
-            }
-
-            var webRoot = _env.WebRootPath ?? "wwwroot";
-            var targetFolder = Path.Combine(webRoot, "images", subFolder);
-            Directory.CreateDirectory(targetFolder);
-
-            // Generar nombre único
-            var fileName = GenerateFileName(ext);
-            var relativePath = Path.Combine("images", subFolder, fileName).Replace(Path.DirectorySeparatorChar, '/');
-            var fullPath = Path.Combine(targetFolder, fileName);
-
-            // Guardar
-            using (var stream = new FileStream(fullPath, FileMode.Create))
-            {
-                await file.CopyToAsync(stream);
-            }
-
-            return "/" + relativePath; // ruta relativa con slash inicial
-        }
-
-        /// <summary>ES: Tamaño máximo de una imagen subida.</summary>
-        public const long MaxBytes = 5 * 1024 * 1024;
-
-        /// <summary>ES: Firma de los formatos permitidos: JPEG, PNG y WebP (RIFF....WEBP).</summary>
-        private static bool LooksLikeImage(byte[] h) =>
-            (h[0] == 0xFF && h[1] == 0xD8 && h[2] == 0xFF) ||
-            (h[0] == 0x89 && h[1] == 0x50 && h[2] == 0x4E && h[3] == 0x47) ||
-            (h[0] == 0x52 && h[1] == 0x49 && h[2] == 0x46 && h[3] == 0x46 &&
-             h[8] == 0x57 && h[9] == 0x45 && h[10] == 0x42 && h[11] == 0x50);
-
-        private string GenerateFileName(string ext)
-        {
-            return $"{Guid.NewGuid():N}{ext}";
+            var folder = Path.Combine(Root, "images", subFolder);
+            Directory.CreateDirectory(folder);
+            var fileName = $"{Guid.NewGuid():N}{extension}";
+            await using var output = new FileStream(Path.Combine(folder, fileName), FileMode.CreateNew);
+            await input.CopyToAsync(output, ct);
+            return $"/images/{subFolder}/{fileName}";
         }
     }
 }
-
-

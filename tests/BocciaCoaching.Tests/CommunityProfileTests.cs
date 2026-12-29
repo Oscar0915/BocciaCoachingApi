@@ -75,7 +75,7 @@ public class CommunityProfileTests
         db.TeamsUsers.Add(new TeamUser { IdTeamUser = Guid.NewGuid(), UserId = Teammate, TeamId = TeamId, Status = true });
         db.UserFollows.Add(new UserFollow { UserFollowId = Guid.NewGuid(), FollowerId = Follower, FollowedId = Owner, CreatedAt = DateTime.UtcNow });
         db.SaveChanges();
-        return (new FeedService(db, Mock.Of<INotifier>(), Mock.Of<IGeoCatalog>()), db);
+        return (new FeedService(db, Mock.Of<INotifier>(), Mock.Of<IGeoCatalog>(), Mock.Of<BocciaCoaching.Services.IFileStorageService>()), db);
     }
 
     [Fact]

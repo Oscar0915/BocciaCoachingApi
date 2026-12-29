@@ -156,7 +156,27 @@ builder.Services.AddSignalR();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddSingleton<IFirebaseAuthenticationService, FirebaseAuthenticationService>();
 // File storage
-builder.Services.AddSingleton<BocciaCoaching.Services.IFileStorageService, BocciaCoaching.Services.DiskFileStorageService>();
+// Con Storage:Bucket las imágenes van a Amazon S3; sin él, se guardan como antes (disco y base de datos).
+builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection(StorageOptions.SectionName));
+builder.Services.AddSingleton<DiskFileStorageService>();
+var storageSettings = builder.Configuration.GetSection(StorageOptions.SectionName).Get<StorageOptions>() ?? new StorageOptions();
+if (string.IsNullOrWhiteSpace(storageSettings.Bucket))
+{
+    builder.Services.AddSingleton<IFileStorageService>(sp => sp.GetRequiredService<DiskFileStorageService>());
+}
+else
+{
+    builder.Services.AddSingleton<Amazon.S3.IAmazonS3>(_ => new Amazon.S3.AmazonS3Client(new Amazon.S3.AmazonS3Config
+    {
+        RegionEndpoint = Amazon.RegionEndpoint.GetBySystemName(storageSettings.Region),
+        Timeout = TimeSpan.FromSeconds(20),
+        MaxErrorRetry = 2,
+    }));
+    builder.Services.AddSingleton<IFileStorageService, S3FileStorageService>();
+}
+Console.WriteLine(string.IsNullOrWhiteSpace(storageSettings.Bucket)
+    ? "🖼️ Imágenes: almacenamiento local (Storage__Bucket sin definir)."
+    : $"🖼️ Imágenes: Amazon S3, bucket {storageSettings.Bucket} ({storageSettings.Region}).");
 
 // Servicio de email: usa la API REST de Hostinger Mail (token Bearer) si UseApi = true,
 // de lo contrario usa SMTP mediante MailKit (EmailService).
@@ -452,6 +472,19 @@ app.UseAuthorization();
 app.UseMiddleware<BocciaCoaching.Infrastructure.Audit.AdminAuditMiddleware>();
 
 app.MapHealthChecks("/health").AllowAnonymous();
+
+// Fotos de evidencia guardadas en S3, con la misma dirección que tenían en wwwroot (los archivos que
+// siguen en el disco los entrega antes UseStaticFiles). El nombre es un GUID que no se puede adivinar.
+app.MapGet("/images/sessions/{**path}", async (string path, IFileStorageService storage, HttpContext http, CancellationToken ct) =>
+{
+    var file = await storage.OpenAsync($"images/sessions/{path}", ct);
+    if (file is null) return Results.NotFound();
+    http.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+    http.Response.Headers.XContentTypeOptions = "nosniff";
+    http.Response.ContentLength = file.Length;
+    return Results.Stream(file.Content, file.ContentType);
+}).AllowAnonymous().ExcludeFromDescription();
+
 app.MapControllers();
 
 app.Run();
