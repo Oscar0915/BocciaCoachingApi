@@ -24,7 +24,14 @@ namespace BocciaCoaching.Repositories.Interfaces
         // SubscriptionType methods
         Task<IEnumerable<SubscriptionType>> GetAllSubscriptionTypesAsync();
         Task<SubscriptionType?> GetSubscriptionTypeByIdAsync(Guid id);
-        Task<SubscriptionType?> GetDefaultSubscriptionTypeAsync();
+        /// <summary>ES: Plan por defecto del rol (Coach | Athlete); si no hay uno propio, el que sirve para los dos.</summary>
+        Task<SubscriptionType?> GetDefaultSubscriptionTypeAsync(string? role);
+
+        /// <summary>ES: Rol con el que se elige el plan del usuario: Coach si lo tiene, si no Athlete; null si ninguno.</summary>
+        Task<string?> GetPlanRoleAsync(Guid userId);
+
+        /// <summary>ES: true si hay suscripciones activas, pagos en revisión o entidades con ese plan.</summary>
+        Task<bool> IsPlanInUseAsync(Guid subscriptionTypeId);
         Task<SubscriptionType?> GetSubscriptionTypeByNameAsync(string name);
         Task<SubscriptionType> AddSubscriptionTypeAsync(SubscriptionType subscriptionType);
         Task<SubscriptionType> UpdateSubscriptionTypeAsync(SubscriptionType subscriptionType);

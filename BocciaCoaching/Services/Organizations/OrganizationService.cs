@@ -239,6 +239,10 @@ namespace BocciaCoaching.Services.Organizations
             if (dto.SubscriptionTypeId is { } pid &&
                 !await context.SubscriptionTypes.AnyAsync(t => t.SubscriptionTypeId == pid && t.IsActive, ct))
                 return "El plan no existe o está inactivo.";
+            // Los miembros son entrenadores y atletas: un plan de un solo rol dejaría sin funciones a los demás.
+            if (dto.SubscriptionTypeId is { } roleId &&
+                await context.SubscriptionTypes.AnyAsync(t => t.SubscriptionTypeId == roleId && (t.Audience == "coach" || t.Audience == "athlete"), ct))
+                return "Ese plan es de un solo rol. Para una entidad elige un plan de entidades.";
             if (dto.Status != null && dto.Status is not ("active" or "suspended")) return "Estado no válido.";
             return null;
         }

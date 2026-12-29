@@ -33,27 +33,47 @@ namespace BocciaCoaching.Services
 
         #region Subscription Type Management
 
+        private static SubscriptionTypeDto ToDto(SubscriptionType t) => new()
+        {
+            SubscriptionTypeId = t.SubscriptionTypeId,
+            Name = t.Name,
+            Description = t.Description,
+            MonthlyPrice = t.PriceInCents / 100m,
+            AnnualPrice = t.AnnualPriceInCents.HasValue ? t.AnnualPriceInCents.Value / 100m : null,
+            MonthlyPriceCop = t.PriceCopInCents.HasValue ? t.PriceCopInCents.Value / 100m : null,
+            AnnualPriceCop = t.AnnualPriceCopInCents.HasValue ? t.AnnualPriceCopInCents.Value / 100m : null,
+            Audience = t.Audience,
+            Features = t.Features,
+            TeamLimit = t.TeamLimit,
+            AthleteLimit = t.AthleteLimit,
+            MonthlyEvaluationLimit = t.MonthlyEvaluationLimit,
+            HasAdvancedStatistics = t.HasAdvancedStatistics,
+            HasPremiumChat = t.HasPremiumChat,
+            IsDefault = t.IsDefault
+        };
+
+        private static int? Cents(decimal? value) => value is { } v && v > 0 ? (int)(v * 100) : null;
+
+        /// <summary>ES: Error de los datos por rol y en pesos del plan, o null.</summary>
+        private static string? ValidatePlan(CreateSubscriptionTypeDto dto)
+        {
+            dto.Audience = string.IsNullOrWhiteSpace(dto.Audience) ? null : dto.Audience.Trim().ToLowerInvariant();
+            if (dto.Audience is not null && !PlanAudience.IsValid(dto.Audience))
+                return "Elige para quién es el plan: entrenadores, atletas o entidades.";
+            if (dto.MonthlyPriceCop is < 0 or > PlanAudience.MaxCop || dto.AnnualPriceCop is < 0 or > PlanAudience.MaxCop)
+                return "Revisa el precio en pesos.";
+            if (dto.AnnualPriceCop > 0 && !(dto.MonthlyPriceCop > 0))
+                return "Escribe también el precio mensual en pesos.";
+            return null;
+        }
+
         public async Task<ResponseContract<IEnumerable<SubscriptionTypeDto>>> GetAllSubscriptionTypesAsync()
         {
             try
             {
                 var subscriptionTypes = await _subscriptionRepository.GetAllSubscriptionTypesAsync();
 
-                var result = subscriptionTypes.Select(st => new SubscriptionTypeDto
-                {
-                    SubscriptionTypeId = st.SubscriptionTypeId,
-                    Name = st.Name,
-                    Description = st.Description,
-                    MonthlyPrice = st.PriceInCents / 100m,
-                    AnnualPrice = st.AnnualPriceInCents.HasValue ? st.AnnualPriceInCents.Value / 100m : null,
-                    Features = st.Features,
-                    TeamLimit = st.TeamLimit,
-                    AthleteLimit = st.AthleteLimit,
-                    MonthlyEvaluationLimit = st.MonthlyEvaluationLimit,
-                    HasAdvancedStatistics = st.HasAdvancedStatistics,
-                    HasPremiumChat = st.HasPremiumChat,
-                    IsDefault = st.IsDefault
-                }).ToList();
+                var result = subscriptionTypes.Select(st => ToDto(st)).ToList();
 
                 return ResponseContract<IEnumerable<SubscriptionTypeDto>>.Ok(result, "Subscription types retrieved successfully");
             }
@@ -74,21 +94,7 @@ namespace BocciaCoaching.Services
                     return ResponseContract<SubscriptionTypeDto>.Fail("Subscription type not found");
                 }
 
-                var result = new SubscriptionTypeDto
-                {
-                    SubscriptionTypeId = subscriptionType.SubscriptionTypeId,
-                    Name = subscriptionType.Name,
-                    Description = subscriptionType.Description,
-                    MonthlyPrice = subscriptionType.PriceInCents / 100m,
-                    AnnualPrice = subscriptionType.AnnualPriceInCents.HasValue ? subscriptionType.AnnualPriceInCents.Value / 100m : null,
-                    Features = subscriptionType.Features,
-                    TeamLimit = subscriptionType.TeamLimit,
-                    AthleteLimit = subscriptionType.AthleteLimit,
-                    MonthlyEvaluationLimit = subscriptionType.MonthlyEvaluationLimit,
-                    HasAdvancedStatistics = subscriptionType.HasAdvancedStatistics,
-                    HasPremiumChat = subscriptionType.HasPremiumChat,
-                    IsDefault = subscriptionType.IsDefault
-                };
+                var result = ToDto(subscriptionType);
 
                 return ResponseContract<SubscriptionTypeDto>.Ok(result, "Subscription type retrieved successfully");
             }
@@ -103,7 +109,11 @@ namespace BocciaCoaching.Services
             try
             {
                 // Funcionalidades habilitadas: JSON validado contra el catálogo (docs/FEATURES.md).
-                createDto.Features = PlanFeatures.Normalize(createDto.Features, out var featuresError);
+                if (ValidatePlan(createDto) is { } planError)
+                    return ResponseContract<SubscriptionTypeDto>.Invalid(planError);
+                if (createDto.Audience is null)
+                    return ResponseContract<SubscriptionTypeDto>.Invalid("Elige para quién es el plan: entrenadores, atletas o entidades.");
+                createDto.Features = PlanFeatures.Normalize(createDto.Features, out var featuresError, createDto.Audience);
                 if (featuresError is not null)
                     return ResponseContract<SubscriptionTypeDto>.Invalid(featuresError);
 
@@ -113,6 +123,9 @@ namespace BocciaCoaching.Services
                     Description = createDto.Description,
                     PriceInCents = (int)(createDto.MonthlyPrice * 100),
                     AnnualPriceInCents = createDto.AnnualPrice.HasValue ? (int)(createDto.AnnualPrice.Value * 100) : null,
+                    PriceCopInCents = Cents(createDto.MonthlyPriceCop),
+                    AnnualPriceCopInCents = Cents(createDto.AnnualPriceCop),
+                    Audience = createDto.Audience,
                     Features = createDto.Features,
                     TeamLimit = createDto.TeamLimit,
                     AthleteLimit = createDto.AthleteLimit,
@@ -127,21 +140,7 @@ namespace BocciaCoaching.Services
                 var result = await _subscriptionRepository.AddSubscriptionTypeAsync(subscriptionType);
 
                 return ResponseContract<SubscriptionTypeDto>.Ok(
-                    new SubscriptionTypeDto
-                    {
-                        SubscriptionTypeId = result.SubscriptionTypeId,
-                        Name = result.Name,
-                        Description = result.Description,
-                        MonthlyPrice = result.PriceInCents / 100m,
-                        AnnualPrice = result.AnnualPriceInCents.HasValue ? result.AnnualPriceInCents.Value / 100m : null,
-                        Features = result.Features,
-                        TeamLimit = result.TeamLimit,
-                        AthleteLimit = result.AthleteLimit,
-                        MonthlyEvaluationLimit = result.MonthlyEvaluationLimit,
-                        HasAdvancedStatistics = result.HasAdvancedStatistics,
-                        HasPremiumChat = result.HasPremiumChat,
-                        IsDefault = result.IsDefault
-                    },
+                    ToDto(result),
                     "Subscription type created successfully"
                 );
             }
@@ -162,7 +161,16 @@ namespace BocciaCoaching.Services
                 }
 
                 // Funcionalidades habilitadas: JSON validado contra el catálogo (docs/FEATURES.md).
-                updateDto.Features = PlanFeatures.Normalize(updateDto.Features, out var featuresError);
+                if (ValidatePlan(updateDto) is { } planError)
+                    return ResponseContract<SubscriptionTypeDto>.Invalid(planError);
+                // Cambiar el rol de un plan que alguien usa le quitaría sus funciones: se separa, no se cambia.
+                var audience = updateDto.Audience ?? subscriptionType.Audience;
+                if (audience != subscriptionType.Audience &&
+                    (subscriptionType.IsDefault || await _subscriptionRepository.IsPlanInUseAsync(id)))
+                    return ResponseContract<SubscriptionTypeDto>.Invalid(subscriptionType.Audience is null
+                        ? "Este plan lo usan entrenadores y atletas. Usa «Separar por rol» para crear uno para cada rol."
+                        : "Hay usuarios con este plan: no se puede cambiar de rol. Crea otro plan.");
+                updateDto.Features = PlanFeatures.Normalize(updateDto.Features, out var featuresError, audience);
                 if (featuresError is not null)
                     return ResponseContract<SubscriptionTypeDto>.Invalid(featuresError);
 
@@ -171,6 +179,9 @@ namespace BocciaCoaching.Services
                 subscriptionType.Description = updateDto.Description;
                 subscriptionType.PriceInCents = (int)(updateDto.MonthlyPrice * 100);
                 subscriptionType.AnnualPriceInCents = updateDto.AnnualPrice.HasValue ? (int)(updateDto.AnnualPrice.Value * 100) : null;
+                subscriptionType.PriceCopInCents = Cents(updateDto.MonthlyPriceCop);
+                subscriptionType.AnnualPriceCopInCents = Cents(updateDto.AnnualPriceCop);
+                subscriptionType.Audience = audience;
                 subscriptionType.Features = updateDto.Features;
                 subscriptionType.TeamLimit = updateDto.TeamLimit;
                 subscriptionType.AthleteLimit = updateDto.AthleteLimit;
@@ -182,21 +193,7 @@ namespace BocciaCoaching.Services
                 var result = await _subscriptionRepository.UpdateSubscriptionTypeAsync(subscriptionType);
 
                 return ResponseContract<SubscriptionTypeDto>.Ok(
-                    new SubscriptionTypeDto
-                    {
-                        SubscriptionTypeId = result.SubscriptionTypeId,
-                        Name = result.Name,
-                        Description = result.Description,
-                        MonthlyPrice = result.PriceInCents / 100m,
-                        AnnualPrice = result.AnnualPriceInCents.HasValue ? result.AnnualPriceInCents.Value / 100m : null,
-                        Features = result.Features,
-                        TeamLimit = result.TeamLimit,
-                        AthleteLimit = result.AthleteLimit,
-                        MonthlyEvaluationLimit = result.MonthlyEvaluationLimit,
-                        HasAdvancedStatistics = result.HasAdvancedStatistics,
-                        HasPremiumChat = result.HasPremiumChat,
-                        IsDefault = result.IsDefault
-                    },
+                    ToDto(result),
                     "Subscription type updated successfully"
                 );
             }
@@ -232,7 +229,7 @@ namespace BocciaCoaching.Services
                 if (subscription == null)
                 {
                     // Get default free subscription
-                    var defaultType = await _subscriptionRepository.GetDefaultSubscriptionTypeAsync();
+                    var defaultType = await _subscriptionRepository.GetDefaultSubscriptionTypeAsync(await _subscriptionRepository.GetPlanRoleAsync(userId));
                     if (defaultType != null)
                     {
                         return ResponseContract<UserSubscriptionDto>.Ok(
@@ -240,21 +237,7 @@ namespace BocciaCoaching.Services
                             {
                                 SubscriptionId = Guid.Empty,
                                 UserId = userId,
-                                SubscriptionType = new SubscriptionTypeDto
-                                {
-                                    SubscriptionTypeId = defaultType.SubscriptionTypeId,
-                                    Name = defaultType.Name,
-                                    Description = defaultType.Description,
-                                    MonthlyPrice = defaultType.PriceInCents / 100m,
-                                    AnnualPrice = defaultType.AnnualPriceInCents.HasValue ? defaultType.AnnualPriceInCents.Value / 100m : null,
-                                    Features = defaultType.Features,
-                                    IsDefault = true,
-                                    TeamLimit = defaultType.TeamLimit,
-                                    AthleteLimit = defaultType.AthleteLimit,
-                                    MonthlyEvaluationLimit = defaultType.MonthlyEvaluationLimit,
-                                    HasAdvancedStatistics = defaultType.HasAdvancedStatistics,
-                                    HasPremiumChat = defaultType.HasPremiumChat
-                                },
+                                SubscriptionType = ToDto(defaultType),
                                 Status = "free",
                                 StartDate = DateTime.UtcNow,
                                 Currency = "USD"
@@ -270,21 +253,7 @@ namespace BocciaCoaching.Services
                 {
                     SubscriptionId = subscription.SubscriptionId,
                     UserId = subscription.UserId,
-                    SubscriptionType = new SubscriptionTypeDto
-                    {
-                        SubscriptionTypeId = subscription.SubscriptionType.SubscriptionTypeId,
-                        Name = subscription.SubscriptionType.Name,
-                        Description = subscription.SubscriptionType.Description,
-                        MonthlyPrice = subscription.SubscriptionType.PriceInCents / 100m,
-                        AnnualPrice = subscription.SubscriptionType.AnnualPriceInCents.HasValue ? subscription.SubscriptionType.AnnualPriceInCents.Value / 100m : null,
-                        Features = subscription.SubscriptionType.Features,
-                        TeamLimit = subscription.SubscriptionType.TeamLimit,
-                        AthleteLimit = subscription.SubscriptionType.AthleteLimit,
-                        MonthlyEvaluationLimit = subscription.SubscriptionType.MonthlyEvaluationLimit,
-                        HasAdvancedStatistics = subscription.SubscriptionType.HasAdvancedStatistics,
-                        HasPremiumChat = subscription.SubscriptionType.HasPremiumChat,
-                        IsDefault = subscription.SubscriptionType.IsDefault
-                    },
+                    SubscriptionType = ToDto(subscription.SubscriptionType),
                     Status = subscription.Status,
                     StartDate = subscription.StartDate,
                     EndDate = subscription.EndDate,
@@ -314,21 +283,7 @@ namespace BocciaCoaching.Services
                 {
                     SubscriptionId = s.SubscriptionId,
                     UserId = s.UserId,
-                    SubscriptionType = new SubscriptionTypeDto
-                    {
-                        SubscriptionTypeId = s.SubscriptionType.SubscriptionTypeId,
-                        Name = s.SubscriptionType.Name,
-                        Description = s.SubscriptionType.Description,
-                        MonthlyPrice = s.SubscriptionType.PriceInCents / 100m,
-                        AnnualPrice = s.SubscriptionType.AnnualPriceInCents.HasValue ? s.SubscriptionType.AnnualPriceInCents.Value / 100m : null,
-                        Features = s.SubscriptionType.Features,
-                        TeamLimit = s.SubscriptionType.TeamLimit,
-                        AthleteLimit = s.SubscriptionType.AthleteLimit,
-                        MonthlyEvaluationLimit = s.SubscriptionType.MonthlyEvaluationLimit,
-                        HasAdvancedStatistics = s.SubscriptionType.HasAdvancedStatistics,
-                        HasPremiumChat = s.SubscriptionType.HasPremiumChat,
-                        IsDefault = s.SubscriptionType.IsDefault
-                    },
+                    SubscriptionType = ToDto(s.SubscriptionType),
                     Status = s.Status,
                     StartDate = s.StartDate,
                     EndDate = s.EndDate,

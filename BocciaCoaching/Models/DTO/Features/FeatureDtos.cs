@@ -33,6 +33,13 @@ namespace BocciaCoaching.Models.DTO.Features
         public string Name { get; set; } = string.Empty;
         public decimal MonthlyPrice { get; set; }
         public decimal? AnnualPrice { get; set; }
+
+        /// <summary>ES: Precio en pesos colombianos (null si el plan solo tiene precio en dólares).</summary>
+        public decimal? MonthlyPriceCop { get; set; }
+        public decimal? AnnualPriceCop { get; set; }
+
+        /// <summary>ES: coach | athlete | organization; null = los dos roles.</summary>
+        public string? Audience { get; set; }
         public bool IsDefault { get; set; }
     }
 
