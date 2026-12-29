@@ -20,10 +20,21 @@ namespace BocciaCoaching.Services.Organizations
         private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
         /// <summary>ES: El logo se guarda como data URL; los valores antiguos en base64 se asumen PNG.</summary>
-        internal static string? LogoUrl(string? logo) =>
+        private static string? LogoUrl(string? logo) =>
             string.IsNullOrEmpty(logo) ? null
             : logo.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? logo
             : $"data:image/png;base64,{logo}";
+
+        /// <summary>ES: Logo como data URL, esté en S3 o en la base de datos.</summary>
+        internal static async Task<string?> LogoAsync(ImageStore? store, string? logo, CancellationToken ct) =>
+            !ImageStore.IsPath(logo) ? LogoUrl(logo) : store is null ? null : await store.DataUrlAsync(logo!, ct);
+
+        private async Task<OrganizationProfileDto> ToProfileAsync(Organization o, CancellationToken ct)
+        {
+            var dto = ToProfile(o);
+            dto.Logo = await LogoAsync(imageStore, o.Logo, ct);
+            return dto;
+        }
 
         private static List<OrgAffiliationDto> Affiliations(string? json)
         {
@@ -39,7 +50,6 @@ namespace BocciaCoaching.Services.Organizations
             Kind = o.Kind,
             ShortName = o.ShortName,
             Description = o.Description,
-            Logo = LogoUrl(o.Logo),
             Website = o.Website,
             Social = o.Social,
             CountryCode = o.CountryCode,
@@ -74,7 +84,7 @@ namespace BocciaCoaching.Services.Organizations
             var org = await AdministeredAsync(userId, orgId, ct);
             return org == null
                 ? ResponseContract<OrganizationProfileDto>.Forbidden("No administras esta entidad.")
-                : ResponseContract<OrganizationProfileDto>.Ok(ToProfile(org));
+                : ResponseContract<OrganizationProfileDto>.Ok(await ToProfileAsync(org, ct));
         }
 
         public async Task<ResponseContract<OrganizationProfileDto>> AdminProfileAsync(Guid orgId, CancellationToken ct = default)
@@ -82,7 +92,7 @@ namespace BocciaCoaching.Services.Organizations
             var org = await context.Organizations.AsNoTracking().FirstOrDefaultAsync(o => o.OrganizationId == orgId, ct);
             return org == null
                 ? ResponseContract<OrganizationProfileDto>.NotFound("La entidad no existe.")
-                : ResponseContract<OrganizationProfileDto>.Ok(ToProfile(org));
+                : ResponseContract<OrganizationProfileDto>.Ok(await ToProfileAsync(org, ct));
         }
 
         public async Task<ResponseContract<OrganizationProfileDto>> SaveProfileAsync(Guid userId, Guid orgId, SaveOrganizationProfileDto dto, CancellationToken ct = default)
@@ -140,6 +150,7 @@ namespace BocciaCoaching.Services.Organizations
                 org.City = null;
             }
 
+            var previousLogo = org.Logo;
             if (dto.RemoveLogo) org.Logo = null;
             else if (!string.IsNullOrWhiteSpace(dto.Logo))
             {
@@ -153,7 +164,8 @@ namespace BocciaCoaching.Services.Organizations
                 var type = TicketAttachmentParser.Sniff(bytes);
                 if (type is not ("image/png" or "image/jpeg" or "image/webp"))
                     return ResponseContract<OrganizationProfileDto>.Invalid("El logo debe ser PNG, JPG o WebP.");
-                org.Logo = $"data:{type};base64,{Convert.ToBase64String(bytes)}";
+                org.Logo = (imageStore is null ? null : await imageStore.TryPutAsync(bytes, type, ImageStore.Organizations, ct))
+                    ?? $"data:{type};base64,{Convert.ToBase64String(bytes)}";
             }
 
             org.Name = name;
@@ -179,7 +191,8 @@ namespace BocciaCoaching.Services.Organizations
             org.AffiliationsJson = affiliations.Count == 0 ? null : JsonSerializer.Serialize(affiliations, Json);
             org.UpdatedAt = DateTime.UtcNow;
             await context.SaveChangesAsync(ct);
-            return ResponseContract<OrganizationProfileDto>.Ok(ToProfile(org), "Perfil de la entidad guardado");
+            if (imageStore != null && previousLogo != org.Logo) await imageStore.DeleteAsync(previousLogo);
+            return ResponseContract<OrganizationProfileDto>.Ok(await ToProfileAsync(org, ct), "Perfil de la entidad guardado");
         }
     }
 }

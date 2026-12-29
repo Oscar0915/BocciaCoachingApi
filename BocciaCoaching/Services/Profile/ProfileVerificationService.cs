@@ -177,7 +177,7 @@ namespace BocciaCoaching.Services.Profile
     /// hosting se pierde al redesplegar) solo mientras dura la revisión: al aprobar, rechazar o pedir otro
     /// documento se borran y queda el resultado (fecha, rol y resumen de lo comprobado en el usuario).
     /// </summary>
-    public sealed class ProfileVerificationService(ApplicationDbContext context, INotifier notifier) : IProfileVerificationService
+    public sealed class ProfileVerificationService(ApplicationDbContext context, INotifier notifier, ImageStore? imageStore = null) : IProfileVerificationService
     {
         private const int MaxFileBytes = 6 * 1024 * 1024;
 
@@ -274,6 +274,16 @@ namespace BocciaCoaching.Services.Profile
             return ResponseContract<MyVerificationDto>.Ok(dto);
         }
 
+        /// <summary>ES: Borra los documentos de las solicitudes, también de S3.</summary>
+        private async Task DeleteFilesAsync(List<Guid> verificationIds, CancellationToken ct)
+        {
+            var keys = await context.ProfileVerificationFiles
+                .Where(f => verificationIds.Contains(f.ProfileVerificationId) && f.StorageKey != null)
+                .Select(f => f.StorageKey).ToArrayAsync(ct);
+            await context.ProfileVerificationFiles.Where(f => verificationIds.Contains(f.ProfileVerificationId)).ExecuteDeleteAsync(ct);
+            if (imageStore != null) await imageStore.DeleteAsync(keys);
+        }
+
         private static (string? ContentType, byte[]? Bytes, string? Error) Decode(string raw, bool allowPdf)
         {
             var data = (raw ?? "").Trim();
@@ -361,6 +371,15 @@ namespace BocciaCoaching.Services.Profile
             if (proof != "aval_entrenador" && files.All(f => f.Kind != "proof"))
                 return ResponseContract<MyVerificationDto>.Invalid("Falta el soporte de tu rol deportivo.");
 
+            if (imageStore != null)
+            {
+                foreach (var f in files)
+                {
+                    f.StorageKey = await imageStore.TryPutAsync(Convert.FromBase64String(f.Data), f.ContentType, ImageStore.Verifications, ct);
+                    if (f.StorageKey != null) f.Data = string.Empty;
+                }
+            }
+
             // Una sola solicitud abierta: la nueva reemplaza la anterior (y sus archivos).
             var open = await context.ProfileVerifications
                 .Where(v => v.UserId == userId && (v.Status == "pending" || v.Status == "more_info"))
@@ -368,7 +387,7 @@ namespace BocciaCoaching.Services.Profile
                 .ToListAsync(ct);
             if (open.Count > 0)
             {
-                await context.ProfileVerificationFiles.Where(f => open.Contains(f.ProfileVerificationId)).ExecuteDeleteAsync(ct);
+                await DeleteFilesAsync(open, ct);
                 await context.ProfileVerifications.Where(v => open.Contains(v.ProfileVerificationId))
                     .ExecuteUpdateAsync(s => s.SetProperty(v => v.Status, "cancelled"), ct);
             }
@@ -415,7 +434,7 @@ namespace BocciaCoaching.Services.Profile
                 .ToListAsync(ct);
             if (open.Count > 0)
             {
-                await context.ProfileVerificationFiles.Where(f => open.Contains(f.ProfileVerificationId)).ExecuteDeleteAsync(ct);
+                await DeleteFilesAsync(open, ct);
                 await context.ProfileVerifications.Where(v => open.Contains(v.ProfileVerificationId))
                     .ExecuteUpdateAsync(s => s.SetProperty(v => v.Status, "cancelled"), ct);
             }
@@ -590,11 +609,13 @@ namespace BocciaCoaching.Services.Profile
         {
             var f = await context.ProfileVerificationFiles.AsNoTracking()
                 .Where(x => x.ProfileVerificationId == id && x.ProfileVerificationFileId == fileId)
-                .Select(x => new AdminVerificationFileContentDto { ContentType = x.ContentType, Data = x.Data })
+                .Select(x => new { x.ContentType, x.Data, x.StorageKey })
                 .FirstOrDefaultAsync(ct);
-            return f == null
+            var data = f == null ? null : await ImageStore.Base64Async(imageStore, f.StorageKey, f.Data, ct);
+            return f == null || data == null
                 ? ResponseContract<AdminVerificationFileContentDto>.NotFound("El archivo ya no existe (se borra al decidir).")
-                : ResponseContract<AdminVerificationFileContentDto>.Ok(f);
+                : ResponseContract<AdminVerificationFileContentDto>.Ok(
+                    new AdminVerificationFileContentDto { ContentType = f.ContentType, Data = data });
         }
 
         /// <summary>ES: "Atleta · BC3 · Liga de Antioquia · Tarjeta de clasificación funcional".</summary>
@@ -636,7 +657,7 @@ namespace BocciaCoaching.Services.Profile
                     .SetProperty(x => x.ReviewNote, note)
                     .SetProperty(x => x.ChecksJson, checksJson), ct);
             // Los documentos solo se guardan mientras dura la revisión.
-            await context.ProfileVerificationFiles.Where(f => f.ProfileVerificationId == id).ExecuteDeleteAsync(ct);
+            await DeleteFilesAsync([id], ct);
 
             if (decision == "approved")
             {

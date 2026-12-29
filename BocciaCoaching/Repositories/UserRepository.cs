@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BocciaCoaching.Repositories
 {
-    public class UserRepository(ApplicationDbContext context) : IUserRepository
+    public class UserRepository(ApplicationDbContext context, BocciaCoaching.Services.ImageStore? imageStore = null) : IUserRepository
     {
         // Valores por defecto para los datos del usuario
         private const string DefaultRegion = "No especificada";
@@ -584,8 +584,15 @@ namespace BocciaCoaching.Repositories
                     }
                 }
                 
-                if (!string.IsNullOrWhiteSpace(updateUserInfoDto.Image))
-                    user.Image = updateUserInfoDto.Image;
+                // Si la app devuelve la ruta que recibió, la foto no cambió.
+                var previousImage = user.Image;
+                if (!string.IsNullOrWhiteSpace(updateUserInfoDto.Image) &&
+                    !BocciaCoaching.Services.ImageStore.IsPath(updateUserInfoDto.Image.Trim()))
+                {
+                    var (image, imageError) = await StoreImageAsync(updateUserInfoDto.Image.Trim());
+                    if (imageError != null) return ResponseContract<bool>.Fail(imageError);
+                    user.Image = image;
+                }
                 
                 // Categoría: el atleta tiene una (BC1…BC4); el entrenador puede entrenar varias
                 // ("BC1,BC3"). Vacío la quita; null no la cambia.
@@ -701,6 +708,7 @@ namespace BocciaCoaching.Repositories
                 
                 context.Users.Update(user);
                 await context.SaveChangesAsync();
+                if (imageStore != null && previousImage != user.Image) await imageStore.DeleteAsync(previousImage);
 
                 return ResponseContract<bool>.Ok(true, "Información de usuario actualizada exitosamente");
             }
@@ -709,6 +717,21 @@ namespace BocciaCoaching.Repositories
                 Console.WriteLine($"Error en UpdateUserInfo: {ex.Message}");
                 return ResponseContract<bool>.Fail("Error al actualizar la información del usuario. Intenta nuevamente.");
             }
+        }
+
+        /// <summary>ES: Sube la foto a S3 y devuelve su ruta; sin S3, o si es una URL, devuelve el mismo valor.</summary>
+        private async Task<(string? Image, string? Error)> StoreImageAsync(string value)
+        {
+            if (imageStore == null || value.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return (value, null);
+            var comma = value.IndexOf(',');
+            var raw = value.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && comma > 0 ? value[(comma + 1)..] : value;
+            byte[] bytes;
+            try { bytes = Convert.FromBase64String(raw); }
+            catch (FormatException) { return (null, "La imagen no tiene un formato válido."); }
+            if (bytes.Length > BocciaCoaching.Services.ImageUpload.MaxBytes) return (null, "La imagen pesa más de 5 MB.");
+            var type = BocciaCoaching.Services.ImageUpload.DetectType(bytes);
+            if (type == null) return (null, "La foto debe ser PNG, JPG o WebP.");
+            return (await imageStore.TryPutAsync(bytes, type, BocciaCoaching.Services.ImageStore.Avatars) ?? value, null);
         }
 
         /// <summary>

@@ -14,7 +14,7 @@ namespace BocciaCoaching.Services.Signature
     }
 
     /// <summary>ES: Firma del entrenador para los informes en PDF.</summary>
-    public sealed class UserSignatureService(ApplicationDbContext context) : IUserSignatureService
+    public sealed class UserSignatureService(ApplicationDbContext context, ImageStore? imageStore = null) : IUserSignatureService
     {
         private const int MaxBytes = 400 * 1024;
         private static readonly string[] AllowedTypes = ["image/png", "image/jpeg"];
@@ -22,9 +22,10 @@ namespace BocciaCoaching.Services.Signature
         public async Task<ResponseContract<UserSignatureDto>> GetAsync(Guid userId, CancellationToken ct = default)
         {
             var s = await context.UserSignatures.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == userId, ct);
-            return s is null
+            var base64 = s is null ? null : await ImageStore.Base64Async(imageStore, s.StorageKey, s.ImageBase64, ct);
+            return s is null || base64 is null
                 ? ResponseContract<UserSignatureDto>.NotFound("Aún no has cargado tu firma.")
-                : ResponseContract<UserSignatureDto>.Ok(ToDto(s));
+                : ResponseContract<UserSignatureDto>.Ok(ToDto(s, base64));
         }
 
         public async Task<ResponseContract<UserSignatureDto>> SaveAsync(Guid userId, SaveUserSignatureDto dto, CancellationToken ct = default)
@@ -32,29 +33,37 @@ namespace BocciaCoaching.Services.Signature
             if (!TryParse(dto.ImageDataUrl, out var contentType, out var base64, out var error))
                 return ResponseContract<UserSignatureDto>.Invalid(error);
 
+            var key = imageStore is null
+                ? null
+                : await imageStore.TryPutAsync(Convert.FromBase64String(base64), contentType, ImageStore.Signatures, ct);
             var s = await context.UserSignatures.FirstOrDefaultAsync(x => x.UserId == userId, ct);
+            var previous = s?.StorageKey;
             if (s is null)
             {
                 s = new UserSignature { UserId = userId };
                 context.UserSignatures.Add(s);
             }
             s.ContentType = contentType;
-            s.ImageBase64 = base64;
+            s.ImageBase64 = key is null ? base64 : string.Empty;
+            s.StorageKey = key;
             s.UpdatedAt = DateTime.UtcNow;
             await context.SaveChangesAsync(ct);
+            if (imageStore != null) await imageStore.DeleteAsync(previous);
 
-            return ResponseContract<UserSignatureDto>.Ok(ToDto(s), "Firma guardada.");
+            return ResponseContract<UserSignatureDto>.Ok(ToDto(s, base64), "Firma guardada.");
         }
 
         public async Task<ResponseContract<bool>> DeleteAsync(Guid userId, CancellationToken ct = default)
         {
+            var key = await context.UserSignatures.Where(x => x.UserId == userId).Select(x => x.StorageKey).FirstOrDefaultAsync(ct);
             await context.UserSignatures.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            if (imageStore != null) await imageStore.DeleteAsync(key);
             return ResponseContract<bool>.Ok(true, "Firma eliminada.");
         }
 
-        private static UserSignatureDto ToDto(UserSignature s) => new()
+        private static UserSignatureDto ToDto(UserSignature s, string base64) => new()
         {
-            ImageDataUrl = $"data:{s.ContentType};base64,{s.ImageBase64}",
+            ImageDataUrl = $"data:{s.ContentType};base64,{base64}",
             UpdatedAt = s.UpdatedAt
         };
 

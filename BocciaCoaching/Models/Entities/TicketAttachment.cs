@@ -32,6 +32,10 @@ namespace BocciaCoaching.Models.Entities
         [Required]
         public string DataBase64 { get; set; } = string.Empty;
 
+        /// <summary>ES: Ruta en S3; null si el contenido está en la base de datos.</summary>
+        [MaxLength(200)]
+        public string? StorageKey { get; set; }
+
         public Guid? UploadedById { get; set; }
 
         public DateTime CreatedAt { get; set; }

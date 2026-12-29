@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BocciaCoaching.Repositories.Teams
 {
-    public class TeamRepository(ApplicationDbContext context) : ITeamRepository
+    public class TeamRepository(ApplicationDbContext context, BocciaCoaching.Services.ImageStore? imageStore = null) : ITeamRepository
     {
         /// <summary>
         /// ES: Proyección a <see cref="TeamSummaryDto"/> traducida a SQL (el conteo de integrantes
@@ -188,6 +188,7 @@ namespace BocciaCoaching.Repositories.Teams
             if (team is null)
                 return false;
 
+            var previousImage = team.Image;
             if (dto.RemoveImage == true)
                 team.Image = null;
             else if (!string.IsNullOrWhiteSpace(dto.Image))
@@ -216,6 +217,7 @@ namespace BocciaCoaching.Repositories.Teams
             // La entidad ya está rastreada: EF solo actualiza las columnas que cambiaron
             // (context.Teams.Update marcaba todas las columnas como modificadas).
             await context.SaveChangesAsync(cancellationToken);
+            if (imageStore != null && previousImage != team.Image) await imageStore.DeleteAsync(previousImage);
             return true;
         }
 

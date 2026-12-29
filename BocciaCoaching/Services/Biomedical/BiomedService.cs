@@ -43,7 +43,7 @@ namespace BocciaCoaching.Services.Biomedical
     /// en su alcance y lo hayan autorizado. Las notas privadas solo las ve quien las escribió. El
     /// entrenador del atleta ve únicamente la disponibilidad y la indicación de cada problema activo.
     /// </summary>
-    public sealed class BiomedService(ApplicationDbContext context, INotifier notifier) : IBiomedService
+    public sealed class BiomedService(ApplicationDbContext context, INotifier notifier, ImageStore? imageStore = null) : IBiomedService
     {
         public const string TargetConsent = "biomed-consent";
         public const string TargetProfessional = "biomed";
@@ -154,7 +154,7 @@ namespace BocciaCoaching.Services.Biomedical
                     MemberId = r.m.OrganizationMemberId,
                     OrganizationId = r.o.OrganizationId,
                     OrganizationName = r.o.Name,
-                    OrganizationLogo = OrganizationService.LogoUrl(r.o.Logo),
+                    OrganizationLogo = await OrganizationService.LogoAsync(imageStore, r.o.Logo, ct),
                     Specialty = r.m.Specialty ?? "physio",
                     ScopeTeams = scope == null
                         ? new()
