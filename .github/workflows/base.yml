@@ -1,0 +1,41 @@
+name: base
+on: { push: { branches: ["tmp/base-bd"], paths: [".github/workflows/base.yml"] } }
+permissions: { contents: write }
+jobs:
+  base:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: mariadb:10.11
+        env: { MARIADB_ROOT_PASSWORD: root }
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-retries=20
+    env:
+      M: mysql -h127.0.0.1 -uroot -proot
+      ConnectionStrings__DefaultConnection: "Server=127.0.0.1;Port=3306;Database=a;User=root;Password=root;AllowUserVariables=true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "11.0.x", dotnet-quality: ga }
+      - run: |
+          mkdir -p out; dotnet tool install -g dotnet-ef --version 9.0.8
+          for d in a b; do $M -e "CREATE DATABASE $d CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"; done
+          dotnet build BocciaCoaching -c Release 2>&1 | tail -3
+          export DOTNET_ROLL_FORWARD=Major
+          dotnet ef database update --project BocciaCoaching --configuration Release --no-build > out/migrate.log 2>&1 || true
+          dotnet ef dbcontext script --project BocciaCoaching --configuration Release --no-build -o $PWD/out/modelo.sql > out/modelo.log 2>&1 || true
+          $M b < out/modelo.sql > out/modelo-carga.log 2>&1 || true
+      - run: |
+          export ASPNETCORE_ENVIRONMENT=Production ASPNETCORE_URLS=http://127.0.0.1:5099
+          export JwtSettings__SecretKey=$(openssl rand -hex 40) Jwt__Key=$(openssl rand -hex 40) JwtSettings__Secret=$(openssl rand -hex 40)
+          cd BocciaCoaching; (timeout 100 dotnet bin/Release/net11.0/BocciaCoaching.dll > ../out/api.log 2>&1 || true) & sleep 70
+          curl -s -i http://127.0.0.1:5099/health > ../out/health.txt || true; wait; true
+      - run: |
+          mysqldump --version > out/v.txt
+          docker exec $(docker ps -qf ancestor=mariadb:10.11) mariadb-dump -uroot -proot --skip-comments --skip-add-locks --skip-disable-keys --skip-dump-date --skip-extended-insert --complete-insert --skip-set-charset a > out/a.sql
+          for d in a b; do
+            $M -N -e "SELECT TABLE_NAME,COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,IFNULL(COLUMN_DEFAULT,'-') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='$d' ORDER BY 1,2" > out/cols-$d.tsv
+          done
+          git config user.name bot; git config user.email bot@users.noreply.github.com
+          git add -f out; git commit -qm out; git push
