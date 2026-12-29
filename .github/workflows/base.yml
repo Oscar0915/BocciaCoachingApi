@@ -28,8 +28,8 @@ jobs:
           $M b < out/modelo.sql > out/modelo-carga.log 2>&1 || true
       - run: |
           export ASPNETCORE_ENVIRONMENT=Production ASPNETCORE_URLS=http://127.0.0.1:5099
-          export JwtSettings__SecretKey=$(openssl rand -hex 40) Jwt__Key=$(openssl rand -hex 40) JwtSettings__Secret=$(openssl rand -hex 40)
-          cd BocciaCoaching; (timeout 100 dotnet bin/Release/net11.0/BocciaCoaching.dll > ../out/api.log 2>&1 || true) & sleep 70
+          export Jwt__SigningKey=$(openssl rand -hex 40)
+          cd BocciaCoaching; (timeout 120 dotnet bin/Release/net11.0/BocciaCoaching.dll > ../out/api.log 2>&1 || true) & sleep 90
           curl -s -i http://127.0.0.1:5099/health > ../out/health.txt || true; wait; true
       - run: |
           mysqldump --version > out/v.txt
