@@ -1,1 +1,0 @@
-mysqldump  Ver 8.4.13-0ubuntu0.26.04.1 for Linux on x86_64 ((Ubuntu))

@@ -1,8 +1,0 @@
-The model for context 'ApplicationDbContext' has pending changes. Add a new migration before updating the database. See https://aka.ms/efcore-docs-pending-changes.
-Acquiring an exclusive lock for migration application. See https://aka.ms/efcore-docs-migrations-lock for more information if this takes too long.
-Applying migration '20260804044159_InitialGuidMigration'.
-Applying migration '20261117053814_AddRefreshTokens'.
-Applying migration '20261118203405_McLeanWellnessQuestionnaire'.
-Applying migration '20261130170256_BackOfficeSupport'.
-Applying migration '20261209190000_AddUserDeletedAt'.
-Done.

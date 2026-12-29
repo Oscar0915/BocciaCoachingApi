@@ -32,7 +32,7 @@ jobs:
           L=$(j $U/api/v1/auth/login -d '{"email":"admin@prueba.com","password":"Prueba1234"}'); echo "$L" | say login-admin
           T=$(echo "$L" | jq -r '[.. | .accessToken? // empty][0]')
           j -w ' %{http_code}' -H "Authorization: Bearer $T" $U/api/v1/admin/users | say admin-antes-de-cambiar
-          j -w ' %{http_code}' -H "Authorization: Bearer $T" $U/api/v1/auth/change-password -d '{"currentPassword":"Prueba1234","newPassword":"OtraClave987"}' | say cambio
+          j -w ' %{http_code}' -H "Authorization: Bearer $T" $U/api/v1/auth/change-password -d '{"currentPassword":"Prueba1234","newPassword":"OtraClave987","confirmPassword":"OtraClave987"}' | say cambio
           L=$(j $U/api/v1/auth/login -d '{"email":"admin@prueba.com","password":"OtraClave987"}'); T=$(echo "$L" | jq -r '[.. | .accessToken? // empty][0]')
           for x in "Laura 2 laura" "Ana 3 ana"; do set -- $x
             j $U/api/User/AddInfoUser -d "{\"name\":\"$1 Gomez\",\"firstName\":\"$1\",\"lastName\":\"Gomez\",\"email\":\"$3@prueba.com\",\"region\":\"\",\"countryCode\":\"CO\",\"password\":\"Clave12345\",\"rol\":\"00000000-0000-0000-0000-00000000000$2\",\"acceptTerms\":true,\"category\":\"BC1\"}" | say "registro $1"
