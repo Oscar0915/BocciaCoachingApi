@@ -34,10 +34,6 @@ namespace BocciaCoaching.Models.DTO.Features
         public decimal MonthlyPrice { get; set; }
         public decimal? AnnualPrice { get; set; }
 
-        /// <summary>ES: Precio en pesos colombianos (null si el plan solo tiene precio en dólares).</summary>
-        public decimal? MonthlyPriceCop { get; set; }
-        public decimal? AnnualPriceCop { get; set; }
-
         /// <summary>ES: coach | athlete | organization; null = los dos roles.</summary>
         public string? Audience { get; set; }
         public bool IsDefault { get; set; }
@@ -69,6 +65,9 @@ namespace BocciaCoaching.Models.DTO.Features
 
         /// <summary>ES: false = el plan no tiene matriz configurada y todo está habilitado.</summary>
         public bool PlanConfigured { get; set; }
+
+        /// <summary>ES: Moneda del país del usuario con la tasa del día, como referencia del precio en dólares.</summary>
+        public BocciaCoaching.Services.Payments.LocalCurrencyDto? LocalCurrency { get; set; }
 
         /// <summary>ES: Funcionalidades de los roles del usuario (Coach y/o Athlete).</summary>
         public List<UserFeatureDto> Features { get; set; } = new();

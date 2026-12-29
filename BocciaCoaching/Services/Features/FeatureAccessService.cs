@@ -5,6 +5,7 @@ using BocciaCoaching.Data;
 using BocciaCoaching.Infrastructure.Auth;
 using BocciaCoaching.Repositories.Interfaces;
 using BocciaCoaching.Services.Organizations;
+using BocciaCoaching.Services.Payments;
 using Microsoft.EntityFrameworkCore;
 
 namespace BocciaCoaching.Services.Features
@@ -33,7 +34,7 @@ namespace BocciaCoaching.Services.Features
     /// si no → su suscripción vigente o el plan por defecto (Free);
     /// si no hay planes → todo habilitado.
     /// </summary>
-    public sealed class FeatureAccessService(ISubscriptionRepository subscriptions, ApplicationDbContext context) : IFeatureAccessService
+    public sealed class FeatureAccessService(ISubscriptionRepository subscriptions, ApplicationDbContext context, IExchangeRates? exchangeRates = null) : IFeatureAccessService
     {
         public async Task<ResponseContract<List<FeatureDto>>> GetCatalogAsync(CancellationToken cancellationToken)
         {
@@ -113,8 +114,17 @@ namespace BocciaCoaching.Services.Features
                 })
                 .ToList();
 
+            // La referencia solo hace falta si hay algo bloqueado que se pueda comprar.
+            LocalCurrencyDto? local = null;
+            if (exchangeRates is not null && features.Any(f => f.AvailableIn.Count > 0))
+            {
+                var country = await context.Users.AsNoTracking().Where(u => u.UserId == userId).Select(u => u.CountryCode).FirstOrDefaultAsync(cancellationToken);
+                local = LocalCurrencyDto.For(country, await exchangeRates.GetAsync(cancellationToken));
+            }
+
             return ResponseContract<MyFeaturesDto>.Ok(new MyFeaturesDto
             {
+                LocalCurrency = local,
                 Plan = plan is null ? null : ToPlanDto(plan),
                 PlanEndDate = subscription is null ? null : (subscription.IsTrial ? subscription.TrialEndDate ?? subscription.EndDate : subscription.EndDate),
                 PlanIsTrial = subscription?.IsTrial ?? false,
@@ -195,8 +205,6 @@ namespace BocciaCoaching.Services.Features
             Name = p.Name,
             MonthlyPrice = p.PriceInCents / 100m,
             AnnualPrice = p.AnnualPriceInCents.HasValue ? p.AnnualPriceInCents.Value / 100m : null,
-            MonthlyPriceCop = p.PriceCopInCents / 100m,
-            AnnualPriceCop = p.AnnualPriceCopInCents / 100m,
             Audience = p.Audience,
             IsDefault = p.IsDefault,
         };

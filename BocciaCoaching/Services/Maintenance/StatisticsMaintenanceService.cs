@@ -1360,11 +1360,11 @@ namespace BocciaCoaching.Services.Maintenance
             await EnsureColumnAsync("TicketAttachment", "StorageKey", "varchar(200) NULL", ct);
             await EnsureColumnAsync("ManualPaymentReceipt", "StorageKey", "varchar(200) NULL", ct);
             await EnsureColumnAsync("ProfileVerificationFile", "StorageKey", "varchar(200) NULL", ct);
-            // Planes separados por rol y con precio en pesos. Los que ya existían quedan en null (sirven para los dos
+            // Planes separados por rol. Los que ya existían quedan en null (sirven para los dos
             // roles) hasta que el administrador los separe desde el back office.
             await EnsureColumnAsync("SubscriptionType", "Audience", "varchar(16) NULL", ct);
-            await EnsureColumnAsync("SubscriptionType", "PriceCopInCents", "int NULL", ct);
-            await EnsureColumnAsync("SubscriptionType", "AnnualPriceCopInCents", "int NULL", ct);
+            // Tasa del día en que se reportó un pago en otra moneda (los planes tienen precio en dólares).
+            await EnsureColumnAsync("ManualPayment", "ExchangeRate", "decimal(18,6) NULL", ct);
             await EnsureColumnAsync("FeedPost", "ModerationReason", "varchar(24) NULL", ct);
             await EnsureColumnAsync("FeedPost", "ReviewedAt", "datetime(6) NULL", ct);
             await EnsureColumnAsync("FeedPost", "ReviewedById", "char(36) CHARACTER SET ascii COLLATE ascii_general_ci NULL", ct);

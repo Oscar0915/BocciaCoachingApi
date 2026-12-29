@@ -32,6 +32,10 @@ namespace BocciaCoaching.Models.Entities
         [MaxLength(3)]
         public string Currency { get; set; } = "COP";
 
+        /// <summary>ES: Unidades de <see cref="Currency"/> por 1 USD al reportar el pago. Null si se pagó en dólares o no había tasa.</summary>
+        [Column(TypeName = "decimal(18,6)")]
+        public decimal? ExchangeRate { get; set; }
+
         public DateTime PaidAt { get; set; }
 
         [MaxLength(80)]

@@ -92,8 +92,6 @@ namespace BocciaCoaching.Services.Features
             Audience = audience,
             PriceInCents = p.PriceInCents,
             AnnualPriceInCents = p.AnnualPriceInCents,
-            PriceCopInCents = p.PriceCopInCents,
-            AnnualPriceCopInCents = p.AnnualPriceCopInCents,
             Features = PlanFeatures.ForAudience(p.Features, audience),
             TeamLimit = p.TeamLimit,
             AthleteLimit = p.AthleteLimit,
