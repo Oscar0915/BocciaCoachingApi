@@ -26,7 +26,7 @@ jobs:
           dotnet build BocciaCoaching -c Release 2>&1 | tail -3
           export Jwt__SigningKey=$(openssl rand -hex 40)
           cd BocciaCoaching; (timeout 100 dotnet bin/Release/net11.0/BocciaCoaching.dll > ../out/api2.log 2>&1 || true) & sleep 45
-          U=http://127.0.0.1:5099; R=out/prueba.txt; : > $R
+          U=http://127.0.0.1:5099; R=../out/prueba.txt; set +e; : > $R
           j(){ curl -s -m 30 -H 'Content-Type: application/json' "$@"; }
           say(){ echo "== $1" >> $R; head -c 900 >> $R; echo >> $R; }
           L=$(j $U/api/v1/auth/login -d '{"email":"admin@prueba.com","password":"Prueba1234"}'); echo "$L" | say login-admin

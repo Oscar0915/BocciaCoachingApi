@@ -2200,8 +2200,8 @@ INSERT INTO `SubscriptionType`
   (`SubscriptionTypeId`, `Name`, `Description`, `Audience`, `PriceInCents`, `AnnualPriceInCents`, `Features`,
    `HasAdvancedStatistics`, `HasPremiumChat`, `IsActive`, `IsDefault`, `CreatedAt`)
 VALUES
-('60c743cf-38c4-42aa-b283-8b3655e3276d', 'Gratis Entrenador', 'Plan gratuito para entrenadores', 'coach', 0, NULL, '{"version":1,"catalogRevision":5,"features":["coach.athletes","coach.evaluations.direction","coach.evaluations.strength","coach.planning.agenda","coach.teams"]}', 0, 0, 1, 1, UTC_TIMESTAMP(6)),
-('9be55386-d0c3-4b1b-8a54-58e4128db0e8', 'Gratis Atleta', 'Plan gratuito para atletas', 'athlete', 0, NULL, '{"version":1,"catalogRevision":5,"features":["athlete.calendar","athlete.competitions"]}', 0, 0, 1, 1, UTC_TIMESTAMP(6));
+('cabfca59-4a60-4eb0-8588-ef340422aa21', 'Gratis Entrenador', 'Plan gratuito para entrenadores', 'coach', 0, NULL, '{"version":1,"catalogRevision":5,"features":["coach.athletes","coach.evaluations.direction","coach.evaluations.strength","coach.planning.agenda","coach.teams"]}', 0, 0, 1, 1, UTC_TIMESTAMP(6)),
+('cc716f0c-b7cf-4853-928f-af0f8d2f11e2', 'Gratis Atleta', 'Plan gratuito para atletas', 'athlete', 0, NULL, '{"version":1,"catalogRevision":5,"features":["athlete.calendar","athlete.competitions"]}', 0, 0, 1, 1, UTC_TIMESTAMP(6));
 
 SET FOREIGN_KEY_CHECKS = @fk_antes;
 
@@ -2214,7 +2214,7 @@ SET @admin_id = UUID();
 
 INSERT INTO `User` (`UserId`, `FirstName`, `LastName`, `Email`, `Password`, `Status`, `MustChangePassword`, `CreatedAt`)
 SELECT @admin_id, TRIM(@admin_nombre), TRIM(@admin_apellido), LOWER(TRIM(@admin_email)),
-       '$2a$11$GSMCmhM24B6oQo9fG8W8SOyT51i2i/j.rPck8ax47l5.6AUyU0lFe', 1, 1, UTC_TIMESTAMP(6)
+       '$2a$11$yiQ6LWpwaHS5BLu9sm8CGOHOFUFr2DenWasGxpBLOAqvgt8s3/ZO2', 1, 1, UTC_TIMESTAMP(6)
 FROM DUAL WHERE LOWER(@admin_email) <> 'cambiar@correo.com' AND @admin_email LIKE '%_@_%._%';
 
 INSERT INTO `UserRol` (`Id`, `UserId`, `RolId`, `DateCreation`)
@@ -2230,4 +2230,4 @@ SELECT (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATA
        (SELECT COUNT(*) FROM `SubscriptionType` WHERE `IsDefault` = 1) AS planes_gratuitos,
        IF((SELECT COUNT(*) FROM `UserRol`) = 1,
           CONCAT('Administrador creado: ', LOWER(TRIM(@admin_email))),
-          'FALTA EL ADMINISTRADOR: cambia @admin_email y ejecuta otra vez las secciones 4 y 5') AS administrador;
+          'FALTA EL ADMINISTRADOR: cambia los datos de arriba y ejecuta de nuevo esas tres lineas y las secciones 4 y 5') AS administrador;
