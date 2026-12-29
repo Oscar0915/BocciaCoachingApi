@@ -13,29 +13,36 @@ jobs:
           --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-retries=20
     env:
       M: mysql -h127.0.0.1 -uroot -proot
-      ConnectionStrings__DefaultConnection: "Server=127.0.0.1;Port=3306;Database=a;User=root;Password=root;AllowUserVariables=true"
+      ConnectionStrings__DefaultConnection: "Server=127.0.0.1;Port=3306;Database=c;User=root;Password=root;AllowUserVariables=true"
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://127.0.0.1:5099
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: "11.0.x", dotnet-quality: ga }
       - run: |
-          mkdir -p out; dotnet tool install -g dotnet-ef --version 9.0.8
-          for d in a b; do $M -e "CREATE DATABASE $d CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"; done
+          $M -e "CREATE DATABASE c CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          $M -t c < out/prueba.sql > out/carga.txt 2>&1
           dotnet build BocciaCoaching -c Release 2>&1 | tail -3
-          export DOTNET_ROLL_FORWARD=Major
-          dotnet ef database update --project BocciaCoaching --configuration Release --no-build > out/migrate.log 2>&1 || true
-          dotnet ef dbcontext script --project BocciaCoaching --configuration Release --no-build -o $PWD/out/modelo.sql > out/modelo.log 2>&1 || true
-          $M b < out/modelo.sql > out/modelo-carga.log 2>&1 || true
-      - run: |
-          export ASPNETCORE_ENVIRONMENT=Production ASPNETCORE_URLS=http://127.0.0.1:5099
           export Jwt__SigningKey=$(openssl rand -hex 40)
-          cd BocciaCoaching; (timeout 120 dotnet bin/Release/net11.0/BocciaCoaching.dll > ../out/api.log 2>&1 || true) & sleep 90
-          curl -s -i http://127.0.0.1:5099/health > ../out/health.txt || true; wait; true
-      - run: |
-          mysqldump --version > out/v.txt
-          docker exec $(docker ps -qf ancestor=mariadb:10.11) mariadb-dump -uroot -proot --skip-comments --skip-add-locks --skip-disable-keys --skip-dump-date --skip-extended-insert --complete-insert --skip-set-charset a > out/a.sql
-          for d in a b; do
-            $M -N -e "SELECT TABLE_NAME,COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,IFNULL(COLUMN_DEFAULT,'-') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='$d' ORDER BY 1,2" > out/cols-$d.tsv
+          cd BocciaCoaching; (timeout 100 dotnet bin/Release/net11.0/BocciaCoaching.dll > ../out/api2.log 2>&1 || true) & sleep 45
+          U=http://127.0.0.1:5099; R=out/prueba.txt; : > $R
+          j(){ curl -s -m 30 -H 'Content-Type: application/json' "$@"; }
+          say(){ echo "== $1" >> $R; head -c 900 >> $R; echo >> $R; }
+          L=$(j $U/api/v1/auth/login -d '{"email":"admin@prueba.com","password":"Prueba1234"}'); echo "$L" | say login-admin
+          T=$(echo "$L" | jq -r '[.. | .accessToken? // empty][0]')
+          j -w ' %{http_code}' -H "Authorization: Bearer $T" $U/api/v1/admin/users | say admin-antes-de-cambiar
+          j -w ' %{http_code}' -H "Authorization: Bearer $T" $U/api/v1/auth/change-password -d '{"currentPassword":"Prueba1234","newPassword":"OtraClave987"}' | say cambio
+          L=$(j $U/api/v1/auth/login -d '{"email":"admin@prueba.com","password":"OtraClave987"}'); T=$(echo "$L" | jq -r '[.. | .accessToken? // empty][0]')
+          for x in "Laura 2 laura" "Ana 3 ana"; do set -- $x
+            j $U/api/User/AddInfoUser -d "{\"name\":\"$1 Gomez\",\"firstName\":\"$1\",\"lastName\":\"Gomez\",\"email\":\"$3@prueba.com\",\"region\":\"\",\"countryCode\":\"CO\",\"password\":\"Clave12345\",\"rol\":\"00000000-0000-0000-0000-00000000000$2\",\"acceptTerms\":true,\"category\":\"BC1\"}" | say "registro $1"
+            C=$(j $U/api/v1/auth/login -d "{\"email\":\"$3@prueba.com\",\"password\":\"Clave12345\"}" | jq -r '[.. | .accessToken? // empty][0]')
+            j -H "Authorization: Bearer $C" $U/api/v1/features/me | jq -c '{plan:.data.plan.name,on:[.data.features[]|select(.enabled)|.key],off:([.data.features[]|select(.enabled|not)]|length)}' | say "funciones $1"
+            j -H "Authorization: Bearer $C" $U/api/v1/me/plan-payments | jq -c '{ok:.success,plans:(.data.plans|length),local:.data.localCurrency}' | say "pagos $1"
           done
+          for p in admin/users "admin/plan-payments?status=pending" admin/plan-payments/methods admin/dashboard admin/organizations admin/tickets admin/pqrs features/catalog; do
+            j -o /tmp/o -w '%{http_code}' -H "Authorization: Bearer $T" "$U/api/v1/$p" > /tmp/c; echo "$(cat /tmp/c) $p $(head -c 160 /tmp/o)" >> $R; done
+          wait; true
+      - run: |
           git config user.name bot; git config user.email bot@users.noreply.github.com
           git add -f out; git commit -qm out; git push
