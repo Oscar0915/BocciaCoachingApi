@@ -56,7 +56,7 @@ namespace BocciaCoaching.Models.Entities
         public DateTime? DeletedAt { get; set; }
     }
 
-    /// <summary>ES: Imagen de una publicación (se guarda en la base de datos para no perderla al redesplegar).</summary>
+    /// <summary>ES: Imagen de una publicación (en S3; sin bucket configurado, en la base de datos).</summary>
     [Table("FeedPostImage")]
     public class FeedPostImage
     {
@@ -72,7 +72,12 @@ namespace BocciaCoaching.Models.Entities
 
         public int SizeBytes { get; set; }
 
+        /// <summary>ES: Contenido de las imágenes guardadas en la base de datos; vacío si está en S3.</summary>
         public byte[] Data { get; set; } = Array.Empty<byte>();
+
+        /// <summary>ES: Ruta en S3 (/images/feed/...); null si la imagen está en <see cref="Data"/>.</summary>
+        [MaxLength(200)]
+        public string? StorageKey { get; set; }
 
         public DateTime CreatedAt { get; set; }
     }

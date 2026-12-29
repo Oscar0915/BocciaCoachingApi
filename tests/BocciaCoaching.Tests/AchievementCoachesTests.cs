@@ -38,7 +38,7 @@ public class AchievementCoachesTests
         db.TeamsUsers.Add(new TeamUser { IdTeamUser = Guid.NewGuid(), UserId = Athlete, TeamId = national, Status = true });
         db.SaveChanges();
         var notifier = new Mock<INotifier>();
-        return new Ctx(db, new AchievementService(db, notifier.Object), new FeedService(db, notifier.Object, Mock.Of<IGeoCatalog>()), notifier);
+        return new Ctx(db, new AchievementService(db, notifier.Object), new FeedService(db, notifier.Object, Mock.Of<IGeoCatalog>(), Mock.Of<BocciaCoaching.Services.IFileStorageService>()), notifier);
     }
 
     private static AchievementDto Gold(params AchievementCoachRefDto[] coaches) => new()
