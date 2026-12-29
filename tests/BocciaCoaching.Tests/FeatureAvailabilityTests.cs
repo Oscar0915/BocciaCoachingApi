@@ -30,7 +30,7 @@ public class FeatureAvailabilityTests
         var repo = new Mock<ISubscriptionRepository>();
         repo.Setup(r => r.GetActiveByUserIdAsync(It.IsAny<Guid>())).ReturnsAsync((Subscription?)null);
         repo.Setup(r => r.GetAllSubscriptionTypesAsync()).ReturnsAsync(new[] { premium, free });
-        repo.Setup(r => r.GetDefaultSubscriptionTypeAsync()).ReturnsAsync(free);
+        repo.Setup(r => r.GetDefaultSubscriptionTypeAsync(It.IsAny<string?>())).ReturnsAsync(free);
         var service = new FeatureAccessService(repo.Object, db);
         var admin = Guid.NewGuid();
         var coach = Guid.NewGuid();

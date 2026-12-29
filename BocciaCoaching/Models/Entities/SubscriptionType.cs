@@ -30,6 +30,23 @@ namespace BocciaCoaching.Models.Entities
         public string? Description { get; set; }
 
         /// <summary>
+        /// ES: Para quién es el plan: coach | athlete | organization (paquete de una entidad: los dos roles).
+        /// Null = plan anterior sin separar, sirve para los dos roles. Ver <c>PlanAudience</c>.
+        /// </summary>
+        [MaxLength(16)]
+        public string? Audience { get; set; }
+
+        /// <summary>
+        /// ES: Precio mensual en pesos colombianos, en centavos (3990000 = $39.900). Null = solo en dólares.
+        /// </summary>
+        public int? PriceCopInCents { get; set; }
+
+        /// <summary>
+        /// ES: Precio anual en pesos colombianos, en centavos. Null = 12 meses.
+        /// </summary>
+        public int? AnnualPriceCopInCents { get; set; }
+
+        /// <summary>
         /// ES: Precio mensual en centavos (ej: 999 = $9.99)
         /// EN: Monthly price in cents (ex: 999 = $9.99)
         /// </summary>

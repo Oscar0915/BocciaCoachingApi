@@ -46,8 +46,8 @@ Qué pasa con los planes:
   Al guardarlo se aplica lo que haya marcado; el plan guarda `catalogRevision`.
 - En los planes sin configurar queda habilitada.
 
-En la app una funcionalidad bloqueada solo muestra el candado y el aviso "bloqueada en tu plan";
-no ofrece solicitar cambio de plan.
+En la web, al tocar una funcionalidad bloqueada se ven los planes del rol que la incluyen, con su precio, y se
+pueden comprar ahí mismo.
 
 ## 2. Cómo se guarda en el plan
 
@@ -81,6 +81,27 @@ Se usa la columna que ya existía, `SubscriptionType.Features` (`longtext`), as�
 Todo usuario nuevo recibe una suscripción activa al plan por defecto (Free), sin vencimiento. Aplica al registro con correo, con Google, al atleta que crea un entrenador y al usuario que crea un administrador (`Repositories/Subscriptions/DefaultPlanAssigner.cs`).
 
 Para los usuarios que ya existen, ejecuta `default_plan_backfill.sql`. Se puede correr varias veces.
+
+### Planes separados por rol
+
+Cada plan es de un solo rol (`SubscriptionType.Audience`):
+
+| Valor | Para quién | Se vende en la app |
+|---|---|---|
+| `coach` | Entrenadores | Sí, solo a entrenadores |
+| `athlete` | Atletas | Sí, solo a atletas |
+| `organization` | Entidades (sirve para sus entrenadores y atletas) | No: se asigna a la entidad |
+| `null` | Plan anterior, sin separar | A los dos roles |
+
+- Cada rol tiene su propio plan por defecto.
+- Un plan de entrenador no da funciones de atleta, ni al revés.
+- Un plan sin separar se divide con **Separar por rol** en el back office
+  (`POST /api/Subscription/types/{id}/split`): cada usuario queda en el de su rol, con las mismas funciones y vencimiento.
+- **Antes de separar**, todas las API que usan la misma base de datos deben tener esta versión: las anteriores
+  no saben de roles y podrían darle a un entrenador el plan de atleta.
+
+La compra (planes, precios y comprobante) solo se ofrece en la web; en las apps de App Store y Google Play el
+aviso de función bloqueada no muestra precios.
 
 ## 4. API
 

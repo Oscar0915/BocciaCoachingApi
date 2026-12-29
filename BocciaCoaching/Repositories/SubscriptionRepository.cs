@@ -1,6 +1,7 @@
 using BocciaCoaching.Data;
 using BocciaCoaching.Models.Entities;
 using BocciaCoaching.Repositories.Interfaces;
+using BocciaCoaching.Services.Features;
 using Microsoft.EntityFrameworkCore;
 
 namespace BocciaCoaching.Repositories
@@ -135,11 +136,17 @@ namespace BocciaCoaching.Repositories
                 .FirstOrDefaultAsync(st => st.SubscriptionTypeId == id && st.IsActive);
         }
 
-        public async Task<SubscriptionType?> GetDefaultSubscriptionTypeAsync()
-        {
-            return await _context.SubscriptionTypes.AsNoTracking()
-                .FirstOrDefaultAsync(st => st.IsDefault && st.IsActive);
-        }
+        public Task<SubscriptionType?> GetDefaultSubscriptionTypeAsync(string? role) =>
+            PlanAudience.Defaults(_context, role).FirstOrDefaultAsync();
+
+        public async Task<string?> GetPlanRoleAsync(Guid userId) =>
+            PlanAudience.MainRole(await _context.UserRoles.AsNoTracking()
+                .Where(r => r.UserId == userId).Select(r => r.RolId).ToListAsync());
+
+        public async Task<bool> IsPlanInUseAsync(Guid subscriptionTypeId) =>
+            await _context.Subscriptions.AnyAsync(s => s.SubscriptionTypeId == subscriptionTypeId && s.Status == "active")
+            || await _context.ManualPayments.AnyAsync(p => p.SubscriptionTypeId == subscriptionTypeId && p.Status == "pending")
+            || await _context.Organizations.AnyAsync(o => o.SubscriptionTypeId == subscriptionTypeId);
 
         public async Task<SubscriptionType?> GetSubscriptionTypeByNameAsync(string name)
         {

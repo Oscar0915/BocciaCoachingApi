@@ -228,6 +228,7 @@ builder.Services.AddScoped<IStatisticsService, StatisticsService>();
 builder.Services.AddScoped<ISubscriptionService, SubscriptionService>();
 // Funcionalidades por plan (catálogo, /api/v1/features/me y [RequireFeature]).
 builder.Services.AddScoped<BocciaCoaching.Services.Features.IFeatureAccessService, BocciaCoaching.Services.Features.FeatureAccessService>();
+builder.Services.AddScoped<BocciaCoaching.Services.Features.PlanSplitter>();
 builder.Services.AddScoped<IStripePaymentService, StripePaymentServiceSimplified>();
 
 // SAREMAS+ Services

@@ -2,6 +2,7 @@ using BocciaCoaching.Models.DTO.Features;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.Entities;
 using BocciaCoaching.Data;
+using BocciaCoaching.Infrastructure.Auth;
 using BocciaCoaching.Repositories.Interfaces;
 using BocciaCoaching.Services.Organizations;
 using Microsoft.EntityFrameworkCore;
@@ -66,21 +67,26 @@ namespace BocciaCoaching.Services.Features
 
         public async Task<ResponseContract<MyFeaturesDto>> GetForUserAsync(Guid userId, IEnumerable<string> roles, CancellationToken cancellationToken)
         {
-            var (plan, subscription) = await ResolveAsync(userId);
+            var roleSet = new HashSet<string>(roles, StringComparer.OrdinalIgnoreCase);
+            // Cada rol se resuelve con su propio plan; el principal (entrenador, si lo es) es el que se muestra.
+            var main = roleSet.Contains(AuthRoles.Coach) ? AuthRoles.Coach : AuthRoles.Athlete;
+            var resolved = await ResolveAsync(userId, new[] { AuthRoles.Coach, AuthRoles.Athlete }.Where(roleSet.Contains).Append(main));
+            var (plan, subscription) = resolved[main];
             var planFeatures = PlanFeatures.Parse(plan?.Features);
+            var featuresByRole = resolved.ToDictionary(r => r.Key, r => PlanFeatures.Parse(r.Value.Plan?.Features), StringComparer.OrdinalIgnoreCase);
             var activePlans = (await subscriptions.GetAllSubscriptionTypesAsync())
                 .Select(p => (Plan: p, Features: PlanFeatures.Parse(p.Features)))
                 .ToList();
 
             var off = await FeatureAvailabilityCache.OffAsync(context, cancellationToken);
-            var roleSet = new HashSet<string>(roles, StringComparer.OrdinalIgnoreCase);
             var features = FeatureCatalog.All
                 .Where(f => roleSet.Contains(f.Role))
                 .Select(f =>
                 {
                     // Apagada desde el back office: no está para nadie (ni con candado).
                     var hidden = !f.IsCore && off.Contains(f.Key);
-                    var enabled = !hidden && (plan is null || planFeatures.IsEnabled(f.Key));
+                    var rolePlan = resolved[f.Role].Plan;
+                    var enabled = !hidden && (rolePlan is null || featuresByRole[f.Role].IsEnabled(f.Key));
                     var dto = new UserFeatureDto
                     {
                         Key = f.Key,
@@ -96,7 +102,10 @@ namespace BocciaCoaching.Services.Features
                     if (!enabled && !hidden)
                     {
                         dto.AvailableIn = activePlans
-                            .Where(p => p.Plan.SubscriptionTypeId != plan!.SubscriptionTypeId && p.Features.IsEnabled(f.Key))
+                            .Where(p => p.Plan.SubscriptionTypeId != rolePlan!.SubscriptionTypeId
+                                        && !p.Plan.IsDefault
+                                        && PlanAudience.IsSoldTo(p.Plan.Audience, f.Role)
+                                        && p.Features.IsEnabled(f.Key))
                             .Select(p => ToPlanDto(p.Plan))
                             .ToList();
                     }
@@ -120,12 +129,15 @@ namespace BocciaCoaching.Services.Features
             if (feature is null) return false;
             if (!feature.IsCore && (await FeatureAvailabilityCache.OffAsync(context, cancellationToken)).Contains(feature.Key))
                 return false;
-            var (plan, _) = await ResolveAsync(userId);
+            var (plan, _) = (await ResolveAsync(userId, [feature.Role]))[feature.Role];
             return plan is null || PlanFeatures.Parse(plan.Features).IsEnabled(featureKey);
         }
 
-        /// <summary>ES: Plan que se aplica y la suscripción vigente que lo da (null si es el plan por defecto sin suscripción).</summary>
-        private async Task<(SubscriptionType? Plan, Subscription? Subscription)> ResolveAsync(Guid userId)
+        /// <summary>
+        /// ES: Por cada rol, el plan que se aplica y la suscripción vigente que lo da (null si es el plan por
+        /// defecto sin suscripción). Un plan de entrenador no cuenta para el rol de atleta, ni al revés.
+        /// </summary>
+        private async Task<Dictionary<string, (SubscriptionType? Plan, Subscription? Subscription)>> ResolveAsync(Guid userId, IEnumerable<string> roles)
         {
             var subscription = await subscriptions.GetActiveByUserIdAsync(userId);
             var now = DateTime.UtcNow;
@@ -133,24 +145,36 @@ namespace BocciaCoaching.Services.Features
                         && (subscription.EndDate is null || subscription.EndDate > now)
                         && !(subscription.IsTrial && subscription.TrialEndDate is not null && subscription.TrialEndDate < now);
 
-            // Un plan propio pagado (no el plan por defecto) siempre gana.
-            if (valid && !subscription!.SubscriptionType!.IsDefault)
-                return (subscription.SubscriptionType, subscription);
+            var grant = await OrganizationPlan.ForMemberAsync(context, userId);
 
-            // Miembro de una entidad con paquete vigente: usa el plan de la entidad.
-            if (await OrganizationPlan.ForMemberAsync(context, userId) is { } grant)
-                return (grant.Plan, new Subscription
-                {
-                    UserId = userId,
-                    SubscriptionTypeId = grant.Plan.SubscriptionTypeId,
-                    SubscriptionType = grant.Plan,
-                    EndDate = grant.EndsAt,
-                    Notes = $"Plan de {grant.OrganizationName}",
-                });
+            var result = new Dictionary<string, (SubscriptionType?, Subscription?)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var role in roles.Distinct(StringComparer.OrdinalIgnoreCase))
+                result[role] = await ForRoleAsync(role);
+            return result;
 
-            return valid
-                ? (subscription!.SubscriptionType, subscription)
-                : (await subscriptions.GetDefaultSubscriptionTypeAsync(), null);
+            async Task<(SubscriptionType?, Subscription?)> ForRoleAsync(string role)
+            {
+                var own = valid && PlanAudience.Includes(subscription!.SubscriptionType!.Audience, role);
+
+                // Un plan propio pagado (no el plan por defecto) siempre gana.
+                if (own && !subscription!.SubscriptionType!.IsDefault)
+                    return (subscription.SubscriptionType, subscription);
+
+                // Miembro de una entidad con paquete vigente: usa el plan de la entidad.
+                if (grant is not null && PlanAudience.Includes(grant.Plan.Audience, role))
+                    return (grant.Plan, new Subscription
+                    {
+                        UserId = userId,
+                        SubscriptionTypeId = grant.Plan.SubscriptionTypeId,
+                        SubscriptionType = grant.Plan,
+                        EndDate = grant.EndsAt,
+                        Notes = $"Plan de {grant.OrganizationName}",
+                    });
+
+                return own
+                    ? (subscription!.SubscriptionType, subscription)
+                    : (await subscriptions.GetDefaultSubscriptionTypeAsync(role), null);
+            }
         }
 
         private static FeatureDto ToDto(FeatureDefinition f, IReadOnlySet<string> off) => new()
@@ -171,6 +195,9 @@ namespace BocciaCoaching.Services.Features
             Name = p.Name,
             MonthlyPrice = p.PriceInCents / 100m,
             AnnualPrice = p.AnnualPriceInCents.HasValue ? p.AnnualPriceInCents.Value / 100m : null,
+            MonthlyPriceCop = p.PriceCopInCents / 100m,
+            AnnualPriceCop = p.AnnualPriceCopInCents / 100m,
+            Audience = p.Audience,
             IsDefault = p.IsDefault,
         };
     }

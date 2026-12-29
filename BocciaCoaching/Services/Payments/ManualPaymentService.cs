@@ -4,6 +4,7 @@ using BocciaCoaching.Data;
 using BocciaCoaching.Models.DTO.General;
 using BocciaCoaching.Models.Entities;
 using BocciaCoaching.Services.BackOffice;
+using BocciaCoaching.Services.Features;
 using BocciaCoaching.Services.Notifications;
 using BocciaCoaching.Utils;
 using Microsoft.EntityFrameworkCore;
@@ -41,6 +42,13 @@ namespace BocciaCoaching.Services.Payments
         public string? Description { get; set; }
         public int MonthlyPriceInCents { get; set; }
         public int AnnualPriceInCents { get; set; }
+        /// <summary>ES: Precio en pesos (null = el plan solo tiene precio en dólares).</summary>
+        public int? MonthlyPriceCopInCents { get; set; }
+        public int? AnnualPriceCopInCents { get; set; }
+        /// <summary>ES: coach | athlete; null = plan sin separar.</summary>
+        public string? Audience { get; set; }
+        /// <summary>ES: Claves de las funcionalidades que incluye para los roles del usuario (sin las fijas ni las apagadas).</summary>
+        public List<string> Features { get; set; } = new();
     }
 
     public sealed class MyManualPaymentDto
@@ -220,6 +228,18 @@ namespace BocciaCoaching.Services.Payments
             return $"{text} {currency}";
         }
 
+        private static int? AnnualPriceCop(SubscriptionType t) => t.AnnualPriceCopInCents ?? t.PriceCopInCents * 12;
+
+        /// <summary>ES: Precio del plan en la moneda del pago; si no tiene precio en pesos, en dólares.</summary>
+        private static (int Cents, string Currency) PlanPrice(SubscriptionType t, string period, string currency)
+        {
+            if (currency == "COP" && (period == "annual" ? AnnualPriceCop(t) : t.PriceCopInCents) is { } cop) return (cop, "COP");
+            return (period == "annual" ? AnnualPrice(t) : t.PriceInCents, "USD");
+        }
+
+        private Task<List<Guid>> RoleIdsAsync(Guid userId, CancellationToken ct) =>
+            context.UserRoles.AsNoTracking().Where(r => r.UserId == userId).Select(r => r.RolId).ToListAsync(ct);
+
         private static string PeriodLabel(string period) => period == "annual" ? "anual" : "mensual";
 
         private async Task<Dictionary<string, string>> MethodNamesAsync(CancellationToken ct) =>
@@ -275,8 +295,13 @@ namespace BocciaCoaching.Services.Payments
         {
             var now = DateTime.UtcNow;
             var current = await CurrentAsync(userId, ct);
+            // Solo los planes de su rol: un entrenador no ve los de atletas, ni al revés.
+            var roles = PlanAudience.RolesOf(await RoleIdsAsync(userId, ct));
+            var audiences = roles.Select(PlanAudience.ForRole).ToList();
+            var off = await FeatureAvailabilityCache.OffAsync(context, ct);
             var plans = await context.SubscriptionTypes.AsNoTracking()
-                .Where(t => t.IsActive && !t.IsDefault && t.PriceInCents > 0)
+                .Where(t => t.IsActive && !t.IsDefault && (t.PriceInCents > 0 || t.PriceCopInCents > 0)
+                            && (t.Audience == null || audiences.Contains(t.Audience)))
                 .OrderBy(t => t.PriceInCents)
                 .ToListAsync(ct);
             var methods = await context.PaymentMethodSettings.AsNoTracking()
@@ -306,6 +331,10 @@ namespace BocciaCoaching.Services.Payments
                     Description = t.Description,
                     MonthlyPriceInCents = t.PriceInCents,
                     AnnualPriceInCents = AnnualPrice(t),
+                    MonthlyPriceCopInCents = t.PriceCopInCents,
+                    AnnualPriceCopInCents = AnnualPriceCop(t),
+                    Audience = t.Audience,
+                    Features = IncludedFeatures(t, roles, off),
                 }).ToList(),
                 Methods = methods.Select(ToDto).ToList(),
                 Pending = pending == null ? null : ToMine(pending, planNames.GetValueOrDefault(pending.SubscriptionTypeId, "—"), names),
@@ -315,6 +344,16 @@ namespace BocciaCoaching.Services.Payments
                     : ToMine(last, planNames.GetValueOrDefault(last.SubscriptionTypeId, "—"), names),
             };
             return ResponseContract<MyPlanPaymentsDto>.Ok(dto);
+        }
+
+        private static List<string> IncludedFeatures(SubscriptionType plan, IReadOnlyCollection<string> roles, IReadOnlySet<string> off)
+        {
+            var features = PlanFeatures.Parse(plan.Features);
+            return FeatureCatalog.All
+                .Where(f => !f.IsCore && !off.Contains(f.Key) && roles.Contains(f.Role)
+                            && PlanAudience.Includes(plan.Audience, f.Role) && features.IsEnabled(f.Key))
+                .Select(f => f.Key)
+                .ToList();
         }
 
         private static (string? Type, byte[]? Bytes, string? Error) Decode(string raw)
@@ -361,6 +400,13 @@ namespace BocciaCoaching.Services.Payments
             var plan = await context.SubscriptionTypes.AsNoTracking()
                 .FirstOrDefaultAsync(t => t.SubscriptionTypeId == dto.SubscriptionTypeId && t.IsActive && !t.IsDefault, ct);
             if (plan == null) return ResponseContract<MyPlanPaymentsDto>.Invalid("Elige un plan válido.");
+            if (PlanAudience.AssignError(plan, await RoleIdsAsync(userId, ct)) is { } audienceError)
+                return ResponseContract<MyPlanPaymentsDto>.Invalid(audienceError);
+            // Quien es entrenador y atleta: comprar el plan de un rol reemplazaría el que ya pagó para el otro.
+            if (await CurrentAsync(userId, ct) is { SubscriptionType: { IsDefault: false, Audience: { } has } held } own
+                && IsVigente(own, DateTime.UtcNow) && plan.Audience is { } wants && wants != has)
+                return ResponseContract<MyPlanPaymentsDto>.Conflict(
+                    $"Ya tienes activo el plan {held.Name}, que es de tu otro rol. Escríbenos por soporte antes de comprar este.");
             var period = (dto.Period ?? "").Trim().ToLowerInvariant();
             if (period is not ("monthly" or "annual")) return ResponseContract<MyPlanPaymentsDto>.Invalid("Elige si pagas el plan mensual o anual.");
 
@@ -497,7 +543,8 @@ namespace BocciaCoaching.Services.Payments
                 CurrentPlanEndDate = vigente ? Utc(current!.EndDate) : null,
                 SubscriptionTypeId = p.SubscriptionTypeId,
                 PlanName = plan?.Name ?? "—",
-                PlanPriceInCents = plan == null ? 0 : (p.Period == "annual" ? AnnualPrice(plan) : plan.PriceInCents),
+                PlanPriceInCents = plan == null ? 0 : PlanPrice(plan, p.Period, p.Currency).Cents,
+                PlanCurrency = plan == null ? "USD" : PlanPrice(plan, p.Period, p.Currency).Currency,
                 Period = p.Period,
                 Method = p.Method,
                 MethodName = names.GetValueOrDefault(p.Method, p.Method),

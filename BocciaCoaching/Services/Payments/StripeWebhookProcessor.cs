@@ -226,8 +226,10 @@ namespace BocciaCoaching.Services.Payments
             if (deleted && !await context.Subscriptions.AnyAsync(s =>
                     s.UserId == subscription.UserId && s.SubscriptionId != subscription.SubscriptionId && s.Status == "active", ct))
             {
-                var freePlanId = await context.SubscriptionTypes.AsNoTracking()
-                    .Where(p => p.IsDefault && p.IsActive)
+                var roleIds = await context.UserRoles.AsNoTracking()
+                    .Where(r => r.UserId == subscription.UserId).Select(r => r.RolId).ToListAsync(ct);
+                var freePlanId = await BocciaCoaching.Services.Features.PlanAudience
+                    .Defaults(context, BocciaCoaching.Services.Features.PlanAudience.MainRole(roleIds))
                     .Select(p => (Guid?)p.SubscriptionTypeId)
                     .FirstOrDefaultAsync(ct);
                 if (freePlanId is { } free)

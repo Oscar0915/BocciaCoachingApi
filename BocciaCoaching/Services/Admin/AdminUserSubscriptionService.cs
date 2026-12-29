@@ -4,6 +4,7 @@ using BocciaCoaching.Models.Entities;
 using BocciaCoaching.Repositories.Admin;
 using BocciaCoaching.Repositories.Interfaces;
 using BocciaCoaching.Services.BackOffice;
+using BocciaCoaching.Services.Features;
 
 namespace BocciaCoaching.Services.Admin
 {
@@ -43,6 +44,8 @@ namespace BocciaCoaching.Services.Admin
             var plan = await subscriptions.GetSubscriptionTypeByIdAsync(dto.SubscriptionTypeId!.Value);
             if (plan is null || !plan.IsActive)
                 return ResponseContract<AdminUserSubscriptionDto>.Invalid("El plan no existe o está inactivo.");
+            if (PlanAudience.AssignError(plan, await users.GetRoleIdsAsync(userId, cancellationToken)) is { } audienceError)
+                return ResponseContract<AdminUserSubscriptionDto>.Invalid(audienceError);
 
             var now = DateTime.UtcNow;
             if (dto.EndDate is { } end && end <= now)
@@ -99,7 +102,7 @@ namespace BocciaCoaching.Services.Admin
                 return ResponseContract<AdminUserSubscriptionDto>.Conflict(
                     "Es una suscripción pagada con Stripe: cancélala desde Stripe para no seguir cobrando.");
 
-            var defaultPlan = await subscriptions.GetDefaultSubscriptionTypeAsync();
+            var defaultPlan = await subscriptions.GetDefaultSubscriptionTypeAsync(await subscriptions.GetPlanRoleAsync(userId));
             if (defaultPlan is not null && current.SubscriptionTypeId == defaultPlan.SubscriptionTypeId)
                 return ResponseContract<AdminUserSubscriptionDto>.Conflict($"El usuario ya tiene el plan por defecto ({defaultPlan.Name}).");
 
@@ -138,7 +141,7 @@ namespace BocciaCoaching.Services.Admin
             var history = all.Select(s => ToItem(s, now)).ToList();
             var current = history.FirstOrDefault(s => s.Status == ActiveStatus);
 
-            var defaultPlan = await subscriptions.GetDefaultSubscriptionTypeAsync();
+            var defaultPlan = await subscriptions.GetDefaultSubscriptionTypeAsync(await subscriptions.GetPlanRoleAsync(userId));
             var dto = new AdminUserSubscriptionDto { Current = current, History = history };
             if (current is { IsExpired: false })
             {

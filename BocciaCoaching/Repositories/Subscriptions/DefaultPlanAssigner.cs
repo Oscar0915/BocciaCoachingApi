@@ -1,5 +1,6 @@
 using BocciaCoaching.Data;
 using BocciaCoaching.Models.Entities;
+using BocciaCoaching.Services.Features;
 using Microsoft.EntityFrameworkCore;
 
 namespace BocciaCoaching.Repositories.Subscriptions
@@ -14,11 +15,10 @@ namespace BocciaCoaching.Repositories.Subscriptions
         public const string Note = "Plan por defecto asignado al registrarse.";
 
         /// <summary>ES: Agrega (sin guardar) la suscripción al plan por defecto. No hace nada si no hay plan por defecto.</summary>
-        public static async Task AttachAsync(ApplicationDbContext context, User user, CancellationToken cancellationToken = default)
+        public static async Task AttachAsync(ApplicationDbContext context, User user, IEnumerable<Guid> roleIds, CancellationToken cancellationToken = default)
         {
-            var planId = await context.SubscriptionTypes
-                .AsNoTracking()
-                .Where(st => st.IsDefault && st.IsActive)
+            // Cada rol tiene su propio plan por defecto.
+            var planId = await PlanAudience.Defaults(context, PlanAudience.MainRole(roleIds))
                 .Select(st => (Guid?)st.SubscriptionTypeId)
                 .FirstOrDefaultAsync(cancellationToken);
             if (planId is null)

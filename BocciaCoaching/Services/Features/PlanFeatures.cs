@@ -73,7 +73,7 @@ namespace BocciaCoaching.Services.Features
         /// ES: Valida y normaliza el JSON que llega al crear/editar un plan.
         /// Devuelve null si viene vacío (plan sin configurar) o el mensaje de error en <paramref name="error"/>.
         /// </summary>
-        public static string? Normalize(string? json, out string? error)
+        public static string? Normalize(string? json, out string? error, string? audience = null)
         {
             error = null;
             if (string.IsNullOrWhiteSpace(json)) return null;
@@ -102,7 +102,21 @@ namespace BocciaCoaching.Services.Features
                 return null;
             }
 
-            return Serialize(doc.Features);
+            // Un plan de un solo rol no guarda funcionalidades del otro.
+            return Serialize(doc.Features.Where(k => PlanAudience.Includes(audience, FeatureCatalog.Find(k)!.Role)));
+        }
+
+        /// <summary>
+        /// ES: Las mismas funcionalidades que hoy da el plan, solo las del rol de <paramref name="audience"/>
+        /// (las nuevas sin revisar siguen habilitadas). Un plan sin configurar sigue sin configurar.
+        /// </summary>
+        public static string? ForAudience(string? json, string audience)
+        {
+            var plan = Parse(json);
+            if (!plan.IsConfigured) return null;
+            return Serialize(FeatureCatalog.All
+                .Where(f => PlanAudience.Includes(audience, f.Role) && plan.IsEnabled(f.Key))
+                .Select(f => f.Key));
         }
 
         public static string Serialize(IEnumerable<string> keys)

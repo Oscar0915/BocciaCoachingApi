@@ -89,6 +89,16 @@ namespace BocciaCoaching.Controllers
         }
 
         /// <summary>
+        /// ES: Separa un plan que sirve para los dos roles en uno de entrenadores y otro de atletas (y uno de
+        /// entidades, si alguna lo usa). Cada usuario queda en el de su rol, con las mismas funciones y vencimiento.
+        /// </summary>
+        [Authorize(Roles = AuthRoles.Admin)]
+        [HttpPost("types/{id}/split")]
+        public async Task<ActionResult<ResponseContract<BocciaCoaching.Services.Features.PlanSplitDto>>> SplitSubscriptionType(
+            Guid id, [FromServices] BocciaCoaching.Services.Features.PlanSplitter splitter)
+            => Ok(await splitter.SplitAsync(id, HttpContext.RequestAborted));
+
+        /// <summary>
         /// ES: Elimina un tipo de suscripción (Solo para administradores)
         /// EN: Deletes a subscription type (Admin only)
         /// </summary>
